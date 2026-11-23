@@ -2,7 +2,9 @@
 
 Project plan. A self-hosted to-do list and points tracker. Completing tasks earns points, and common tasks can be logged in one tap. Points feed rechargeable dashboards. Two independent instances run: a Docker instance at home and a script instance at work (Windows). Multiple users per instance, no login, IP allow list for access control.
 
-Status: **Draft v0.6, named CODEX (Configurable Organizer for Daily Execution)**
+Status: **Draft v0.8, named CODEX (Configurable Organizer for Daily Execution)**
+
+**Approval gate:** the CSV column structure (5.8) must be approved by the project owner before any logging is implemented. The folder structure (Section 14) is approved.
 
 ---
 
@@ -23,7 +25,7 @@ Status: **Draft v0.6, named CODEX (Configurable Organizer for Daily Execution)**
 - **Language:** Python for all backend and scripting.
 - **Web interface:** Flask, serving HTML, CSS, and JS.
 - **Production server:** Waitress (works on Windows and Linux). Flask's built-in server is for development only.
-- **Data:** CSV for the points log, JSON for everything else.
+- **Data:** CSV for the logs, JSON for everything else.
 
 ---
 
@@ -38,6 +40,8 @@ One codebase, two ways to run it.
 | Start on boot | Docker restart policy | Not required, start manually |
 | Data folder | Mounted volume | Local folder |
 | Network | Host networking (see 3.2) | Localhost or LAN |
+
+**Development:** the project is also developed and tested on a Mac. The same code must run on macOS, Linux, and Windows: use `pathlib` for all paths and open CSV files with explicit newline handling.
 
 ### 3.1 Docker vs script
 
@@ -60,14 +64,46 @@ Docker's default bridge network hides the real client IP, so the allow list woul
 - **Allow list:** a configured list of IPs or CIDR ranges may connect. Everything else gets a 403.
 - **Host only:** the server binds to `127.0.0.1`, so only the device it runs on can reach it.
 - Mode and list live in `settings.json` and are editable from the app.
+- The allow list must include the address the phone's requests arrive from (see Section 10).
+
+### 3.4 Concurrency and file safety
+
+Waitress is multi-threaded, and several users or devices can write at the same time.
+
+- All CSV appends and JSON writes go through a single storage layer that takes a file lock before writing.
+- JSON files are written to a temporary file in the same folder and then renamed over the original, so a crash mid-write cannot corrupt the file.
+- The locking approach must work on Linux, macOS, and Windows. Test it on Windows in particular, since file locking behaves differently there.
+- No other part of the code touches the data files directly.
+
+### 3.5 First-run bootstrap
+
+On every startup, before serving requests, the app checks the data folder and creates anything that is missing:
+
+- The data folder and its subfolders (`users/`, `uploads/`, `backups/`) if absent.
+- `settings.json`, `users.json`, and `presets.json`, with default values and a `schema_version`, if absent.
+- `points-log.csv` and `task-outcomes.csv`, containing only their header row, if absent. The headers come from the structure approved in 5.8.
+- A user's own folder (settings, lists, dashboards) is created when that user is created.
+- **Existing files are never overwritten.** If an existing file cannot be read (corrupt or an unknown version), the app stops with a clear error instead of recreating it, so data is never silently replaced.
+- When no users exist yet, or setup has not been completed (a flag in `settings.json`), the app opens the setup wizard (see 9.2).
+
+This behaves the same on a fresh Mac checkout from GitHub, the Docker volume, and the work computer. All file creation goes through the storage layer (3.4).
+
+### 3.6 Source control
+
+- The project lives in a GitHub repository. Code, docs, and tests are committed. Instance data is never committed.
+- Config and log files (everything in `data/`, plus any stray `.json` config or `.csv` log) are excluded by the `.gitignore` shipped with the project. Because the app creates these files on startup (3.5), a fresh clone runs with no data files present.
+- Test fixtures may be committed from `tests/fixtures/` and must contain no real data.
+- Virtual environments, caches, OS junk files (such as `.DS_Store`), and local `.env` files are also excluded.
 
 ---
 
 ## 4. Users and Access
 
 - Multiple users per instance. Each log entry and task belongs to a user.
+- Each user has a **stable user ID**. The display name is stored separately, so renaming a user never breaks history. Logs and lists reference the user ID, never the name.
 - No login. The user picks their name in the UI. Anyone who can reach the server can switch users, so the allow list is the real security boundary.
 - Each user has their own lists, settings, and dashboards.
+- Tasks and presets also get stable IDs.
 
 ---
 
@@ -79,6 +115,10 @@ Two modes, selectable per preset:
 
 - **Formula:** points = base value × effort multiplier × time factor. The user sets the formula and multipliers.
 - **Manual:** the user types the points value when logging.
+
+**Baseline:** 1 minute of work = 1 point. The exact definition of the time factor is still to be filled in (see Open Questions).
+
+Some task types will have points assigned manually by the user to reflect effort, not just time.
 
 ### 5.2 Difficulty variants
 
@@ -95,14 +135,15 @@ When logging, the user picks the preset, then an optional variant. A huge load o
 
 - Inputs: preset (or custom), optional variant, optional time spent.
 - Press **Enter** to log. The log sound plays, and about 0.75 seconds later the entry slides off to the right like a typewriter carriage.
-- Each log entry records: **task, variant, points, timestamp, user**, and source (preset, mapped, or manual).
-- Entries are appended to `points-log.csv`.
-- Only completed tasks log points. Rejected tasks log nothing.
+- Each log entry records: **ID, task, variant, points, timestamp, user ID**, and source (preset, mapped, or manual).
+- Entries are appended to the points log (see 5.8).
+- Rejected tasks earn no points. They are recorded in the task outcomes log (see 5.8).
 
 ### 5.4 Predefined tasks (presets)
 
 - One-tap logging for common tasks.
 - Edit or remove any time. Past log entries keep their recorded points.
+- Presets are shared by all users on the instance.
 
 ### 5.5 Automatic matching
 
@@ -115,9 +156,41 @@ When logging, the user picks the preset, then an optional variant. A huge load o
 
 - Optional, enabled in settings. The name "sanity check" is the default and can be changed.
 - Disabled by default. Enable in settings.
-- Threshold defaults to 60 points, roughly one hour of work.
+- Threshold defaults to 60 points. Since 1 point is roughly 1 minute of work, that is roughly one hour.
+- Points count effort as well as time: because some task types have manually assigned points, a demanding task fills the threshold faster than the clock alone would.
 - Points are counted since the last break. When the threshold is reached, a banner appears suggesting a break.
 - Dismissing the banner or taking a break resets the count.
+
+### 5.7 Completion handling
+
+- **Pending completions live on the server.** Setting a task to Completed creates a pending completion with an expiry (the undo window). The client only displays it. A page refresh, closed tab, or second device cannot lose or double-fire a completion.
+- **Undo** cancels the pending completion before it expires. Nothing is logged until it expires.
+- **Multiple tabs or devices:** if two clients act on the same task, the last write wins.
+- **Every completed task is recorded**, including ones with no preset mapping, which are recorded with 0 points. Completed tasks do not simply vanish after the animation.
+- **Rejected tasks** are removed from the list immediately and recorded with 0 points.
+
+### 5.8 Log storage (CSV)
+
+Two CSV files per instance, kept separate so each stays readable as it grows over time:
+
+- **Task outcomes log:** every to-do task that ended as **Completed** or **Rejected**, one row per task. Rejected rows carry 0 points.
+- **Points log:** everything else, meaning entries logged directly through presets, custom tasks, or manual points (not from completing a to-do task).
+
+Rules for both files:
+
+- Append-only writes go through the storage layer (3.4).
+- Every row has a unique **ID**.
+- Rows reference users by **user ID**.
+- Users can edit or delete a mistaken entry, and there is a quick "undo" immediately after logging. How edits and deletes are applied to an append-only CSV is decided as part of the structure approval below.
+- Dashboards and the sanity check read from both files.
+
+**Approval required:** the exact column layout, file names, timestamp format, and edit/delete mechanism will be proposed as a separate draft and must be approved before any implementation of logging.
+
+### 5.9 Schema versioning
+
+- Every JSON file includes a `schema_version` field.
+- The app runs migrations on startup when a file's version is older than the code expects.
+- Import/export and backups are built early (see Build Phases) so data is protected as the schema evolves.
 
 ---
 
@@ -127,14 +200,14 @@ When logging, the user picks the preset, then an optional variant. A huge load o
 
 A widget-based system, similar in spirit to Splunk dashboards but without queries. Dashboards use a fixed grid.
 
-- **Developer side:** widgets and tables are programmed over time. Each is a Python-defined component that reads the points data and renders a chart or table.
+- **Developer side:** widgets and tables are programmed over time. Each is a Python-defined component that reads the log data and renders a chart or table.
 - **User side:** users pick from available widgets, place them on a grid, set a time range, and choose which tasks or task types to include through simple filters.
 - Dashboards are per user and saved in JSON.
 - The widget library is extensible: adding a new widget should not require changes to the dashboard engine.
 
 ### 6.2 Data source
 
-- All widgets read from `points-log.csv`, filtered by user, time range, and task filters.
+- Widgets read from both log files (5.8), filtered by user, time range, and task filters.
 - Filters are built from the log columns: task, variant, user, date range, source.
 
 ### 6.3 Starter widgets (first set)
@@ -168,8 +241,8 @@ Users can add, remove, and rename columns and options. Column types: text, numbe
 - **In Progress:** top section.
 - **N/A:** middle section.
 - **On Hold:** bottom section.
-- **Completed:** stays visible for **3 seconds** with an **Undo** button. After 3 seconds it plays the completion animation and sound, then is removed. Completed mapped tasks log points at that moment, not before, so Undo cancels cleanly.
-- **Rejected:** removed from the list immediately. No points.
+- **Completed:** stays visible for **3 seconds** with an **Undo** button (see 5.7). After 3 seconds it plays the completion animation and sound, then is removed. Completed mapped tasks log points at that moment, not before, so Undo cancels cleanly.
+- **Rejected:** removed from the list immediately. No points. Recorded in the task outcomes log.
 
 ### 7.3 Sorting
 
@@ -217,32 +290,60 @@ Stored in `settings.json`.
 - Sanity check: enabled (default off), threshold (default 60 points), name (default "sanity check")
 - Access mode and IP allow list
 
+### 9.1 Settings page
+
+A dedicated settings page in the web app that exposes every setting listed above.
+
+- Settings are grouped by topic (appearance, feedback, sanity check, access, users).
+- Visual settings (theme, fonts, density, background) show a live preview where possible. Sounds and animation have preview buttons.
+- Each group can be reset to its defaults.
+- Per-list overrides are reachable from each list as well as from the settings page.
+- It works well on a phone.
+
+### 9.2 Setup wizard
+
+A guided first-run setup, shown when the app starts with no users or with setup not completed (see 3.5), and re-runnable from the settings page.
+
+Proposed steps (to be refined during the build):
+
+1. Create the first user or users.
+2. Choose the access mode and allow list (proposed default: host only).
+3. Pick a starter set of presets, or start empty.
+4. Points defaults: the 1 minute = 1 point baseline, and sanity check on or off with its threshold.
+5. Appearance: light or dark mode, accent color, and sounds.
+
+Every step is skippable, and every setting has a sensible default, so the app is fully usable with the wizard skipped.
+
+The visual design of the wizard and the settings page is worked out with the implementing LLM during the build. This plan fixes what they must cover, not how they look.
+
 ---
 
 ## 10. Mobile
 
 - Responsive layout. Table collapses to cards on narrow screens.
 - Touch-sized tap targets.
-- Installable as a PWA.
+- **Phone setup:** an Android browser app (such as Sept) is set to open the host's address automatically, so it works as a standalone to-do app. How the phone reaches the host is outside the scope of CODEX, which serves plain HTTP and makes no assumptions about the network.
+- **No PWA install in v1.** PWA install and service workers need HTTPS, which the app does not provide. The dedicated browser app replaces that need.
 - Sound and animation work on mobile browsers, but the first tap may be required to allow audio.
 
 ---
 
 ## 11. Build Phases
 
-1. **Foundation:** Flask skeleton, data files, users, basic to-do list with statuses, sections, and urgency sort. Script run mode on Windows and Linux.
+1. **Foundation:** Flask skeleton, storage layer with locking and atomic writes, schema versioning, first-run bootstrap (3.5), `.gitignore`, data files, users with stable IDs, basic to-do list with statuses, sections, and urgency sort. Script run mode on Windows, Linux, and macOS.
 2. **Access:** IP allow list, host-only mode.
-3. **Points:** presets, formula and manual modes, variants, CSV logging, Enter-to-log with slide animation, log sound.
-4. **Completion:** 3-second hold with Undo, completion sound, matcher, mapping and un-mapping.
-5. **Blinders:** checkbox and tab.
-6. **Multiple lists and columns:** custom columns, per-list rules.
-7. **Linked lists:** query and filter views.
-8. **Dashboard engine:** widget framework, grid placement, time range and filter controls, starter widgets.
-9. **Sanity check:** threshold, banner, configurable name.
-10. **Appearance:** settings, themes, fonts, background images.
-11. **Mobile:** responsive layout, PWA install.
-12. **Docker:** Dockerfile, compose file, host networking.
-13. **Polish:** import/export, backups.
+3. **Points:** presets, formula and manual modes, variants, CSV logging (after structure approval), Enter-to-log with slide animation, log sound.
+4. **Data safety:** import/export and backups.
+5. **Completion:** server-side pending completions with 3-second hold and Undo, completion sound, matcher, mapping and un-mapping, outcomes log.
+6. **Blinders:** checkbox and tab.
+7. **Multiple lists and columns:** custom columns, per-list rules.
+8. **Linked lists:** query and filter views.
+9. **Dashboard engine:** widget framework, grid placement, time range and filter controls, starter widgets.
+10. **Sanity check:** threshold, banner, configurable name, effort-aware points.
+11. **Settings and setup:** settings page, setup wizard, themes, fonts, background images.
+12. **Mobile:** responsive layout polish, dedicated-browser-app setup notes.
+13. **Docker:** Dockerfile, compose file, host networking.
+14. **Polish.**
 
 ---
 
@@ -250,6 +351,8 @@ Stored in `settings.json`.
 
 1. **Animation and sound tuning:** Defaults are 0.75 s before the slide and a 3 s undo window. Tune by feel once built.
 2. **Dashboard widgets:** Anything to add beyond the starter set in 6.3?
+3. **Time factor:** how does time spent feed the formula? Baseline is 1 minute = 1 point; details to be filled in later.
+4. **Mapped completions:** when a mapped task completes, does it log the preset's base value, or prompt for a variant? And where do points come from for manual-mode presets?
 
 ---
 
@@ -259,5 +362,86 @@ Stored in `settings.json`.
 - Advanced query language for dashboards
 - Calendar sync or reminders beyond the sanity check
 - Real-time team collaboration
-- Native mobile apps (PWA only)
+- Native mobile apps and PWA install (phones use a dedicated browser app)
+- HTTPS or TLS in the app itself
 - Third-party cloud hosting
+
+---
+
+## 14. Folder Structure
+
+*Approved.*
+
+```
+codex/
+├── plan.md
+├── README.md
+├── requirements.txt
+├── run.py                      # script-mode entry point (Windows, Linux, macOS), starts Waitress
+├── Dockerfile
+├── docker-compose.yml          # network_mode: host, mounts ./data
+├── .dockerignore
+├── .gitignore                  # excludes data/, CSVs, config files, caches
+│
+├── codex/                      # the Python package
+│   ├── __init__.py             # Flask app factory
+│   ├── config.py               # data folder path, env overrides
+│   ├── bootstrap.py            # first-run check: creates missing data files (3.5)
+│   ├── access.py               # IP allow list / host-only check
+│   │
+│   ├── storage/                # the ONLY code that touches data files
+│   │   ├── locking.py          # file lock, atomic JSON write
+│   │   ├── json_store.py       # read/write JSON, schema_version
+│   │   ├── csv_store.py        # append/edit for both CSV logs
+│   │   ├── migrations/         # numbered schema migrations
+│   │   └── backup.py           # backups, import/export
+│   │
+│   ├── services/               # logic, no web code
+│   │   ├── points.py           # formula, variants
+│   │   ├── matcher.py          # fuzzy preset matching
+│   │   ├── completion.py       # pending completions, undo expiry
+│   │   ├── sanity.py           # break reminder
+│   │   └── linked_lists.py     # query/filter views
+│   │
+│   ├── routes/                 # Flask blueprints
+│   │   ├── setup.py            # setup wizard
+│   │   ├── users.py
+│   │   ├── lists.py
+│   │   ├── points.py
+│   │   ├── dashboards.py
+│   │   └── settings.py         # settings page
+│   │
+│   ├── dashboards/
+│   │   ├── engine.py           # grid, filters, time range
+│   │   └── widgets/            # one file per widget
+│   │       ├── base.py
+│   │       ├── total_points.py
+│   │       ├── points_over_time.py
+│   │       ├── points_by_task.py
+│   │       └── recent_entries.py
+│   │
+│   ├── templates/              # HTML
+│   │   ├── setup/              # wizard pages
+│   │   └── settings/           # settings page
+│   └── static/
+│       ├── css/
+│       ├── js/
+│       └── sounds/             # default log + complete WAVs
+│
+├── data/                       # runtime data, never in git; created by bootstrap; the Docker volume
+│   ├── settings.json           # access mode, allow list, global defaults
+│   ├── users.json              # user IDs and display names
+│   ├── presets.json            # shared by all users
+│   ├── points-log.csv
+│   ├── task-outcomes.csv
+│   ├── users/
+│   │   └── <user-id>/
+│   │       ├── settings.json
+│   │       ├── lists/<list-id>.json
+│   │       └── dashboards.json
+│   ├── uploads/                # custom sounds, background images
+│   └── backups/
+│
+└── tests/                      # formula, matcher, locking, migrations, bootstrap
+    └── fixtures/               # sample data for tests only, no real data
+```

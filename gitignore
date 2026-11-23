@@ -1,0 +1,37 @@
+# ---- CODEX instance data: never commit config, logs, uploads, or backups ----
+# The app recreates these on startup (first-run bootstrap).
+data/
+
+# Safety net in case data files end up outside data/
+*.csv
+/settings.json
+/users.json
+/presets.json
+
+# Test fixtures are allowed (they must contain no real data)
+!tests/fixtures/*.csv
+
+# ---- Python ----
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# ---- Local environment ----
+.env
+.env.*
+
+# ---- Logs ----
+*.log
+
+# ---- OS and editor junk ----
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
