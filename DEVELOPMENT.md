@@ -66,11 +66,11 @@ Do not ask about these. Make a sensible choice and keep moving. If it is notable
 
 Update this section every time work starts, changes, or stops. Only items actually being worked on belong here.
 
-**Current focus:** *Nothing started yet. Waiting for the project to be scaffolded (Phase 1).*
+**Current focus:** *Approved folder structure scaffolded; starting Phase 1 implementation.*
 
 | Feature | Plan section | Phase | Started | What is done | Next step | Blocked on |
 |---|---|---|---|---|---|---|
-| | | | | | | |
+| Flask skeleton and approved folder structure | 2, 3, 14 | 1 | 2026-11-22 | Scaffold committed | Implement the foundation features in plan phase order | |
 
 **Rules for this table:**
 - Add a row when work on a feature starts. Remove the row (and update the feature board in section 4) when it is finished or paused.
@@ -85,11 +85,11 @@ Status values: **Not started**, **In progress**, **Waiting on approval**, **Done
 
 | Phase | Feature | Plan section | Status | Notes |
 |---|---|---|---|---|
-| 1 | Flask skeleton, `run.py`, Waitress | 2, 3 | Not started | |
+| 1 | Flask skeleton, `run.py`, Waitress | 2, 3 | In progress | Scaffold added |
 | 1 | Storage layer: file locking, atomic JSON writes | 3.4 | Not started | |
 | 1 | Schema versioning and migrations runner | 5.9 | Not started | |
 | 1 | First-run bootstrap | 3.5 | Not started | |
-| 1 | `.gitignore` in repo | 3.6 | Not started | File already written, needs adding to repo |
+| 1 | `.gitignore` in repo | 3.6 | Done | Replaced the misnamed gitignore file with `.gitignore` |
 | 1 | Users with stable IDs | 4 | Not started | |
 | 1 | Basic to-do list: statuses, sections, urgency sort | 7.1 to 7.3 | Not started | |
 | 2 | IP allow list and host-only mode | 3.3 | Not started | |
@@ -147,7 +147,7 @@ Newest first. One short entry per work session: what was done, what was decided,
 
 | Date | Summary |
 |---|---|
-| 2026-11-22 | Planning complete through plan v0.8. No code written yet. |
+| 2026-11-22 | Planning complete through plan v0.8. Added the approved folder and file scaffold; no runtime data files created. |
 
 ---
 

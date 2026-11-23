@@ -1,5 +1,4 @@
 # ---- CODEX instance data: never commit config, logs, uploads, or backups ----
-# The app recreates these on startup (first-run bootstrap).
 data/
 
 # Safety net in case data files end up outside data/
