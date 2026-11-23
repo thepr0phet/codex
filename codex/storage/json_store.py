@@ -60,6 +60,11 @@ def create_json_if_absent(path: str | Path, data: Mapping[str, Any]) -> bool:
         return True
 
 
+def list_json_files(directory: str | Path) -> list[Path]:
+    """Return JSON files in a directory in stable filename order."""
+    return sorted(Path(directory).glob("*.json"), key=lambda path: path.name)
+
+
 def update_json(
     path: str | Path,
     updater: Callable[[dict[str, Any]], Mapping[str, Any]],

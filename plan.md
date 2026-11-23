@@ -2,7 +2,7 @@
 
 Project plan. A self-hosted to-do list and points tracker. Completing tasks earns points, and common tasks can be logged in one tap. Points feed rechargeable dashboards. Two independent instances run: a Docker instance at home and a script instance at work (Windows). Multiple users per instance, no login, IP allow list for access control.
 
-Status: **Draft v0.11, named CODEX (Configurable Organizer for Daily Execution)**
+Status: **Draft v0.12, named CODEX (Configurable Organizer for Daily Execution)**
 
 **Approval gate:** the CSV column structure (5.8) must be approved by the project owner before any logging is implemented. The folder structure (Section 14) is approved.
 
@@ -229,6 +229,12 @@ A widget-based system, similar in spirit to Splunk dashboards but without querie
 ### 7.1 Core task row
 
 Each task is a row, like a spreadsheet.
+
+Lists are stored per user as `lists/<list-id>.json`. A list has an immutable UUIDv4 ID, a non-empty name that is unique case-insensitively for that user, and an ordered array of tasks. Users start with no lists; lists are created explicitly.
+
+Each task has an immutable UUIDv4 ID and the following initial fields: `task_name`, `urgency`, `status`, `blinders`, `notes`, and `link`. Urgency values are `low`, `medium`, `high`, and `critical` (default `low`). Status values are `na`, `in_progress`, `on_hold`, `completed`, and `rejected` (default `na`). Blinders defaults to false; notes and link default to empty strings.
+
+For the initial list backend, sections are derived from status in the order In Progress, N/A, On Hold. Within a section, sort by urgency Critical to Low, keeping insertion order for ties. Custom columns, section configuration, and sorting rules are deferred to Phase 7. Completion/rejection logging and undo behavior remain deferred to Phase 5.
 
 | Column | Type | Notes |
 |---|---|---|

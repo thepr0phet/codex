@@ -1,0 +1,165 @@
+from concurrent.futures import ThreadPoolExecutor
+import tempfile
+import threading
+import unittest
+import uuid
+from pathlib import Path
+
+from codex.services.todo_lists import (
+    TaskNotFoundError,
+    TodoListError,
+    TodoListNotFoundError,
+    add_task,
+    create_list,
+    get_list,
+    list_lists,
+    list_tasks,
+    remove_task,
+    update_task,
+)
+from codex.services.users import create_user
+
+
+class TodoListServiceTestCase(unittest.TestCase):
+    def setUp(self):
+        self.temporary_directory = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temporary_directory.cleanup)
+        self.data_dir = Path(self.temporary_directory.name) / "data"
+        self.user = create_user(self.data_dir, "Eli")
+
+    def test_user_starts_without_a_list_and_can_create_one(self):
+        self.assertEqual(list_lists(self.data_dir, self.user["id"]), [])
+
+        todo_list = create_list(self.data_dir, self.user["id"], "  Work  ")
+
+        self.assertEqual(uuid.UUID(todo_list["id"]).version, 4)
+        self.assertEqual(todo_list["name"], "Work")
+        self.assertEqual(todo_list["schema_version"], 1)
+        self.assertEqual(todo_list["tasks"], [])
+        self.assertEqual(list_lists(self.data_dir, self.user["id"]), [todo_list])
+        self.assertEqual(
+            get_list(self.data_dir, self.user["id"], todo_list["id"]),
+            todo_list,
+        )
+
+    def test_list_names_are_case_insensitively_unique(self):
+        create_list(self.data_dir, self.user["id"], "House")
+
+        with self.assertRaisesRegex(TodoListError, "already exists"):
+            create_list(self.data_dir, self.user["id"], "house")
+
+    def test_tasks_get_defaults_and_sort_by_section_then_urgency(self):
+        todo_list = create_list(self.data_dir, self.user["id"], "Tasks")
+        low_first = add_task(
+            self.data_dir,
+            self.user["id"],
+            todo_list["id"],
+            "Low first",
+            status="in_progress",
+        )
+        critical = add_task(
+            self.data_dir,
+            self.user["id"],
+            todo_list["id"],
+            "Critical",
+            urgency="critical",
+            status="in_progress",
+        )
+        low_second = add_task(
+            self.data_dir,
+            self.user["id"],
+            todo_list["id"],
+            "Low second",
+            status="in_progress",
+        )
+        middle = add_task(
+            self.data_dir,
+            self.user["id"],
+            todo_list["id"],
+            "Middle",
+            status="na",
+        )
+
+        self.assertEqual(uuid.UUID(low_first["id"]).version, 4)
+        self.assertEqual(low_first["urgency"], "low")
+        self.assertEqual(low_first["status"], "in_progress")
+        self.assertFalse(low_first["blinders"])
+        self.assertEqual(low_first["notes"], "")
+        self.assertEqual(low_first["link"], "")
+        self.assertEqual(
+            [
+                task["id"]
+                for task in list_tasks(
+                    self.data_dir,
+                    self.user["id"],
+                    todo_list["id"],
+                )
+            ],
+            [critical["id"], low_first["id"], low_second["id"], middle["id"]],
+        )
+
+    def test_task_updates_and_removal_preserve_ids(self):
+        todo_list = create_list(self.data_dir, self.user["id"], "Tasks")
+        task = add_task(self.data_dir, self.user["id"], todo_list["id"], "Call")
+
+        updated = update_task(
+            self.data_dir,
+            self.user["id"],
+            todo_list["id"],
+            task["id"],
+            task_name="Call back",
+            status="ON_HOLD",
+            blinders=True,
+        )
+
+        self.assertEqual(updated["id"], task["id"])
+        self.assertEqual(updated["task_name"], "Call back")
+        self.assertEqual(updated["status"], "on_hold")
+        self.assertTrue(updated["blinders"])
+        self.assertEqual(
+            remove_task(self.data_dir, self.user["id"], todo_list["id"], task["id"]),
+            updated,
+        )
+        self.assertEqual(list_tasks(self.data_dir, self.user["id"], todo_list["id"]), [])
+
+    def test_invalid_tasks_and_unknown_ids_are_rejected(self):
+        todo_list = create_list(self.data_dir, self.user["id"], "Tasks")
+
+        with self.assertRaisesRegex(TodoListError, "Urgency must be one of"):
+            add_task(
+                self.data_dir,
+                self.user["id"],
+                todo_list["id"],
+                "Task",
+                urgency="urgent",
+            )
+        with self.assertRaises(TodoListNotFoundError):
+            get_list(self.data_dir, self.user["id"], "../../users.json")
+        with self.assertRaises(TaskNotFoundError):
+            update_task(
+                self.data_dir,
+                self.user["id"],
+                todo_list["id"],
+                str(uuid.uuid4()),
+                status="na",
+            )
+
+    def test_concurrent_duplicate_list_creations_only_create_one(self):
+        barrier = threading.Barrier(2)
+
+        def attempt_create():
+            barrier.wait()
+            try:
+                return create_list(self.data_dir, self.user["id"], "Same List")
+            except TodoListError:
+                return None
+
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            results = list(executor.map(lambda _: attempt_create(), range(2)))
+
+        self.assertEqual(sum(result is not None for result in results), 1)
+        self.assertEqual(len(list_lists(self.data_dir, self.user["id"])), 1)
+
+
+if __name__ == "__main__":
+    unittest.main()
