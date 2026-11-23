@@ -18,7 +18,7 @@ Stop and get approval before doing any of these. Ask one decision at a time, giv
 - **Security-relevant choices**: anything touching access control, what the server listens on, how files are written, or what leaves the machine.
 - **Deviating from the plan** for any reason, including a better idea you found while building.
 - **Destructive actions**: deleting user data, rewriting history, force-pushing, or removing files you did not create.
-- **Pushing to GitHub** (see Git rules below).
+- **Force-pushing or rewriting history.** Normal pushes follow the Git rules below and do not need a separate question in chat.
 
 ### Just do it (small decisions)
 
@@ -54,7 +54,10 @@ Do not ask about these. Make a sensible choice and keep moving. If it is notable
 ### Git
 
 - Commit at logical checkpoints with clear messages (one feature or fix per commit).
-- **Push only after Eli has approved the work.** Never force-push.
+- **Try to push at reasonable checkpoints.** Run `git push` after a feature step is finished, tests pass, and the work is committed. Do not wait to be asked, and do not let many commits pile up unpushed.
+- **Eli's approval is the tool's approval prompt.** Each push goes through the CLI's permission prompt, so Eli approves or declines it there. Do not ask for permission in chat first.
+- **If a push is declined, accept it.** Do not retry right away, do not look for another way to push, and do not change permission settings. Keep working, and mention the unpushed commits in the session log so they get offered again at the next checkpoint.
+- Never force-push.
 - Before every commit, confirm no data files are staged.
 
 ---
