@@ -1,0 +1,160 @@
+# CODEX Development Tracker
+
+This file is the working memory for building CODEX. `plan.md` is the spec (what to build). This file tracks where the build stands and how the LLM should work with the project owner (Eli).
+
+**Start of every session:** read `plan.md`, then this file. **End of every session or work chunk:** update this file (see "Keeping this file current").
+
+---
+
+## 1. How to Work With Eli
+
+### Ask first (big decisions)
+
+Stop and get approval before doing any of these. Ask one decision at a time, give a short recommendation with the main alternative, and wait.
+
+- Any **structure that is hard to change later**: folder structure, CSV columns and file formats, JSON file schemas, data model changes.
+- **Adding a library or dependency** (name it, say what it is for, and say why the standard library is not enough).
+- **Changing `plan.md`**: anything that adds, removes, or changes a feature, setting, or rule. Propose the edit, then apply it once approved.
+- **Security-relevant choices**: anything touching access control, what the server listens on, how files are written, or what leaves the machine.
+- **Deviating from the plan** for any reason, including a better idea you found while building.
+- **Destructive actions**: deleting user data, rewriting history, force-pushing, or removing files you did not create.
+- **Pushing to GitHub** (see Git rules below).
+
+### Just do it (small decisions)
+
+Do not ask about these. Make a sensible choice and keep moving. If it is notable, mention it in the session log.
+
+- Function, variable, and file names inside the approved structure.
+- Internal code organization, helper functions, refactors within a file.
+- CSS details, spacing, wording of UI text, and minor layout choices.
+- Default values the plan does not specify (note them in the session log).
+- Error message wording, logging, comments, and docstrings.
+- Writing tests and fixing bugs.
+- Small UI interactions that follow the plan's described behavior.
+
+**If unsure which category something is in:** if reverting it later would take more than a few minutes or would touch stored data, it is a big decision. Otherwise it is small.
+
+### How to ask
+
+- One question per message where possible, with a recommended answer.
+- Say what is blocked until it is answered, and meanwhile continue with unrelated work.
+- Record every approval in the Decision Log (section 5) once it is given.
+
+---
+
+## 2. Working Rules
+
+- **Approval gates from the plan:** the CSV structure (plan 5.8) must be proposed and approved before any logging code is written. The folder structure (plan section 14) is already approved.
+- **All file access goes through `codex/storage/`.** No other code reads or writes data files directly.
+- **Never commit data files.** Nothing from `data/`, no CSVs, no `settings.json`, `users.json`, or `presets.json`. The `.gitignore` covers this, so do not weaken it.
+- **Same code everywhere:** it must run on macOS (development), Linux (home Docker), and Windows (work script). The work instance cannot use Docker, so everything must also run as a plain Python script. Prefer dependencies that install with plain `pip`.
+- **Work in plan phase order** unless Eli says otherwise. Do not start a phase while the previous one has unfinished items, unless the work is independent.
+- **Test as you go:** add tests for formulas, matching, file locking, migrations, and bootstrap. Run them before calling a feature done.
+
+### Git
+
+- Commit at logical checkpoints with clear messages (one feature or fix per commit).
+- **Push only after Eli has approved the work.** Never force-push.
+- Before every commit, confirm no data files are staged.
+
+---
+
+## 3. In Progress
+
+Update this section every time work starts, changes, or stops. Only items actually being worked on belong here.
+
+**Current focus:** *Nothing started yet. Waiting for the project to be scaffolded (Phase 1).*
+
+| Feature | Plan section | Phase | Started | What is done | Next step | Blocked on |
+|---|---|---|---|---|---|---|
+| | | | | | | |
+
+**Rules for this table:**
+- Add a row when work on a feature starts. Remove the row (and update the feature board in section 4) when it is finished or paused.
+- "Next step" must be concrete enough that a fresh session can pick it up without asking.
+- "Blocked on" names the exact approval or answer needed, or is left blank.
+
+---
+
+## 4. Feature Board
+
+Status values: **Not started**, **In progress**, **Waiting on approval**, **Done**, **Deferred**.
+
+| Phase | Feature | Plan section | Status | Notes |
+|---|---|---|---|---|
+| 1 | Flask skeleton, `run.py`, Waitress | 2, 3 | Not started | |
+| 1 | Storage layer: file locking, atomic JSON writes | 3.4 | Not started | |
+| 1 | Schema versioning and migrations runner | 5.9 | Not started | |
+| 1 | First-run bootstrap | 3.5 | Not started | |
+| 1 | `.gitignore` in repo | 3.6 | Not started | File already written, needs adding to repo |
+| 1 | Users with stable IDs | 4 | Not started | |
+| 1 | Basic to-do list: statuses, sections, urgency sort | 7.1 to 7.3 | Not started | |
+| 2 | IP allow list and host-only mode | 3.3 | Not started | |
+| 3 | **CSV structure approval** | 5.8 | Waiting on approval | Eli must approve columns, file names, timestamp format, and edit/delete mechanism first |
+| 3 | Presets, formula and manual points, variants | 5.1, 5.2, 5.4 | Not started | Time factor details still open (plan section 12) |
+| 3 | CSV logging, Enter-to-log, slide animation, log sound | 5.3, 8 | Not started | Blocked by CSV structure approval |
+| 4 | Import/export and backups | 5.9 | Not started | |
+| 5 | Server-side pending completions, 3-second hold, Undo | 5.7, 7.2 | Not started | |
+| 5 | Completion sound, matcher, mapping and un-mapping | 5.5 | Not started | Mapped-completion variant question still open |
+| 5 | Task outcomes log (completed and rejected) | 5.8 | Not started | Blocked by CSV structure approval |
+| 6 | Blinders checkbox and tab | 7.4 | Not started | |
+| 7 | Multiple lists, custom columns, per-list rules | 7.5, 7.1 | Not started | |
+| 8 | Linked (query) lists | 7.6 | Not started | |
+| 9 | Dashboard engine, grid, filters, time range | 6 | Not started | |
+| 9 | Starter widgets | 6.3 | Not started | |
+| 10 | Sanity check | 5.6 | Not started | |
+| 11 | Settings page | 9.1 | Not started | |
+| 11 | Setup wizard | 9.2 | Not started | |
+| 11 | Themes, fonts, background images | 9 | Not started | |
+| 12 | Mobile responsive polish | 10 | Not started | |
+| 13 | Dockerfile, compose, host networking | 3.2 | Not started | |
+| 14 | Polish | 11 | Not started | |
+
+---
+
+## 5. Decision Log
+
+Record every approved big decision here, newest at the bottom.
+
+| Date | Decision | Approved by |
+|---|---|---|
+| 2026-11-22 | Docker at home, plain script at work; one shared codebase | Eli |
+| 2026-11-22 | Two CSV logs: task outcomes (completed and rejected) and points log (everything else) | Eli |
+| 2026-11-22 | Folder structure in plan section 14 | Eli |
+| 2026-11-22 | No PWA install and no HTTPS in the app; phones use a dedicated browser app | Eli |
+| 2026-11-22 | Baseline points: 1 minute of work = 1 point | Eli |
+| 2026-11-22 | Presets are shared by all users on an instance | Eli |
+
+---
+
+## 6. Open Questions and Pending Approvals
+
+- **CSV structure (gate):** not yet proposed. Must be proposed and approved before logging work begins.
+- **Time factor:** how time spent feeds the points formula (plan section 12, item 3).
+- **Mapped completions:** whether a completed mapped task logs the base value or prompts for a variant, and where points come from for manual-mode presets (plan section 12, item 4).
+- **Dashboard widgets beyond the starter set** (plan section 12, item 2).
+
+Move items to the Decision Log when resolved.
+
+---
+
+## 7. Session Log
+
+Newest first. One short entry per work session: what was done, what was decided, anything notable (including small defaults chosen). Keep only the latest 10 entries; older ones can be deleted since the Decision Log and feature board hold what matters.
+
+| Date | Summary |
+|---|---|
+| 2026-11-22 | Planning complete through plan v0.8. No code written yet. |
+
+---
+
+## 8. Keeping This File Current
+
+At the end of every work chunk:
+
+1. Update the **In Progress** table (add, change, or remove rows).
+2. Update the **Feature Board** statuses.
+3. Add any approved decisions to the **Decision Log**.
+4. Add or resolve items in **Open Questions and Pending Approvals**.
+5. Add a line to the **Session Log**.
+6. If plan details changed (with approval), update `plan.md` too and keep its version line current.
