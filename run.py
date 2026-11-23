@@ -1,5 +1,7 @@
 """Script-mode entry point for CODEX."""
 
+import os
+
 from codex import create_app
 
 
@@ -9,4 +11,6 @@ app = create_app()
 if __name__ == "__main__":
     from waitress import serve
 
-    serve(app, host="0.0.0.0", port=5000)
+    host = os.environ.get("CODEX_HOST", "0.0.0.0")
+    port = int(os.environ.get("CODEX_PORT", "5000"))
+    serve(app, host=host, port=port)

@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>CODEX</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+</head>
+<body>
+    <nav class="top-nav" aria-label="Primary navigation">
+        <a class="brand" href="/">CODEX</a>
+        <div class="nav-links">
+            <a href="/">Today</a>
+            <a href="/">Lists</a>
+            <a href="/">Dashboard</a>
+            <a href="/">Settings</a>
+        </div>
+    </nav>
+
+    <main class="dashboard">
+        <h1>Today</h1>
+        <section class="card-grid" aria-label="Dashboard overview">
+            <article class="card">
+                <h2>Points</h2>
+                <p>0</p>
+            </article>
+            <article class="card">
+                <h2>Tasks</h2>
+                <p>0</p>
+            </article>
+            <article class="card">
+                <h2>Recent activity</h2>
+                <p>Nothing yet</p>
+            </article>
+            <article class="card">
+                <h2>Sanity check</h2>
+                <p>Not configured</p>
+            </article>
+        </section>
+    </main>
+</body>
+</html>
