@@ -66,7 +66,7 @@ Do not ask about these. Make a sensible choice and keep moving. If it is notable
 
 Update this section every time work starts, changes, or stops. Only items actually being worked on belong here.
 
-**Current focus:** *Flask foundation complete; storage layer is next.*
+**Current focus:** *Storage locking and atomic JSON writes complete; schema versioning and migrations are next.*
 
 | Feature | Plan section | Phase | Started | What is done | Next step | Blocked on |
 |---|---|---|---|---|---|---|
@@ -86,7 +86,7 @@ Status values: **Not started**, **In progress**, **Waiting on approval**, **Done
 | Phase | Feature | Plan section | Status | Notes |
 |---|---|---|---|---|
 | 1 | Flask skeleton, `run.py`, Waitress | 2, 3 | Done | App factory, top-nav dashboard shell, startup test, and Waitress entry point added |
-| 1 | Storage layer: file locking, atomic JSON writes | 3.4 | Not started | |
+| 1 | Storage layer: file locking, atomic JSON writes | 3.4 | Done | Cross-platform sidecar locks, atomic same-directory JSON replacement, and focused tests added |
 | 1 | Schema versioning and migrations runner | 5.9 | Not started | |
 | 1 | First-run bootstrap | 3.5 | Not started | |
 | 1 | `.gitignore` in repo | 3.6 | Done | Replaced the misnamed gitignore file with `.gitignore` |
@@ -147,6 +147,7 @@ Newest first. One short entry per work session: what was done, what was decided,
 
 | Date | Summary |
 |---|---|
+| 2026-11-22 | Added cross-platform storage locking and atomic JSON read/write helpers with tests for serialization, preservation on failed writes, and lock serialization. |
 | 2026-11-22 | Added the Flask app factory, top-navigation dashboard placeholder, startup test, Waitress entry point, and verified the page over HTTP. |
 
 ---
