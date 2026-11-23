@@ -26,7 +26,7 @@ class JsonStoreTestCase(unittest.TestCase):
             path.write_text('{"schema_version": 1}\n', encoding="utf-8")
 
             with self.assertRaises(TypeError):
-                write_json(path, {"value": object()})
+                write_json(path, {"schema_version": 1, "value": object()})
 
             self.assertEqual(read_json(path), {"schema_version": 1})
             self.assertEqual(list(path.parent.glob(".settings.json.*.tmp")), [])
@@ -63,6 +63,13 @@ class JsonStoreTestCase(unittest.TestCase):
 
             with self.assertRaisesRegex(ValueError, "Expected a JSON object"):
                 read_json(path)
+
+    def test_write_requires_schema_version(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            path = Path(temporary_directory) / "settings.json"
+
+            with self.assertRaisesRegex(ValueError, "schema_version"):
+                write_json(path, {"name": "CODEX"})
 
 
 if __name__ == "__main__":

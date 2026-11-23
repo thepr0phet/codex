@@ -2,7 +2,7 @@
 
 Project plan. A self-hosted to-do list and points tracker. Completing tasks earns points, and common tasks can be logged in one tap. Points feed rechargeable dashboards. Two independent instances run: a Docker instance at home and a script instance at work (Windows). Multiple users per instance, no login, IP allow list for access control.
 
-Status: **Draft v0.8, named CODEX (Configurable Organizer for Daily Execution)**
+Status: **Draft v0.9, named CODEX (Configurable Organizer for Daily Execution)**
 
 **Approval gate:** the CSV column structure (5.8) must be approved by the project owner before any logging is implemented. The folder structure (Section 14) is approved.
 
@@ -202,6 +202,7 @@ A widget-based system, similar in spirit to Splunk dashboards but without querie
 
 - **Developer side:** widgets and tables are programmed over time. Each is a Python-defined component that reads the log data and renders a chart or table.
 - **User side:** users pick from available widgets, place them on a grid, set a time range, and choose which tasks or task types to include through simple filters.
+- The app does not provide any Today-specific view or preset time range.
 - Dashboards are per user and saved in JSON.
 - The widget library is extensible: adding a new widget should not require changes to the dashboard engine.
 
@@ -253,6 +254,8 @@ Users can add, remove, and rename columns and options. Column types: text, numbe
 
 - Tasks with Blinders checked appear in a separate Blinders tab.
 - Same section and sort order, grouped by list.
+- A **Clear Blinders** button unchecks every currently Blinded task.
+- **Undo** restores exactly the set of tasks that was Blinded before clearing.
 
 ### 7.5 Multiple lists
 

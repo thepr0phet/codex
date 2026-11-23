@@ -14,6 +14,7 @@ class AppTestCase(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn(b"CODEX", response.data)
         self.assertIn(b"Dashboard overview", response.data)
+        self.assertNotIn(b"Today", response.data)
 
 
 if __name__ == "__main__":

@@ -5,21 +5,40 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
-from codex.storage.locking import atomic_write_json, file_lock
+from codex.storage.locking import (
+    _replace_json_atomically,
+    atomic_write_json,
+    file_lock,
+)
+from codex.storage.migrations import migrate_document, validate_schema_version
 
 
-def read_json(path: str | Path) -> dict[str, Any]:
-    """Read a JSON object while holding its sidecar lock."""
+def read_json(
+    path: str | Path,
+    *,
+    document_type: str | None = None,
+) -> dict[str, Any]:
+    """Read JSON and optionally migrate it before returning."""
     target = Path(path)
     with file_lock(target):
         with target.open(encoding="utf-8") as source:
             data = json.load(source)
 
-    if not isinstance(data, dict):
-        raise ValueError(f"Expected a JSON object in {target}")
+        if not isinstance(data, dict):
+            raise ValueError(f"Expected a JSON object in {target}")
+
+        if document_type is None:
+            validate_schema_version(data, str(target))
+        else:
+            migrated = migrate_document(document_type, data)
+            if migrated != data:
+                _replace_json_atomically(target, migrated)
+                data = migrated
+
     return data
 
 
 def write_json(path: str | Path, data: Mapping[str, Any]) -> None:
     """Atomically write a JSON object while holding its sidecar lock."""
+    validate_schema_version(data, str(path))
     atomic_write_json(path, data)

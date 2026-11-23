@@ -47,19 +47,24 @@ def atomic_write_json(path: str | Path, data: Mapping[str, Any]) -> None:
     target.parent.mkdir(parents=True, exist_ok=True)
 
     with file_lock(target):
-        descriptor, temporary_name = tempfile.mkstemp(
-            dir=target.parent,
-            prefix=f".{target.name}.",
-            suffix=".tmp",
-            text=True,
-        )
-        try:
-            with os.fdopen(descriptor, "w", encoding="utf-8") as temporary_file:
-                json.dump(data, temporary_file, ensure_ascii=False, indent=2)
-                temporary_file.write("\n")
-                temporary_file.flush()
-                os.fsync(temporary_file.fileno())
-            os.replace(temporary_name, target)
-        finally:
-            if os.path.exists(temporary_name):
-                os.unlink(temporary_name)
+        _replace_json_atomically(target, data)
+
+
+def _replace_json_atomically(path: Path, data: Mapping[str, Any]) -> None:
+    """Replace a JSON file atomically; the caller must hold its file lock."""
+    descriptor, temporary_name = tempfile.mkstemp(
+        dir=path.parent,
+        prefix=f".{path.name}.",
+        suffix=".tmp",
+        text=True,
+    )
+    try:
+        with os.fdopen(descriptor, "w", encoding="utf-8") as temporary_file:
+            json.dump(data, temporary_file, ensure_ascii=False, indent=2)
+            temporary_file.write("\n")
+            temporary_file.flush()
+            os.fsync(temporary_file.fileno())
+        os.replace(temporary_name, path)
+    finally:
+        if os.path.exists(temporary_name):
+            os.unlink(temporary_name)

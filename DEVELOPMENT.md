@@ -66,7 +66,7 @@ Do not ask about these. Make a sensible choice and keep moving. If it is notable
 
 Update this section every time work starts, changes, or stops. Only items actually being worked on belong here.
 
-**Current focus:** *Storage locking and atomic JSON writes complete; schema versioning and migrations are next.*
+**Current focus:** *Schema migrations complete; first-run bootstrap is next.*
 
 | Feature | Plan section | Phase | Started | What is done | Next step | Blocked on |
 |---|---|---|---|---|---|---|
@@ -87,7 +87,7 @@ Status values: **Not started**, **In progress**, **Waiting on approval**, **Done
 |---|---|---|---|---|
 | 1 | Flask skeleton, `run.py`, Waitress | 2, 3 | Done | App factory, top-nav dashboard shell, startup test, and Waitress entry point added |
 | 1 | Storage layer: file locking, atomic JSON writes | 3.4 | Done | Cross-platform sidecar locks, atomic same-directory JSON replacement, and focused tests added |
-| 1 | Schema versioning and migrations runner | 5.9 | Not started | |
+| 1 | Schema versioning and migrations runner | 5.9 | Done | Validates schema versions, applies ordered per-document migrations, and persists upgrades atomically |
 | 1 | First-run bootstrap | 3.5 | Not started | |
 | 1 | `.gitignore` in repo | 3.6 | Done | Replaced the misnamed gitignore file with `.gitignore` |
 | 1 | Users with stable IDs | 4 | Not started | |
@@ -100,7 +100,7 @@ Status values: **Not started**, **In progress**, **Waiting on approval**, **Done
 | 5 | Server-side pending completions, 3-second hold, Undo | 5.7, 7.2 | Not started | |
 | 5 | Completion sound, matcher, mapping and un-mapping | 5.5 | Not started | Mapped-completion variant question still open |
 | 5 | Task outcomes log (completed and rejected) | 5.8 | Not started | Blocked by CSV structure approval |
-| 6 | Blinders checkbox and tab | 7.4 | Not started | |
+| 6 | Blinders checkbox, tab, Clear Blinders and Undo | 7.4 | Not started | Clear unchecks all currently Blinded tasks; Undo restores the previous set |
 | 7 | Multiple lists, custom columns, per-list rules | 7.5, 7.1 | Not started | |
 | 8 | Linked (query) lists | 7.6 | Not started | |
 | 9 | Dashboard engine, grid, filters, time range | 6 | Not started | |
@@ -127,6 +127,8 @@ Record every approved big decision here, newest at the bottom.
 | 2026-11-22 | No PWA install and no HTTPS in the app; phones use a dedicated browser app | Eli |
 | 2026-11-22 | Baseline points: 1 minute of work = 1 point | Eli |
 | 2026-11-22 | Presets are shared by all users on an instance | Eli |
+| 2026-11-22 | No Today-specific views or preset time ranges anywhere in the app | Eli |
+| 2026-11-22 | Clear Blinders unchecks all selected tasks; Undo restores the exact previous set | Eli |
 
 ---
 
@@ -147,6 +149,7 @@ Newest first. One short entry per work session: what was done, what was decided,
 
 | Date | Summary |
 |---|---|
+| 2026-11-22 | Added schema-version validation and ordered persistent migrations. Recorded Eli's requirements for no Today-specific views or preset ranges and Clear Blinders with Undo; renamed the placeholder home view to Dashboard. |
 | 2026-11-22 | Added cross-platform storage locking and atomic JSON read/write helpers with tests for serialization, preservation on failed writes, and lock serialization. |
 | 2026-11-22 | Added the Flask app factory, top-navigation dashboard placeholder, startup test, Waitress entry point, and verified the page over HTTP. |
 
