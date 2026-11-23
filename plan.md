@@ -2,7 +2,7 @@
 
 Project plan. A self-hosted to-do list and points tracker. Completing tasks earns points, and common tasks can be logged in one tap. Points feed rechargeable dashboards. Two independent instances run: a Docker instance at home and a script instance at work (Windows). Multiple users per instance, no login, IP allow list for access control.
 
-Status: **Draft v0.9, named CODEX (Configurable Organizer for Daily Execution)**
+Status: **Draft v0.10, named CODEX (Configurable Organizer for Daily Execution)**
 
 **Approval gate:** the CSV column structure (5.8) must be approved by the project owner before any logging is implemented. The folder structure (Section 14) is approved.
 
@@ -80,7 +80,9 @@ Waitress is multi-threaded, and several users or devices can write at the same t
 On every startup, before serving requests, the app checks the data folder and creates anything that is missing:
 
 - The data folder and its subfolders (`users/`, `uploads/`, `backups/`) if absent.
-- `settings.json`, `users.json`, and `presets.json`, with default values and a `schema_version`, if absent.
+- `settings.json`, `users.json`, and `presets.json`, with a `schema_version`, if absent:
+  - `settings.json` starts with `setup_complete: false`, `access_mode: "host_only"`, `allowed_ips: []`, and sanity check disabled with a threshold of 60 and name `"sanity check"`.
+  - `users.json` and `presets.json` each start with an empty `users` or `presets` array.
 - `points-log.csv` and `task-outcomes.csv`, containing only their header row, if absent. The headers come from the structure approved in 5.8.
 - A user's own folder (settings, lists, dashboards) is created when that user is created.
 - **Existing files are never overwritten.** If an existing file cannot be read (corrupt or an unknown version), the app stops with a clear error instead of recreating it, so data is never silently replaced.

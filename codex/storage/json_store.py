@@ -1,6 +1,7 @@
 """JSON reads and writes with schema versioning."""
 
 import json
+import os
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
@@ -8,6 +9,7 @@ from typing import Any
 from codex.storage.locking import (
     _replace_json_atomically,
     atomic_write_json,
+    ensure_directory,
     file_lock,
 )
 from codex.storage.migrations import migrate_document, validate_schema_version
@@ -42,3 +44,16 @@ def write_json(path: str | Path, data: Mapping[str, Any]) -> None:
     """Atomically write a JSON object while holding its sidecar lock."""
     validate_schema_version(data, str(path))
     atomic_write_json(path, data)
+
+
+def create_json_if_absent(path: str | Path, data: Mapping[str, Any]) -> bool:
+    """Create a JSON file only if no filesystem entry already exists."""
+    target = Path(path)
+    validate_schema_version(data, str(target))
+    ensure_directory(target.parent)
+
+    with file_lock(target):
+        if os.path.lexists(target):
+            return False
+        _replace_json_atomically(target, data)
+        return True

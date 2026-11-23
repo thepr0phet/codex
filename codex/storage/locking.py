@@ -13,7 +13,7 @@ from typing import Any
 def file_lock(path: str | Path) -> Iterator[None]:
     """Exclusively lock a path using a persistent sidecar lock file."""
     target = Path(path)
-    target.parent.mkdir(parents=True, exist_ok=True)
+    ensure_directory(target.parent)
     lock_path = target.with_name(f".{target.name}.lock")
 
     with lock_path.open("a+b") as lock_file:
@@ -41,10 +41,15 @@ def file_lock(path: str | Path) -> Iterator[None]:
                 fcntl.flock(lock_file.fileno(), fcntl.LOCK_UN)
 
 
+def ensure_directory(path: str | Path) -> None:
+    """Create a directory and its parents if they do not already exist."""
+    Path(path).mkdir(parents=True, exist_ok=True)
+
+
 def atomic_write_json(path: str | Path, data: Mapping[str, Any]) -> None:
     """Write JSON under a lock, replacing the destination atomically."""
     target = Path(path)
-    target.parent.mkdir(parents=True, exist_ok=True)
+    ensure_directory(target.parent)
 
     with file_lock(target):
         _replace_json_atomically(target, data)

@@ -5,7 +5,7 @@ import time
 import unittest
 from pathlib import Path
 
-from codex.storage.json_store import read_json, write_json
+from codex.storage.json_store import create_json_if_absent, read_json, write_json
 from codex.storage.locking import file_lock
 
 
@@ -70,6 +70,20 @@ class JsonStoreTestCase(unittest.TestCase):
 
             with self.assertRaisesRegex(ValueError, "schema_version"):
                 write_json(path, {"name": "CODEX"})
+
+    def test_create_json_if_absent_does_not_replace_existing_file(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            path = Path(temporary_directory) / "settings.json"
+            original = {"schema_version": 1, "name": "Existing"}
+            write_json(path, original)
+
+            created = create_json_if_absent(
+                path,
+                {"schema_version": 1, "name": "Default"},
+            )
+
+            self.assertFalse(created)
+            self.assertEqual(read_json(path), original)
 
 
 if __name__ == "__main__":
