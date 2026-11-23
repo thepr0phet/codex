@@ -1,5 +1,6 @@
 """Ordered, per-document JSON schema migrations."""
 
+from copy import deepcopy
 from collections.abc import Callable, Mapping
 from typing import Any
 
@@ -48,7 +49,7 @@ def migrate_document(document_type: str, document: Mapping[str, Any]) -> dict[st
     if not document_type:
         raise ValueError("document_type must not be empty")
 
-    result = dict(document)
+    result = deepcopy(dict(document))
     version = validate_schema_version(result, document_type)
     current_version = current_schema_version(document_type)
     if version > current_version:
@@ -64,7 +65,7 @@ def migrate_document(document_type: str, document: Mapping[str, Any]) -> dict[st
             raise MigrationError(
                 f"No migration registered for {document_type} from schema version {version}"
             )
-        migrated = migration(dict(result))
+        migrated = migration(deepcopy(result))
         if not isinstance(migrated, Mapping):
             raise MigrationError(
                 f"Migration for {document_type} from schema version {version} "

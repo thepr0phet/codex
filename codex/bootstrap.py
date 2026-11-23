@@ -1,6 +1,7 @@
 """First-run data bootstrap."""
 
 import json
+import uuid
 from pathlib import Path
 from typing import Any
 
@@ -66,6 +67,27 @@ def _validate_collection(data: dict[str, Any], key: str, path: Path) -> None:
     items = data.get(key)
     if not isinstance(items, list) or not all(isinstance(item, dict) for item in items):
         raise BootstrapError(f"Invalid {key} collection in {path}")
+    if key == "users":
+        ids: set[str] = set()
+        names: set[str] = set()
+        for user in items:
+            user_id = user.get("id")
+            display_name = user.get("display_name")
+            if not isinstance(user_id, str) or not isinstance(display_name, str):
+                raise BootstrapError(f"Invalid user record in {path}")
+            try:
+                parsed_id = uuid.UUID(user_id)
+            except ValueError as error:
+                raise BootstrapError(f"Invalid user ID in {path}: {user_id}") from error
+            if parsed_id.version != 4 or str(parsed_id) != user_id:
+                raise BootstrapError(f"Invalid user ID in {path}: {user_id}")
+            normalized_name = display_name.strip().casefold()
+            if not normalized_name or display_name != display_name.strip():
+                raise BootstrapError(f"Invalid display name in {path}")
+            if user_id in ids or normalized_name in names:
+                raise BootstrapError(f"Duplicate user ID or display name in {path}")
+            ids.add(user_id)
+            names.add(normalized_name)
 
 
 def bootstrap_data(data_dir: str | Path) -> bool:

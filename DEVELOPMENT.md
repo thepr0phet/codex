@@ -66,7 +66,7 @@ Do not ask about these. Make a sensible choice and keep moving. If it is notable
 
 Update this section every time work starts, changes, or stops. Only items actually being worked on belong here.
 
-**Current focus:** *First-run bootstrap complete; Phase 1 user and to-do features remain.*
+**Current focus:** *Stable user identities complete; Phase 1 to-do backend is next.*
 
 | Feature | Plan section | Phase | Started | What is done | Next step | Blocked on |
 |---|---|---|---|---|---|---|
@@ -90,7 +90,7 @@ Status values: **Not started**, **In progress**, **Waiting on approval**, **Done
 | 1 | Schema versioning and migrations runner | 5.9 | Done | Validates schema versions, applies ordered per-document migrations, and persists upgrades atomically |
 | 1 | First-run bootstrap | 3.5 | Done | Creates data directories and approved JSON defaults without overwriting existing files; validates and migrates existing JSON |
 | 1 | `.gitignore` in repo | 3.6 | Done | Replaced the misnamed gitignore file with `.gitignore` |
-| 1 | Users with stable IDs | 4 | Not started | |
+| 1 | Users with stable IDs | 4 | Done | Storage-backed create/list/rename service; UUIDv4 IDs; case-insensitive unique display names; per-user profile files |
 | 1 | Basic to-do list: statuses, sections, urgency sort | 7.1 to 7.3 | Not started | |
 | 2 | IP allow list and host-only mode | 3.3 | Not started | |
 | 3 | **CSV structure approval** | 5.8 | Waiting on approval | Eli must approve columns, file names, timestamp format, and edit/delete mechanism first |
@@ -130,6 +130,7 @@ Record every approved big decision here, newest at the bottom.
 | 2026-11-22 | No Today-specific views or preset time ranges anywhere in the app | Eli |
 | 2026-11-22 | Clear Blinders unchecks all selected tasks; Undo restores the exact previous set | Eli |
 | 2026-11-22 | Bootstrap JSON defaults: host-only settings, setup incomplete, empty users and presets | Eli |
+| 2026-11-22 | User IDs are immutable UUIDv4; display names are case-insensitively unique; initial backend supports create/list/rename, no delete | Eli |
 
 ---
 
@@ -150,6 +151,7 @@ Newest first. One short entry per work session: what was done, what was decided,
 
 | Date | Summary |
 |---|---|
+| 2026-11-22 | Added storage-backed user create/list/rename operations with immutable UUIDv4 IDs, case-insensitive unique display names, profile folders, and serialized JSON updates. |
 | 2026-11-22 | Added startup bootstrap for directories and default JSON files, wired to the app factory, with safe non-overwriting creation and validation. CSV logs remain deferred pending header approval. |
 | 2026-11-22 | Added schema-version validation and ordered persistent migrations. Recorded Eli's requirements for no Today-specific views or preset ranges and Clear Blinders with Undo; renamed the placeholder home view to Dashboard. |
 | 2026-11-22 | Added cross-platform storage locking and atomic JSON read/write helpers with tests for serialization, preservation on failed writes, and lock serialization. |

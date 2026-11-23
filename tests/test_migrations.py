@@ -25,12 +25,11 @@ class MigrationTestCase(unittest.TestCase):
             lambda document: {"value": document["middle"] + 1},
         )
 
-        migrated = migrate_document(
-            document_type,
-            {"schema_version": 1, "value": 2},
-        )
+        original = {"schema_version": 1, "value": 2}
+        migrated = migrate_document(document_type, original)
 
         self.assertEqual(migrated, {"schema_version": 3, "value": 4})
+        self.assertEqual(original, {"schema_version": 1, "value": 2})
 
     def test_read_migrates_and_persists_document(self):
         document_type = "migration_persistence_test"

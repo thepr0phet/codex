@@ -5,7 +5,12 @@ import time
 import unittest
 from pathlib import Path
 
-from codex.storage.json_store import create_json_if_absent, read_json, write_json
+from codex.storage.json_store import (
+    create_json_if_absent,
+    read_json,
+    update_json,
+    write_json,
+)
 from codex.storage.locking import file_lock
 
 
@@ -84,6 +89,29 @@ class JsonStoreTestCase(unittest.TestCase):
 
             self.assertFalse(created)
             self.assertEqual(read_json(path), original)
+
+    def test_json_updates_are_serialized(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            path = Path(temporary_directory) / "counter.json"
+            write_json(path, {"schema_version": 1, "count": 0})
+
+            def increment():
+                for _ in range(10):
+                    update_json(
+                        path,
+                        lambda document: {
+                            **document,
+                            "count": document["count"] + 1,
+                        },
+                    )
+
+            threads = [threading.Thread(target=increment) for _ in range(4)]
+            for thread in threads:
+                thread.start()
+            for thread in threads:
+                thread.join()
+
+            self.assertEqual(read_json(path)["count"], 40)
 
 
 if __name__ == "__main__":

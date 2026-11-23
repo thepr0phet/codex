@@ -46,6 +46,15 @@ def ensure_directory(path: str | Path) -> None:
     Path(path).mkdir(parents=True, exist_ok=True)
 
 
+def create_directory_if_absent(path: str | Path) -> bool:
+    """Create one directory without reusing an existing filesystem entry."""
+    try:
+        Path(path).mkdir()
+    except FileExistsError:
+        return False
+    return True
+
+
 def atomic_write_json(path: str | Path, data: Mapping[str, Any]) -> None:
     """Write JSON under a lock, replacing the destination atomically."""
     target = Path(path)

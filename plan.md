@@ -2,7 +2,7 @@
 
 Project plan. A self-hosted to-do list and points tracker. Completing tasks earns points, and common tasks can be logged in one tap. Points feed rechargeable dashboards. Two independent instances run: a Docker instance at home and a script instance at work (Windows). Multiple users per instance, no login, IP allow list for access control.
 
-Status: **Draft v0.10, named CODEX (Configurable Organizer for Daily Execution)**
+Status: **Draft v0.11, named CODEX (Configurable Organizer for Daily Execution)**
 
 **Approval gate:** the CSV column structure (5.8) must be approved by the project owner before any logging is implemented. The folder structure (Section 14) is approved.
 
@@ -83,6 +83,7 @@ On every startup, before serving requests, the app checks the data folder and cr
 - `settings.json`, `users.json`, and `presets.json`, with a `schema_version`, if absent:
   - `settings.json` starts with `setup_complete: false`, `access_mode: "host_only"`, `allowed_ips: []`, and sanity check disabled with a threshold of 60 and name `"sanity check"`.
   - `users.json` and `presets.json` each start with an empty `users` or `presets` array.
+- A new user's folder starts with `settings.json` and `dashboards.json` containing only `schema_version: 1`, plus an empty `lists/` directory.
 - `points-log.csv` and `task-outcomes.csv`, containing only their header row, if absent. The headers come from the structure approved in 5.8.
 - A user's own folder (settings, lists, dashboards) is created when that user is created.
 - **Existing files are never overwritten.** If an existing file cannot be read (corrupt or an unknown version), the app stops with a clear error instead of recreating it, so data is never silently replaced.
@@ -102,7 +103,8 @@ This behaves the same on a fresh Mac checkout from GitHub, the Docker volume, an
 ## 4. Users and Access
 
 - Multiple users per instance. Each log entry and task belongs to a user.
-- Each user has a **stable user ID**. The display name is stored separately, so renaming a user never breaks history. Logs and lists reference the user ID, never the name.
+- Each user has an immutable **UUIDv4 ID**. The display name is stored separately and must be case-insensitively unique, so renaming a user never breaks history. Logs and lists reference the user ID, never the name.
+- The initial user backend supports creating, listing, and renaming users. Deleting users is deferred so existing references are not broken.
 - No login. The user picks their name in the UI. Anyone who can reach the server can switch users, so the allow list is the real security boundary.
 - Each user has their own lists, settings, and dashboards.
 - Tasks and presets also get stable IDs.

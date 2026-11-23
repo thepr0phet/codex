@@ -2,7 +2,8 @@
 
 import json
 import os
-from collections.abc import Mapping
+from copy import deepcopy
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any
 
@@ -57,3 +58,34 @@ def create_json_if_absent(path: str | Path, data: Mapping[str, Any]) -> bool:
             return False
         _replace_json_atomically(target, data)
         return True
+
+
+def update_json(
+    path: str | Path,
+    updater: Callable[[dict[str, Any]], Mapping[str, Any]],
+    *,
+    document_type: str | None = None,
+) -> dict[str, Any]:
+    """Read, update, and atomically replace a JSON object under one lock."""
+    target = Path(path)
+    with file_lock(target):
+        with target.open(encoding="utf-8") as source:
+            original = json.load(source)
+        if not isinstance(original, dict):
+            raise ValueError(f"Expected a JSON object in {target}")
+
+        if document_type is None:
+            validate_schema_version(original, str(target))
+            current = original
+        else:
+            current = migrate_document(document_type, original)
+
+        updated = updater(deepcopy(current))
+        if not isinstance(updated, Mapping):
+            raise TypeError("JSON updater must return an object")
+        result = dict(updated)
+        validate_schema_version(result, str(target))
+
+        if result != original:
+            _replace_json_atomically(target, result)
+        return result
