@@ -56,6 +56,19 @@ class BootstrapTestCase(unittest.TestCase):
 
         self.assertEqual(settings_path.read_text(encoding="utf-8"), "{")
 
+    def test_invalid_allowed_ip_is_rejected(self):
+        settings_path = self.data_dir / "settings.json"
+        settings_path.parent.mkdir(parents=True)
+        invalid_settings = {
+            **SETTINGS_DEFAULTS,
+            "access_mode": "allow_list",
+            "allowed_ips": ["not-an-ip"],
+        }
+        settings_path.write_text(json.dumps(invalid_settings), encoding="utf-8")
+
+        with self.assertRaisesRegex(BootstrapError, "Invalid allowed IP or CIDR"):
+            bootstrap_data(self.data_dir)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -4,6 +4,7 @@ from pathlib import Path
 
 from flask import Flask, render_template
 
+from codex.access import bind_host_for_settings, deny_unapproved_request, load_access_settings
 from codex.bootstrap import bootstrap_data
 from codex.config import get_data_dir
 
@@ -14,6 +15,21 @@ def create_app(test_config: dict | None = None) -> Flask:
     if test_config is not None:
         app.config.update(test_config)
     app.config["SETUP_REQUIRED"] = bootstrap_data(Path(app.config["DATA_DIR"]))
+    access_settings = load_access_settings(app.config["DATA_DIR"])
+    app.config["ACCESS_MODE"] = access_settings["access_mode"]
+    app.config["ALLOWED_IPS"] = access_settings["allowed_ips"]
+    app.config["BIND_HOST"] = bind_host_for_settings(access_settings)
+
+    @app.before_request
+    def enforce_access():
+        settings = {
+            "access_mode": app.config["ACCESS_MODE"],
+            "allowed_ips": app.config["ALLOWED_IPS"],
+        }
+        denial = deny_unapproved_request(settings)
+        if denial is not None:
+            return denial
+        return None
 
     @app.get("/")
     def index():

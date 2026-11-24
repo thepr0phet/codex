@@ -47,6 +47,7 @@ Do not ask about these. Make a sensible choice and keep moving. If it is notable
 - **Approval gates from the plan:** the CSV structure (plan 5.8) must be proposed and approved before any logging code is written. The folder structure (plan section 14) is already approved.
 - **All file access goes through `codex/storage/`.** No other code reads or writes data files directly.
 - **Never commit data files.** Nothing from `data/`, no CSVs, no `settings.json`, `users.json`, or `presets.json`. The `.gitignore` covers this, so do not weaken it.
+- **Keep the layout documented.** `plan.md` section 14 is the canonical approved folder/file map. Update it when the approved structure changes.
 - **Same code everywhere:** it must run on macOS (development), Linux (home Docker), and Windows (work script). The work instance cannot use Docker, so everything must also run as a plain Python script. Prefer dependencies that install with plain `pip`.
 - **Work in plan phase order** unless Eli says otherwise. Do not start a phase while the previous one has unfinished items, unless the work is independent.
 - **Test as you go:** add tests for formulas, matching, file locking, migrations, and bootstrap. Run them before calling a feature done.
@@ -66,11 +67,11 @@ Do not ask about these. Make a sensible choice and keep moving. If it is notable
 
 Update this section every time work starts, changes, or stops. Only items actually being worked on belong here.
 
-**Current focus:** *Phase 1 to-do backend complete; Phase 2 access checks are next.*
+**Current focus:** *Phase 2 access checks complete; CSV structure approval remains the gate before Phase 3 logging work.*
 
 | Feature | Plan section | Phase | Started | What is done | Next step | Blocked on |
 |---|---|---|---|---|---|---|
-|  |  |  |  |  |  |  |
+| IP allow list and host-only access | 3.2, 3.3 | 2 | 2026-11-23 | Implemented loopback and allow-list/CIDR request checks, startup bind selection, and bootstrap validation | Phase 3 points work may proceed only after CSV structure approval | CSV structure approval (3) |
 
 **Rules for this table:**
 - Add a row when work on a feature starts. Remove the row (and update the feature board in section 4) when it is finished or paused.
@@ -92,7 +93,7 @@ Status values: **Not started**, **In progress**, **Waiting on approval**, **Done
 | 1 | `.gitignore` in repo | 3.6 | Done | Replaced the misnamed gitignore file with `.gitignore` |
 | 1 | Users with stable IDs | 4 | Done | Storage-backed create/list/rename service; UUIDv4 IDs; case-insensitive unique display names; per-user profile files |
 | 1 | Basic to-do list: statuses, sections, urgency sort | 7.1 to 7.3 | Done | Storage-backed lists/tasks, validated fields and defaults, derived status sections, urgency sort, and focused tests |
-| 2 | IP allow list and host-only mode | 3.3 | Not started | |
+| 2 | IP allow list and host-only mode | 3.3 | Done | Request checks enforce host loopback or exact IP/CIDR allow lists; startup binds to loopback in host-only mode |
 | 3 | **CSV structure approval** | 5.8 | Waiting on approval | Eli must approve columns, file names, timestamp format, and edit/delete mechanism first |
 | 3 | Presets, formula and manual points, variants | 5.1, 5.2, 5.4 | Not started | Time factor details still open (plan section 12) |
 | 3 | CSV logging, Enter-to-log, slide animation, log sound | 5.3, 8 | Not started | Blocked by CSV structure approval |
@@ -152,6 +153,7 @@ Newest first. One short entry per work session: what was done, what was decided,
 
 | Date | Summary |
 |---|---|
+| 2026-11-23 | Implemented Phase 2 host-only and IP/CIDR access checks with startup bind selection and malformed allow-list validation; documented plan section 14 as the canonical folder/file layout. |
 | 2026-11-22 | Implemented storage-backed list/task operations with UUIDv4 IDs, approved status and urgency defaults, section/sort ordering, validation, and concurrency tests. |
 | 2026-11-22 | Added storage-backed user create/list/rename operations with immutable UUIDv4 IDs, case-insensitive unique display names, profile folders, and serialized JSON updates. |
 | 2026-11-22 | Added startup bootstrap for directories and default JSON files, wired to the app factory, with safe non-overwriting creation and validation. CSV logs remain deferred pending header approval. |

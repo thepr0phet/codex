@@ -1,5 +1,6 @@
 """First-run data bootstrap."""
 
+import ipaddress
 import json
 import uuid
 from pathlib import Path
@@ -47,10 +48,17 @@ def _validate_settings(settings: dict[str, Any], path: Path) -> None:
     access_mode = settings.get("access_mode")
     if not isinstance(access_mode, str) or access_mode not in {"host_only", "allow_list"}:
         raise BootstrapError(f"Invalid access_mode value in {path}")
-    if not isinstance(settings.get("allowed_ips"), list) or not all(
-        isinstance(address, str) for address in settings["allowed_ips"]
-    ):
+    allowed_ips = settings.get("allowed_ips")
+    if not isinstance(allowed_ips, list) or not all(isinstance(address, str) for address in allowed_ips):
         raise BootstrapError(f"Invalid allowed_ips value in {path}")
+    for address in allowed_ips:
+        try:
+            if "/" in address:
+                ipaddress.ip_network(address, strict=False)
+            else:
+                ipaddress.ip_address(address)
+        except ValueError as error:
+            raise BootstrapError(f"Invalid allowed IP or CIDR value in {path}: {address}") from error
 
     sanity_check = settings.get("sanity_check")
     if not isinstance(sanity_check, dict):
