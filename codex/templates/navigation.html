@@ -7,7 +7,7 @@
         {% if not hidden_all_tasks %}
         <a href="/lists/all" {% if request.path == "/lists/all" %}aria-current="page"{% endif %}>All Tasks</a>
         {% endif %}
-        <a href="/points" {% if request.path == "/points" %}aria-current="page"{% endif %}>Log points</a>
+        <a href="/points" {% if request.path == "/points" %}aria-current="page"{% endif %}>Log Points</a>
         {% for todo_list in visible_lists %}
         <a href="/lists/{{ todo_list.id }}" {% if request.path == "/lists/" ~ todo_list.id %}aria-current="page"{% endif %}>{{ todo_list.name }}</a>
         {% endfor %}

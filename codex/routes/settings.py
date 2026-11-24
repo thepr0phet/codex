@@ -40,6 +40,7 @@ def add_preset():
             base_value=float(request.form.get("base_value", 1)),
             effort_multiplier=float(request.form.get("effort_multiplier", 1)),
             manual_points=float(request.form.get("manual_points", 0)),
+            section=request.form.get("section", "General"),
             variants=variants,
         )
     except (PresetError, ValueError) as error:

@@ -76,3 +76,15 @@ def migrate_document(document_type: str, document: Mapping[str, Any]) -> dict[st
         result["schema_version"] = version
 
     return result
+
+
+def _migrate_presets_v1_to_v2(document: dict[str, Any]) -> dict[str, Any]:
+    presets = document.get("presets")
+    if isinstance(presets, list):
+        for preset in presets:
+            if isinstance(preset, dict):
+                preset.setdefault("section", "General")
+    return document
+
+
+register_migration("presets", 1, _migrate_presets_v1_to_v2)

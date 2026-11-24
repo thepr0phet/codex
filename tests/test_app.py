@@ -157,6 +157,7 @@ class AppTestCase(unittest.TestCase):
             "Dishes",
             base_value=2,
             effort_multiplier=1,
+            section="Chores",
         )
         response = self.client.post(
             "/points",
@@ -172,6 +173,19 @@ class AppTestCase(unittest.TestCase):
         entry = list_points_entries(self.app.config["DATA_DIR"])[0]
         self.assertEqual(entry["points"], "10")
         self.assertEqual(entry["time_spent_minutes"], "5")
+        points_page = self.client.get("/points")
+        self.assertIn(b"Chores", points_page.data)
+        self.assertIn(b'class="task-button"', points_page.data)
+        markup = points_page.get_data(as_text=True)
+        wall_index = markup.index('class="task-wall"')
+        panel_index = markup.index('class="log-details"')
+        history_index = markup.index('class="recent-history"')
+        panel_end = markup.index("</aside>", panel_index)
+        self.assertLess(wall_index, panel_index)
+        self.assertLess(panel_index, history_index)
+        self.assertLess(history_index, panel_end)
+        self.assertIn("<h1>Log Points</h1>", markup)
+        self.assertIn(">Log Points</button>", markup)
 
     def test_formula_log_blank_minutes_uses_one_minute(self):
         from codex.services.presets import create_preset

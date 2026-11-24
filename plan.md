@@ -2,7 +2,7 @@
 
 Project plan. A self-hosted to-do list and points tracker. Completing tasks earns points, and common tasks can be logged in one tap. Points feed rechargeable dashboards. Two independent instances run: a Docker instance at home and a script instance at work (Windows). Multiple users per instance, no login, IP allow list for access control.
 
-Status: **Draft v0.14, named CODEX (Configurable Organizer for Daily Execution)**
+Status: **Draft v0.15, named CODEX (Configurable Organizer for Daily Execution)**
 
 **Approval gate:** the CSV column structure (5.8) is approved. The folder structure (Section 14) is approved.
 
@@ -139,6 +139,7 @@ When logging, the user picks the preset, then an optional variant. A huge load o
 
 - Inputs: preset (or custom), optional variant, optional time spent, and manual points when using manual mode.
 - Press **Enter** to log. The log sound plays, and about 0.75 seconds later the entry slides off to the right like a typewriter carriage.
+- The logging page uses a wall of large task buttons across about 75% of the page and a details/points panel on the right. Selecting a task fills that panel and focuses **Log Points**, so Enter immediately logs it; users may first change its variant, time, or points.
 - Each log entry records: **ID, task, variant, points, timestamp, user ID**, and source (preset, mapped, or manual).
 - Entries are appended to the points log (see 5.8).
 - Rejected tasks earn no points. They are recorded in the task outcomes log (see 5.8).
@@ -146,6 +147,8 @@ When logging, the user picks the preset, then an optional variant. A huge load o
 ### 5.4 Predefined tasks (presets)
 
 - One-tap logging for common tasks.
+- Each preset belongs to a named section (default `"General"`); the Log Points task wall groups buttons by section.
+- Existing presets without a section migrate to `"General"` when `presets.json` is upgraded to schema version 2.
 - Edit or remove any time. Past log entries keep their recorded points.
 - Presets are shared by all users on the instance.
 
@@ -461,7 +464,7 @@ codex/
 ├── data/                       # runtime data, never in git; created by bootstrap; the Docker volume
 │   ├── settings.json           # access mode, allow list, global defaults
 │   ├── users.json              # user IDs and display names
-│   ├── presets.json            # shared by all users
+│   ├── presets.json            # shared task types and their task-wall sections
 │   ├── points-log.csv
 │   ├── task-outcomes.csv
 │   ├── users/

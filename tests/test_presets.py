@@ -1,6 +1,7 @@
 import tempfile
 import unittest
 import uuid
+import json
 from pathlib import Path
 
 from codex.bootstrap import bootstrap_data
@@ -11,6 +12,7 @@ from codex.services.presets import (
     list_presets,
     remove_preset,
 )
+from codex.storage.json_store import read_json
 
 
 class PresetServiceTestCase(unittest.TestCase):
@@ -35,6 +37,7 @@ class PresetServiceTestCase(unittest.TestCase):
 
         self.assertEqual(uuid.UUID(preset["id"]).version, 4)
         self.assertEqual(preset["name"], "Dishes")
+        self.assertEqual(preset["section"], "General")
         self.assertEqual(list_presets(self.data_dir), [preset])
         huge = preset["variants"][1]
         self.assertEqual(calculate_preset_points(preset, variant_id=huge["id"]), 6)
@@ -67,6 +70,34 @@ class PresetServiceTestCase(unittest.TestCase):
             create_preset(self.data_dir, "dishes")
         with self.assertRaisesRegex(PresetError, "Mode"):
             create_preset(self.data_dir, "Other", mode="unknown")
+
+    def test_existing_v1_presets_migrate_to_general_section(self):
+        path = self.data_dir / "presets.json"
+        document = {
+            "schema_version": 1,
+            "presets": [{
+                "schema_version": 1,
+                "id": str(uuid.uuid4()),
+                "name": "Legacy",
+                "mode": "formula",
+                "base_value": 1,
+                "effort_multiplier": 1,
+                "manual_points": 0,
+                "variants": [],
+            }],
+        }
+        path.write_text(json.dumps(document), encoding="utf-8")
+
+        preset = list_presets(self.data_dir)[0]
+
+        self.assertEqual(preset["section"], "General")
+        self.assertEqual(read_json(path)["schema_version"], 2)
+
+    def test_custom_section_is_persisted(self):
+        preset = create_preset(self.data_dir, "Laundry", section="Chores")
+
+        self.assertEqual(preset["section"], "Chores")
+        self.assertEqual(list_presets(self.data_dir)[0]["section"], "Chores")
 
 
 if __name__ == "__main__":

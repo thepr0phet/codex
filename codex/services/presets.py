@@ -65,6 +65,8 @@ def _validate_presets(document: dict[str, Any], path: Path) -> None:
             raise PresetError(f"Invalid or duplicate preset ID in {path}")
         if not isinstance(name, str) or not name.strip():
             raise PresetError(f"Invalid preset name in {path}")
+        if not isinstance(preset.get("section"), str) or not preset["section"].strip():
+            raise PresetError(f"Invalid preset section in {path}")
         normalized_name = name.strip().casefold()
         if normalized_name in names:
             raise PresetError(f"Duplicate preset name in {path}")
@@ -120,11 +122,13 @@ def create_preset(
     base_value: int | float = 1,
     effort_multiplier: int | float = 1,
     manual_points: int | float = 0,
+    section: str = "General",
     variants: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     root = Path(data_dir)
     ensure_directory(root)
     cleaned_name = _clean_text(name, "Preset name")
+    cleaned_section = _clean_text(section, "Section name")
     normalized_mode = mode.strip().lower() if isinstance(mode, str) else ""
     if normalized_mode not in PRESET_MODES:
         raise PresetError("Mode must be formula or manual")
@@ -152,6 +156,7 @@ def create_preset(
             "schema_version": 1,
             "id": str(uuid4()),
             "name": cleaned_name,
+            "section": cleaned_section,
             "mode": normalized_mode,
             "base_value": normalized_base,
             "effort_multiplier": normalized_effort,

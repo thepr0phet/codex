@@ -29,6 +29,10 @@
                     <input type="text" name="name" required maxlength="120" placeholder="Dishes">
                 </label>
                 <label>
+                    Section
+                    <input type="text" name="section" maxlength="80" value="General" placeholder="Chores">
+                </label>
+                <label>
                     Points mode
                     <select name="mode" id="preset-mode">
                         <option value="formula">Formula</option>
@@ -78,7 +82,7 @@
                     <article class="preset-card">
                         <div>
                             <h3>{{ preset.name }}</h3>
-                            <p>{{ preset.mode|title }} mode</p>
+                            <p>{{ preset.section }} · {{ preset.mode|title }} mode</p>
                         </div>
                         <strong>
                             {% if preset.mode == "manual" %}

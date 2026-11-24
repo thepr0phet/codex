@@ -67,11 +67,11 @@ Do not ask about these. Make a sensible choice and keep moving. If it is notable
 
 Update this section every time work starts, changes, or stops. Only items actually being worked on belong here.
 
-**Current focus:** *Points logging is complete; finish preset editing next so users can adjust registered task types without recreating them.*
+**Current focus:** *The task wall is complete; add preset editing next so registered task types can be adjusted without recreating them.*
 
 | Feature | Plan section | Phase | Started | What is done | Next step | Blocked on |
 |---|---|---|---|---|---|---|
-| Preset editing | 5.2, 5.4 | 3 | 2026-11-23 | Registration, variants, formula/manual modes, point preview, and removal are available | Add storage-backed edit and GUI flow while preserving preset IDs |  |
+| Preset editing | 5.2, 5.4 | 3 | 2026-11-23 | Registration, variants, formula/manual modes, sections, point preview, and removal are available | Add storage-backed edit and GUI flow while preserving preset IDs |  |
 
 **Rules for this table:**
 - Add a row when work on a feature starts. Remove the row (and update the feature board in section 4) when it is finished or paused.
@@ -95,8 +95,8 @@ Status values: **Not started**, **In progress**, **Waiting on approval**, **Done
 | 1 | Basic to-do list: statuses, sections, urgency sort | 7.1 to 7.3 | Done | Storage-backed lists/tasks, validated fields and defaults, derived status sections, urgency sort, and focused tests |
 | 2 | IP allow list and host-only mode | 3.3 | Done | Request checks enforce host loopback or exact IP/CIDR allow lists; startup binds to loopback in host-only mode |
 | 3 | **CSV structure approval** | 5.8 | Done | Approved Eastern Time ISO 8601 offsets, two-file layout, and append-only add/edit/delete mechanism |
-| 3 | Presets, formula and manual points, variants | 5.1, 5.2, 5.4 | In progress | Storage service and registration GUI; point logging uses user-entered minutes (blank = 1); editing presets remains |
-| 3 | CSV logging, Enter-to-log, slide animation, log sound | 5.3, 8 | Done | Points log GUI with append-only add/edit/delete, formula/manual modes, Eastern timestamps, 0.75 s slide, and a short Web Audio cue |
+| 3 | Presets, formula and manual points, variants | 5.1, 5.2, 5.4 | In progress | Presets support task-wall sections; existing schema v1 presets migrate to General; edit flow remains |
+| 3 | CSV logging, Enter-to-log, slide animation, log sound | 5.3, 8 | Done | Append-only logging with an uninterrupted 75/25 task wall, sectioned buttons, right-side details/history, and focused Enter-to-log |
 | 4 | Import/export and backups | 5.9 | Not started | |
 | 5 | Server-side pending completions, 3-second hold, Undo | 5.7, 7.2 | Not started | |
 | 5 | Completion sound, matcher, mapping and un-mapping | 5.5 | Not started | Mapped-completion variant question still open |
@@ -136,6 +136,7 @@ Record every approved big decision here, newest at the bottom.
 | 2026-11-23 | CSV structure: points-log.csv and task-outcomes.csv with Eastern Time ISO 8601 offsets; append-only add/edit/delete rows keyed by row_id and entry_id | Eli |
 | 2026-11-23 | All Tasks is a derived virtual view; hide choices and IP-to-user mappings are stored per profile/settings | Eli |
 | 2026-11-23 | Formula points use minutes entered by the user per task, never elapsed gaps; blank time counts as one minute | Eli |
+| 2026-11-23 | Presets have an optional task-wall section, defaulting to General; Log Points displays large task buttons grouped by section | Eli |
 
 ---
 
@@ -154,6 +155,7 @@ Newest first. One short entry per work session: what was done, what was decided,
 
 | Date | Summary |
 |---|---|
+| 2026-11-23 | Reworked Log Points into a 75/25 split: an uninterrupted wall of large sectioned task buttons on the left and all logging controls/history on the right. Added selection-to-panel and Enter-to-log behavior plus preset section migration. |
 | 2026-11-23 | Added CSV-backed point logging with per-task minutes (blank = 1), formula/manual modes, append-only edit/delete rows, ET timestamps, sound/slide feedback, and first-user creation from the profile menu. Commit 854d8f9 is local; push is blocked by missing GitHub credentials. |
 | 2026-11-23 | Added dedicated list and dashboard pages, derived All Tasks navigation, per-list/per-dashboard hide controls, and IP-based member switching stored in settings.json. |
 | 2026-11-23 | Restructured the main GUI into a far-left dashboard sidebar, central list workspace, and right-aligned Settings navigation action. |
@@ -162,8 +164,6 @@ Newest first. One short entry per work session: what was done, what was decided,
 | 2026-11-23 | Implemented Phase 2 host-only and IP/CIDR access checks with startup bind selection and malformed allow-list validation; documented plan section 14 as the canonical folder/file layout. Commit abce75e is local and push is blocked by missing GitHub credentials. |
 | 2026-11-22 | Implemented storage-backed list/task operations with UUIDv4 IDs, approved status and urgency defaults, section/sort ordering, validation, and concurrency tests. |
 | 2026-11-22 | Added storage-backed user create/list/rename operations with immutable UUIDv4 IDs, case-insensitive unique display names, profile folders, and serialized JSON updates. |
-| 2026-11-22 | Added cross-platform storage locking and atomic JSON read/write helpers with tests for serialization, preservation on failed writes, and lock serialization. |
-| 2026-11-22 | Added the Flask app factory, top-navigation dashboard placeholder, startup test, Waitress entry point, and verified the page over HTTP. |
 
 ---
 
