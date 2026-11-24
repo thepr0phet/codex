@@ -95,6 +95,31 @@ body {
 .profile-menu select {
     min-height: 40px;
     margin: 8px 0;
+    appearance: none;
+    border: 1px solid #c8d2de;
+    border-radius: 8px;
+    background: #f7f9fc;
+    color: #18212b;
+    cursor: pointer;
+    font: inherit;
+    padding: 8px 34px 8px 10px;
+}
+
+.profile-select-wrap {
+    position: relative;
+}
+
+.profile-select-wrap::after {
+    position: absolute;
+    top: 21px;
+    right: 12px;
+    width: 8px;
+    height: 8px;
+    border-right: 2px solid #526274;
+    border-bottom: 2px solid #526274;
+    content: "";
+    pointer-events: none;
+    transform: translateY(-70%) rotate(45deg);
 }
 
 .new-profile-form {
@@ -276,6 +301,105 @@ body {
     gap: 24px;
 }
 
+.folder-management {
+    margin-bottom: 24px;
+    border: 1px solid #d9e0e7;
+    border-radius: 12px;
+    background: #fff;
+    padding: 20px 24px;
+}
+
+.folder-management-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+}
+
+.folder-management-heading h2,
+.folder-management-heading p {
+    margin: 0 0 6px;
+}
+
+.folder-management-heading p {
+    color: #697789;
+    font-size: 0.9rem;
+}
+
+.folder-list {
+    display: grid;
+    gap: 8px;
+    margin-top: 16px;
+}
+
+.folder-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    border-top: 1px solid #e8edf2;
+    padding-top: 10px;
+}
+
+.folder-rename-form {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: 8px;
+}
+
+.folder-rename-form input {
+    min-height: 40px;
+    max-width: 280px;
+    border: 1px solid #bac5d0;
+    border-radius: 8px;
+    padding: 8px 10px;
+}
+
+.preset-edit {
+    grid-column: 1 / -1;
+}
+
+.preset-edit summary {
+    cursor: pointer;
+    font-weight: 600;
+}
+
+.preset-edit form {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px 14px;
+    margin-top: 12px;
+}
+
+.preset-edit form > label,
+.preset-edit fieldset,
+.preset-edit > form > button {
+    grid-column: 1 / -1;
+}
+
+.preset-edit input,
+.preset-edit select {
+    min-height: 40px;
+    width: 100%;
+    border: 1px solid #bac5d0;
+    border-radius: 8px;
+    padding: 8px;
+}
+
+.preset-edit .variant-row {
+    grid-template-columns: 0 minmax(0, 1fr) 120px auto;
+}
+
+.preset-edit .variant-row input[type="hidden"] {
+    display: none;
+}
+
+.text-button:disabled {
+    color: #8c96a2;
+    cursor: not-allowed;
+}
+
 .preset-form,
 .preset-list {
     border: 1px solid #d9e0e7;
@@ -420,6 +544,8 @@ body {
     background: #fff;
     color: #18212b;
     cursor: pointer;
+    user-select: none;
+    -webkit-user-select: none;
     text-align: left;
     box-shadow: 0 2px 6px rgba(24, 33, 43, 0.05);
     transition: border-color 0.12s ease, box-shadow 0.12s ease, transform 0.12s ease;
@@ -518,13 +644,22 @@ body {
 }
 
 .entry-card {
+    overflow: hidden;
     border: 1px solid #d9e0e7;
     border-radius: 10px;
     padding: 16px;
-    transition: transform 0.4s ease, opacity 0.4s ease;
+    transition:
+        max-height 0.4s ease,
+        padding-block 0.4s ease,
+        border-width 0.4s ease,
+        transform 0.4s ease,
+        opacity 0.4s ease;
 }
 
 .entry-card.slide-out {
+    max-height: 0 !important;
+    border-width: 0;
+    padding-block: 0;
     transform: translateX(100%);
     opacity: 0;
 }
@@ -752,6 +887,25 @@ body {
 
     .settings-page {
         padding: 24px 20px;
+    }
+
+    .folder-management-heading,
+    .folder-row {
+        align-items: stretch;
+        flex-direction: column;
+    }
+
+    .folder-rename-form {
+        width: 100%;
+    }
+
+    .folder-rename-form input {
+        min-width: 0;
+        flex: 1;
+    }
+
+    .preset-edit form {
+        grid-template-columns: 1fr;
     }
 
     .task-wall-layout,

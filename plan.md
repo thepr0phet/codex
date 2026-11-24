@@ -2,7 +2,7 @@
 
 Project plan. A self-hosted to-do list and points tracker. Completing tasks earns points, and common tasks can be logged in one tap. Points feed rechargeable dashboards. Two independent instances run: a Docker instance at home and a script instance at work (Windows). Multiple users per instance, no login, IP allow list for access control.
 
-Status: **Draft v0.15, named CODEX (Configurable Organizer for Daily Execution)**
+Status: **Draft v0.16, named CODEX (Configurable Organizer for Daily Execution)**
 
 **Approval gate:** the CSV column structure (5.8) is approved. The folder structure (Section 14) is approved.
 
@@ -140,6 +140,7 @@ When logging, the user picks the preset, then an optional variant. A huge load o
 - Inputs: preset (or custom), optional variant, optional time spent, and manual points when using manual mode.
 - Press **Enter** to log. The log sound plays, and about 0.75 seconds later the entry slides off to the right like a typewriter carriage.
 - The logging page uses a wall of large task buttons across about 75% of the page and a details/points panel on the right. Selecting a task fills that panel and focuses **Log Points**, so Enter immediately logs it; users may first change its variant, time, or points.
+- After logging, the new history entry slides away and its space collapses so later entries move up; task-wall buttons remain available.
 - Each log entry records: **ID, task, variant, points, timestamp, user ID**, and source (preset, mapped, or manual).
 - Entries are appended to the points log (see 5.8).
 - Rejected tasks earn no points. They are recorded in the task outcomes log (see 5.8).
@@ -148,7 +149,9 @@ When logging, the user picks the preset, then an optional variant. A huge load o
 
 - One-tap logging for common tasks.
 - Each preset belongs to a named section (default `"General"`); the Log Points task wall groups buttons by section.
-- Existing presets without a section migrate to `"General"` when `presets.json` is upgraded to schema version 2.
+- Task folders are managed in Settings and are the same groups used on the Log Points wall. Folders can be renamed; a folder can only be deleted when it is empty.
+- Existing presets migrate to schema version 3, with folders created from their task-wall sections.
+- Settings can edit existing presets without changing their IDs.
 - Edit or remove any time. Past log entries keep their recorded points.
 - Presets are shared by all users on the instance.
 
@@ -206,7 +209,10 @@ Rules for both files:
 
 - Every JSON file includes a `schema_version` field.
 - The app runs migrations on startup when a file's version is older than the code expects.
-- Import/export and backups are built early (see Build Phases) so data is protected as the schema evolves.
+- Backups and exports use ZIP archives containing the instance JSON files, CSV logs, user profiles, and uploads. The archive excludes `backups/`, sidecar lock files, and temporary files.
+- Manual backups are saved under `data/backups/`; exports are downloadable from Settings.
+- Restore validates the archive before changing live files, creates a safety backup, then replaces current instance data with the archive. Restore does not merge.
+- The Settings page clearly reports failures; invalid archives must not modify live data.
 
 ---
 
@@ -464,7 +470,7 @@ codex/
 ├── data/                       # runtime data, never in git; created by bootstrap; the Docker volume
 │   ├── settings.json           # access mode, allow list, global defaults
 │   ├── users.json              # user IDs and display names
-│   ├── presets.json            # shared task types and their task-wall sections
+│   ├── presets.json            # shared presets and task folders (schema version 3)
 │   ├── points-log.csv
 │   ├── task-outcomes.csv
 │   ├── users/

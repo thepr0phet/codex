@@ -87,4 +87,28 @@ def _migrate_presets_v1_to_v2(document: dict[str, Any]) -> dict[str, Any]:
     return document
 
 
+def _migrate_presets_v2_to_v3(document: dict[str, Any]) -> dict[str, Any]:
+    presets = document.get("presets", [])
+    folders = document.get("folders", [])
+    canonical = {
+        folder.casefold(): folder
+        for folder in folders
+        if isinstance(folders, list) and isinstance(folder, str) and folder.strip()
+    }
+    canonical.setdefault("general", "General")
+    if isinstance(presets, list):
+        for preset in presets:
+            if isinstance(preset, dict):
+                section = preset.get("section")
+                if isinstance(section, str) and section.strip():
+                    canonical.setdefault(section.strip().casefold(), section.strip())
+                preset["section"] = canonical.get(
+                    section.strip().casefold() if isinstance(section, str) and section.strip() else "general",
+                    "General",
+                )
+    document["folders"] = sorted(canonical.values(), key=str.casefold)
+    return document
+
+
 register_migration("presets", 1, _migrate_presets_v1_to_v2)
+register_migration("presets", 2, _migrate_presets_v2_to_v3)

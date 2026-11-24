@@ -8,9 +8,14 @@ from codex.bootstrap import bootstrap_data
 from codex.services.presets import (
     PresetError,
     calculate_preset_points,
+    create_folder,
     create_preset,
+    delete_folder,
     list_presets,
+    list_folders,
     remove_preset,
+    rename_folder,
+    update_preset,
 )
 from codex.storage.json_store import read_json
 
@@ -91,13 +96,67 @@ class PresetServiceTestCase(unittest.TestCase):
         preset = list_presets(self.data_dir)[0]
 
         self.assertEqual(preset["section"], "General")
-        self.assertEqual(read_json(path)["schema_version"], 2)
+        self.assertEqual(read_json(path)["schema_version"], 3)
 
     def test_custom_section_is_persisted(self):
+        create_folder(self.data_dir, "Chores")
         preset = create_preset(self.data_dir, "Laundry", section="Chores")
 
         self.assertEqual(preset["section"], "Chores")
         self.assertEqual(list_presets(self.data_dir)[0]["section"], "Chores")
+
+    def test_preset_edits_preserve_task_and_variant_ids(self):
+        preset = create_preset(
+            self.data_dir,
+            "Dishes",
+            variants=[{"name": "Quick", "multiplier": 1}],
+        )
+        variant = preset["variants"][0]
+
+        updated = update_preset(
+            self.data_dir,
+            preset["id"],
+            "Wash dishes",
+            mode="formula",
+            base_value=2,
+            effort_multiplier=1.5,
+            manual_points=0,
+            section="General",
+            variants=[{
+                "id": variant["id"],
+                "name": "Fast",
+                "multiplier": 2,
+            }],
+        )
+
+        self.assertEqual(updated["id"], preset["id"])
+        self.assertEqual(updated["name"], "Wash dishes")
+        self.assertEqual(updated["variants"][0]["id"], variant["id"])
+        self.assertEqual(updated["variants"][0]["name"], "Fast")
+
+    def test_folder_rename_moves_group_and_nonempty_folder_cannot_be_deleted(self):
+        create_folder(self.data_dir, "Chores")
+        preset = create_preset(self.data_dir, "Laundry", section="Chores")
+
+        rename_folder(self.data_dir, "Chores", "Home")
+
+        self.assertEqual(list_presets(self.data_dir)[0]["section"], "Home")
+        with self.assertRaisesRegex(PresetError, "Move all task types"):
+            delete_folder(self.data_dir, "Home")
+
+        update_preset(
+            self.data_dir,
+            preset["id"],
+            preset["name"],
+            mode=preset["mode"],
+            base_value=preset["base_value"],
+            effort_multiplier=preset["effort_multiplier"],
+            manual_points=preset["manual_points"],
+            section="General",
+            variants=preset["variants"],
+        )
+        delete_folder(self.data_dir, "Home")
+        self.assertNotIn("Home", list_folders(self.data_dir))
 
 
 if __name__ == "__main__":

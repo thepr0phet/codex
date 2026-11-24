@@ -227,7 +227,17 @@
         });
 
         const loggedEntry = document.querySelector(".just-logged");
-        if (loggedEntry) window.setTimeout(() => loggedEntry.classList.add("slide-out"), 750);
+        if (loggedEntry) {
+            window.setTimeout(() => {
+                if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+                    loggedEntry.remove();
+                    return;
+                }
+                loggedEntry.style.maxHeight = `${loggedEntry.scrollHeight}px`;
+                requestAnimationFrame(() => loggedEntry.classList.add("slide-out"));
+                window.setTimeout(() => loggedEntry.remove(), 450);
+            }, 750);
+        }
     </script>
 </body>
 </html>

@@ -21,6 +21,34 @@
         <p class="notice error" role="alert">{{ error }}</p>
         {% endif %}
 
+        <section class="folder-management" aria-labelledby="folder-management-heading">
+            <div class="folder-management-heading">
+                <div>
+                    <h2 id="folder-management-heading">Task folders</h2>
+                    <p>These folders organize the task buttons on Log Points.</p>
+                </div>
+                <form action="/settings/folders" method="post" class="inline-create">
+                    <input type="text" name="name" required maxlength="80" placeholder="New folder name">
+                    <button type="submit" class="primary-button compact-button">Add folder</button>
+                </form>
+            </div>
+            <div class="folder-list">
+                {% for folder in folders %}
+                <div class="folder-row">
+                    <form action="/settings/folders/rename" method="post" class="folder-rename-form">
+                        <input type="hidden" name="folder_name" value="{{ folder }}">
+                        <input type="text" name="new_name" value="{{ folder }}" required maxlength="80" aria-label="Rename {{ folder }}">
+                        <button type="submit" class="secondary-button">Rename</button>
+                    </form>
+                    <form action="/settings/folders/delete" method="post">
+                        <input type="hidden" name="folder_name" value="{{ folder }}">
+                        <button type="submit" class="text-button" {% if folder_counts[folder] %}disabled title="Move task types out of this folder first"{% endif %}>Delete{% if folder_counts[folder] %} ({{ folder_counts[folder] }}){% endif %}</button>
+                    </form>
+                </div>
+                {% endfor %}
+            </div>
+        </section>
+
         <section class="settings-layout">
             <form class="preset-form" action="/settings/presets" method="post">
                 <h2>Register a task type</h2>
@@ -30,7 +58,14 @@
                 </label>
                 <label>
                     Section
-                    <input type="text" name="section" maxlength="80" value="General" placeholder="Chores">
+                    <select name="section">
+                        {% if "General" not in folders %}
+                        <option value="General" selected>General</option>
+                        {% endif %}
+                        {% for folder in folders %}
+                        <option value="{{ folder }}" {% if folder == "General" %}selected{% endif %}>{{ folder }}</option>
+                        {% endfor %}
+                    </select>
                 </label>
                 <label>
                     Points mode
@@ -98,6 +133,52 @@
                             {% endfor %}
                         </ul>
                         {% endif %}
+                        <details class="preset-edit">
+                            <summary>Edit task type</summary>
+                            <form action="/settings/presets/{{ preset.id }}" method="post">
+                                <label>
+                                    Task name
+                                    <input type="text" name="name" value="{{ preset.name }}" required maxlength="120">
+                                </label>
+                                <label>
+                                    Folder
+                                    <select name="section">
+                                        {% if preset.section not in folders %}
+                                        <option value="{{ preset.section }}" selected>{{ preset.section }}</option>
+                                        {% endif %}
+                                        {% for folder in folders %}
+                                        <option value="{{ folder }}" {% if folder == preset.section %}selected{% endif %}>{{ folder }}</option>
+                                        {% endfor %}
+                                    </select>
+                                </label>
+                                <label>
+                                    Points mode
+                                    <select name="mode">
+                                        <option value="formula" {% if preset.mode == "formula" %}selected{% endif %}>Formula</option>
+                                        <option value="manual" {% if preset.mode == "manual" %}selected{% endif %}>Manual</option>
+                                    </select>
+                                </label>
+                                <label>Base value<input type="number" name="base_value" min="0" step="0.25" value="{{ preset.base_value }}"></label>
+                                <label>Effort multiplier<input type="number" name="effort_multiplier" min="0" step="0.25" value="{{ preset.effort_multiplier }}"></label>
+                                <label>Manual points<input type="number" name="manual_points" min="0" step="0.25" value="{{ preset.manual_points }}"></label>
+                                {% set variant_container = "edit-variants-" ~ preset.id %}
+                                <fieldset class="variants">
+                                    <legend>Difficulty variants</legend>
+                                    <div id="{{ variant_container }}">
+                                        {% for variant in preset.variants %}
+                                        <div class="variant-row">
+                                            <input type="hidden" name="variant_id" value="{{ variant.id }}">
+                                            <input type="text" name="variant_name" value="{{ variant.name }}" placeholder="Variant name">
+                                            <input type="number" name="variant_multiplier" min="0" step="0.25" value="{{ variant.multiplier }}" aria-label="Variant multiplier">
+                                            <button type="button" class="text-button remove-variant" aria-label="Remove {{ variant.name }}">Remove</button>
+                                        </div>
+                                        {% endfor %}
+                                    </div>
+                                    <button type="button" class="secondary-button add-edit-variant" data-target="{{ variant_container }}">Add variant</button>
+                                </fieldset>
+                                <button type="submit" class="primary-button">Save changes</button>
+                            </form>
+                        </details>
                         <form action="/settings/presets/{{ preset.id }}/delete" method="post">
                             <button type="submit" class="text-button">Remove</button>
                         </form>
@@ -148,6 +229,24 @@
                 '<input type="text" name="variant_name" placeholder="Variant name">' +
                 '<input type="number" name="variant_multiplier" min="0" step="0.25" value="1" aria-label="Variant multiplier">';
             document.querySelector("#variant-rows").append(row);
+        });
+
+        document.querySelectorAll(".add-edit-variant").forEach((button) => {
+            button.addEventListener("click", () => {
+                const row = document.createElement("div");
+                row.className = "variant-row";
+                row.innerHTML =
+                    '<input type="hidden" name="variant_id" value="">' +
+                    '<input type="text" name="variant_name" placeholder="Variant name">' +
+                    '<input type="number" name="variant_multiplier" min="0" step="0.25" value="1" aria-label="Variant multiplier">' +
+                    '<button type="button" class="text-button remove-variant" aria-label="Remove variant">Remove</button>';
+                document.getElementById(button.dataset.target).append(row);
+                row.querySelector(".remove-variant").addEventListener("click", () => row.remove());
+            });
+        });
+
+        document.querySelectorAll(".remove-variant").forEach((button) => {
+            button.addEventListener("click", () => button.closest(".variant-row").remove());
         });
     </script>
 </body>

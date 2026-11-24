@@ -101,6 +101,41 @@ class AppTestCase(unittest.TestCase):
         self.assertIn(b"No task types registered yet.", after_delete)
         self.assertNotIn(b'class="preset-card"', after_delete)
 
+    def test_settings_gui_edits_presets_and_manages_task_folders(self):
+        from codex.services.presets import create_preset, list_folders, list_presets
+
+        preset = create_preset(self.app.config["DATA_DIR"], "Dishes")
+        folder_response = self.client.post(
+            "/settings/folders",
+            data={"name": "Chores"},
+        )
+        self.assertEqual(folder_response.status_code, 302)
+
+        edit_response = self.client.post(
+            f"/settings/presets/{preset['id']}",
+            data={
+                "name": "Wash dishes",
+                "mode": "formula",
+                "base_value": "2",
+                "effort_multiplier": "1.5",
+                "manual_points": "0",
+                "section": "Chores",
+            },
+        )
+        self.assertEqual(edit_response.status_code, 302)
+        updated = list_presets(self.app.config["DATA_DIR"])[0]
+        self.assertEqual(updated["id"], preset["id"])
+        self.assertEqual(updated["name"], "Wash dishes")
+        self.assertEqual(updated["section"], "Chores")
+
+        rename_response = self.client.post(
+            "/settings/folders/rename",
+            data={"folder_name": "Chores", "new_name": "Home"},
+        )
+        self.assertEqual(rename_response.status_code, 302)
+        self.assertEqual(list_presets(self.app.config["DATA_DIR"])[0]["section"], "Home")
+        self.assertIn("Home", list_folders(self.app.config["DATA_DIR"]))
+
     def test_ip_can_be_assigned_to_a_user_and_is_remembered(self):
         from codex.services.users import create_user, set_ip_user
 
@@ -165,11 +200,12 @@ class AppTestCase(unittest.TestCase):
         self.assertIn(b"Dashboards", dashboard_response.data)
 
     def test_points_gui_logs_formula_entry(self):
-        from codex.services.presets import create_preset
+        from codex.services.presets import create_folder, create_preset
         from codex.services.users import create_user
         from codex.services.points import list_points_entries
 
         create_user(self.app.config["DATA_DIR"], "Eli")
+        create_folder(self.app.config["DATA_DIR"], "Chores")
         preset = create_preset(
             self.app.config["DATA_DIR"],
             "Dishes",

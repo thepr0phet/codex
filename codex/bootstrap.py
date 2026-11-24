@@ -34,7 +34,11 @@ SETTINGS_DEFAULTS: dict[str, Any] = {
     },
 }
 USERS_DEFAULTS: dict[str, Any] = {"schema_version": 1, "users": []}
-PRESETS_DEFAULTS: dict[str, Any] = {"schema_version": 2, "presets": []}
+PRESETS_DEFAULTS: dict[str, Any] = {
+    "schema_version": 3,
+    "folders": ["General"],
+    "presets": [],
+}
 
 
 def _read_or_create(
