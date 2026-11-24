@@ -67,11 +67,11 @@ Do not ask about these. Make a sensible choice and keep moving. If it is notable
 
 Update this section every time work starts, changes, or stops. Only items actually being worked on belong here.
 
-**Current focus:** *Phase 2 access checks complete; CSV structure approval remains the gate before Phase 3 logging work.*
+**Current focus:** *Phase 2 access checks and the CSV structure approval are complete; Phase 3 points work is next, subject to its remaining formula and mapping decisions.*
 
 | Feature | Plan section | Phase | Started | What is done | Next step | Blocked on |
 |---|---|---|---|---|---|---|
-| IP allow list and host-only access | 3.2, 3.3 | 2 | 2026-11-23 | Implemented loopback and allow-list/CIDR request checks, startup bind selection, and bootstrap validation | Phase 3 points work may proceed only after CSV structure approval | CSV structure approval (3) |
+|  |  |  |  |  |  |  |
 
 **Rules for this table:**
 - Add a row when work on a feature starts. Remove the row (and update the feature board in section 4) when it is finished or paused.
@@ -94,13 +94,13 @@ Status values: **Not started**, **In progress**, **Waiting on approval**, **Done
 | 1 | Users with stable IDs | 4 | Done | Storage-backed create/list/rename service; UUIDv4 IDs; case-insensitive unique display names; per-user profile files |
 | 1 | Basic to-do list: statuses, sections, urgency sort | 7.1 to 7.3 | Done | Storage-backed lists/tasks, validated fields and defaults, derived status sections, urgency sort, and focused tests |
 | 2 | IP allow list and host-only mode | 3.3 | Done | Request checks enforce host loopback or exact IP/CIDR allow lists; startup binds to loopback in host-only mode |
-| 3 | **CSV structure approval** | 5.8 | Waiting on approval | Eli must approve columns, file names, timestamp format, and edit/delete mechanism first |
+| 3 | **CSV structure approval** | 5.8 | Done | Approved Eastern Time ISO 8601 offsets, two-file layout, and append-only add/edit/delete mechanism |
 | 3 | Presets, formula and manual points, variants | 5.1, 5.2, 5.4 | Not started | Time factor details still open (plan section 12) |
 | 3 | CSV logging, Enter-to-log, slide animation, log sound | 5.3, 8 | Not started | Blocked by CSV structure approval |
 | 4 | Import/export and backups | 5.9 | Not started | |
 | 5 | Server-side pending completions, 3-second hold, Undo | 5.7, 7.2 | Not started | |
 | 5 | Completion sound, matcher, mapping and un-mapping | 5.5 | Not started | Mapped-completion variant question still open |
-| 5 | Task outcomes log (completed and rejected) | 5.8 | Not started | Blocked by CSV structure approval |
+| 5 | Task outcomes log (completed and rejected) | 5.8 | Not started | CSV structure approved |
 | 6 | Blinders checkbox, tab, Clear Blinders and Undo | 7.4 | Not started | Clear unchecks all currently Blinded tasks; Undo restores the previous set |
 | 7 | Multiple lists, custom columns, per-list rules | 7.5, 7.1 | Not started | |
 | 8 | Linked (query) lists | 7.6 | Not started | |
@@ -133,12 +133,12 @@ Record every approved big decision here, newest at the bottom.
 | 2026-11-22 | Bootstrap JSON defaults: host-only settings, setup incomplete, empty users and presets | Eli |
 | 2026-11-22 | User IDs are immutable UUIDv4; display names are case-insensitively unique; initial backend supports create/list/rename, no delete | Eli |
 | 2026-11-22 | To-do lists use per-user UUIDv4 list files and task IDs, fixed initial fields/statuses, derived sections, urgency sorting, and no default list | Eli |
+| 2026-11-23 | CSV structure: points-log.csv and task-outcomes.csv with Eastern Time ISO 8601 offsets; append-only add/edit/delete rows keyed by row_id and entry_id | Eli |
 
 ---
 
 ## 6. Open Questions and Pending Approvals
 
-- **CSV structure (gate):** not yet proposed. Must be proposed and approved before logging work begins.
 - **Time factor:** how time spent feeds the points formula (plan section 12, item 3).
 - **Mapped completions:** whether a completed mapped task logs the base value or prompts for a variant, and where points come from for manual-mode presets (plan section 12, item 4).
 - **Dashboard widgets beyond the starter set** (plan section 12, item 2).
@@ -153,6 +153,7 @@ Newest first. One short entry per work session: what was done, what was decided,
 
 | Date | Summary |
 |---|---|
+| 2026-11-23 | Approved the exact CSV layout and Eastern Time ISO 8601 timestamp format; updated plan.md to v0.13 and recorded the approved add/edit/delete mechanism. |
 | 2026-11-23 | Implemented Phase 2 host-only and IP/CIDR access checks with startup bind selection and malformed allow-list validation; documented plan section 14 as the canonical folder/file layout. Commit abce75e is local and push is blocked by missing GitHub credentials. |
 | 2026-11-22 | Implemented storage-backed list/task operations with UUIDv4 IDs, approved status and urgency defaults, section/sort ordering, validation, and concurrency tests. |
 | 2026-11-22 | Added storage-backed user create/list/rename operations with immutable UUIDv4 IDs, case-insensitive unique display names, profile folders, and serialized JSON updates. |

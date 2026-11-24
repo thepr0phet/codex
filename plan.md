@@ -2,9 +2,9 @@
 
 Project plan. A self-hosted to-do list and points tracker. Completing tasks earns points, and common tasks can be logged in one tap. Points feed rechargeable dashboards. Two independent instances run: a Docker instance at home and a script instance at work (Windows). Multiple users per instance, no login, IP allow list for access control.
 
-Status: **Draft v0.12, named CODEX (Configurable Organizer for Daily Execution)**
+Status: **Draft v0.13, named CODEX (Configurable Organizer for Daily Execution)**
 
-**Approval gate:** the CSV column structure (5.8) must be approved by the project owner before any logging is implemented. The folder structure (Section 14) is approved.
+**Approval gate:** the CSV column structure (5.8) is approved. The folder structure (Section 14) is approved.
 
 ---
 
@@ -188,7 +188,16 @@ Rules for both files:
 - Users can edit or delete a mistaken entry, and there is a quick "undo" immediately after logging. How edits and deletes are applied to an append-only CSV is decided as part of the structure approval below.
 - Dashboards and the sanity check read from both files.
 
-**Approval required:** the exact column layout, file names, timestamp format, and edit/delete mechanism will be proposed as a separate draft and must be approved before any implementation of logging.
+**Approved CSV structure:**
+
+- **points-log.csv** columns: `row_id,timestamp_et,user_id,entry_id,task_name,preset_id,variant,source,points,time_spent_minutes,action`
+- **task-outcomes.csv** columns: `row_id,timestamp_et,user_id,entry_id,task_id,task_name,outcome,points,action`
+- Timestamps use Eastern Time ISO 8601 with the actual offset, for example `2026-11-23T19:13:12-05:00`.
+- `row_id` is unique for each physical CSV row.
+- `entry_id` is the stable ID of the logical log entry.
+- `action` is `add`, `edit`, or `delete`.
+- Edits append a row with the same `entry_id` and revised values; deletes append a row with `action=delete`.
+- Dashboards and the sanity check use the latest row for each `entry_id`. Original rows remain for audit.
 
 ### 5.9 Schema versioning
 
