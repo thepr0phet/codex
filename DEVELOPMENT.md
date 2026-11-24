@@ -155,7 +155,7 @@ Newest first. One short entry per work session: what was done, what was decided,
 
 | Date | Summary |
 |---|---|
-| 2026-11-23 | Reworked Log Points into a 75/25 split: an uninterrupted wall of large sectioned task buttons on the left and all logging controls/history on the right. Added selection-to-panel and Enter-to-log behavior plus preset section migration. |
+| 2026-11-23 | Reworked Log Points into a 75/25 split: an uninterrupted wall of large sectioned task buttons on the left and all logging controls/history on the right. Added selection-to-panel and Enter-to-log behavior, preset section migration, and a compact page heading. |
 | 2026-11-23 | Added CSV-backed point logging with per-task minutes (blank = 1), formula/manual modes, append-only edit/delete rows, ET timestamps, sound/slide feedback, and first-user creation from the profile menu. Commit 854d8f9 is local; push is blocked by missing GitHub credentials. |
 | 2026-11-23 | Added dedicated list and dashboard pages, derived All Tasks navigation, per-list/per-dashboard hide controls, and IP-based member switching stored in settings.json. |
 | 2026-11-23 | Restructured the main GUI into a far-left dashboard sidebar, central list workspace, and right-aligned Settings navigation action. |

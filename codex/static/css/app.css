@@ -370,7 +370,16 @@ body {
 
 .points-page {
     width: 100%;
-    padding: 24px clamp(18px, 2.5vw, 40px);
+    padding: 16px clamp(18px, 2.5vw, 40px);
+}
+
+.points-page .page-heading {
+    margin-bottom: 12px;
+}
+
+.points-page .page-heading h1 {
+    margin: 2px 0 0;
+    font-size: 1.35rem;
 }
 
 .task-wall {
