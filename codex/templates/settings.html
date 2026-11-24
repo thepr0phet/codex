@@ -105,11 +105,11 @@
 
                 <div id="formula-fields" class="mode-fields">
                     <label>
-                        Base value
-                        <input type="number" name="base_value" id="base-value" min="0" step="0.25" value="1">
+                        Usual task duration (minutes)
+                        <input type="number" name="usual_minutes" id="usual-minutes" min="0" step="0.25" value="1">
                     </label>
                     <label>
-                        Effort multiplier
+                        Effort multiplier (points per minute)
                         <input type="number" name="effort_multiplier" id="effort-multiplier" min="0" step="0.25" value="1">
                     </label>
                 </div>
@@ -151,7 +151,7 @@
                             {% if preset.mode == "manual" %}
                             {{ preset.manual_points }} pts
                             {% else %}
-                            {{ preset.base_value * preset.effort_multiplier }} pts
+                            {{ preset.effort_multiplier }} pts/min · {{ preset.usual_minutes }} usual min
                             {% endif %}
                         </strong>
                         {% if preset.variants %}
@@ -186,8 +186,8 @@
                                         <option value="manual" {% if preset.mode == "manual" %}selected{% endif %}>Manual</option>
                                     </select>
                                 </label>
-                                <label>Base value<input type="number" name="base_value" min="0" step="0.25" value="{{ preset.base_value }}"></label>
-                                <label>Effort multiplier<input type="number" name="effort_multiplier" min="0" step="0.25" value="{{ preset.effort_multiplier }}"></label>
+                                <label>Usual task duration (minutes)<input type="number" name="usual_minutes" min="0" step="0.25" value="{{ preset.usual_minutes }}"></label>
+                                <label>Effort multiplier (points per minute)<input type="number" name="effort_multiplier" min="0" step="0.25" value="{{ preset.effort_multiplier }}"></label>
                                 <label>Manual points<input type="number" name="manual_points" min="0" step="0.25" value="{{ preset.manual_points }}"></label>
                                 {% set variant_container = "edit-variants-" ~ preset.id %}
                                 <fieldset class="variants">
@@ -233,7 +233,7 @@
                 points = Number(document.querySelector("#manual-points").value || 0);
             } else {
                 points =
-                    Number(document.querySelector("#base-value").value || 0) *
+                    Number(document.querySelector("#usual-minutes").value || 0) *
                     Number(document.querySelector("#effort-multiplier").value || 0);
             }
             preview.textContent = new Intl.NumberFormat(undefined, {

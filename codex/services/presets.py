@@ -83,7 +83,7 @@ def _validate_presets(document: dict[str, Any], path: Path) -> None:
         if mode not in PRESET_MODES:
             raise PresetError(f"Invalid preset mode in {path}")
 
-        _number(preset.get("base_value"), "Base value")
+        _number(preset.get("usual_minutes"), "Usual minutes")
         _number(preset.get("effort_multiplier"), "Effort multiplier")
         _number(preset.get("manual_points"), "Manual points")
         variants = preset.get("variants")
@@ -245,7 +245,7 @@ def create_preset(
     name: str,
     *,
     mode: str = "formula",
-    base_value: int | float = 1,
+    usual_minutes: int | float = 1,
     effort_multiplier: int | float = 1,
     manual_points: int | float = 0,
     section: str = "General",
@@ -259,7 +259,7 @@ def create_preset(
     if normalized_mode not in PRESET_MODES:
         raise PresetError("Mode must be formula or manual")
 
-    normalized_base = _number(base_value, "Base value")
+    normalized_minutes = _number(usual_minutes, "Usual minutes")
     normalized_effort = _number(effort_multiplier, "Effort multiplier")
     normalized_manual = _number(manual_points, "Manual points")
 
@@ -290,7 +290,7 @@ def create_preset(
             "name": cleaned_name,
             "section": folder_name,
             "mode": normalized_mode,
-            "base_value": normalized_base,
+            "usual_minutes": normalized_minutes,
             "effort_multiplier": normalized_effort,
             "manual_points": normalized_manual,
             "variants": normalized_variants,
@@ -309,7 +309,7 @@ def update_preset(
     name: str,
     *,
     mode: str,
-    base_value: int | float,
+    usual_minutes: int | float,
     effort_multiplier: int | float,
     manual_points: int | float,
     section: str,
@@ -321,7 +321,7 @@ def update_preset(
     normalized_mode = mode.strip().lower() if isinstance(mode, str) else ""
     if normalized_mode not in PRESET_MODES:
         raise PresetError("Mode must be formula or manual")
-    normalized_base = _number(base_value, "Base value")
+    normalized_minutes = _number(usual_minutes, "Usual minutes")
     normalized_effort = _number(effort_multiplier, "Effort multiplier")
     normalized_manual = _number(manual_points, "Manual points")
     updated: dict[str, Any] = {}
@@ -349,7 +349,7 @@ def update_preset(
             "name": cleaned_name,
             "section": folder,
             "mode": normalized_mode,
-            "base_value": normalized_base,
+            "usual_minutes": normalized_minutes,
             "effort_multiplier": normalized_effort,
             "manual_points": normalized_manual,
             "variants": _normalized_variants(variants, existing_ids=existing_ids),
@@ -389,12 +389,12 @@ def calculate_preset_points(
     if preset["mode"] == "manual":
         points = float(preset["manual_points"] if manual_points is None else manual_points)
     else:
-        minutes = 1 if time_spent_minutes is None else float(time_spent_minutes)
-        points = (
-            float(preset["base_value"])
-            * float(preset["effort_multiplier"])
-            * minutes
+        minutes = (
+            float(preset["usual_minutes"])
+            if time_spent_minutes is None
+            else _number(time_spent_minutes, "Time spent")
         )
+        points = minutes * float(preset["effort_multiplier"])
 
     if variant_id:
         variant = next(

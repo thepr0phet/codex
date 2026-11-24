@@ -6,8 +6,10 @@ from typing import Any
 from uuid import UUID, uuid4
 
 from codex.services.users import UserNotFoundError, list_users
+from codex.services.workspace import set_profile_visibility
 from codex.storage.json_store import (
     create_json_if_absent,
+    delete_json,
     list_json_files,
     read_json,
     update_json,
@@ -168,6 +170,22 @@ def get_list(data_dir: str | Path, user_id: str, list_id: str) -> dict[str, Any]
         raise TodoListNotFoundError(f"No list exists with ID {list_id!r}")
     lists_dir = _user_lists_dir(Path(data_dir), user_id)
     return _read_list(lists_dir / f"{list_id}.json", list_id)
+
+
+def delete_list(data_dir: str | Path, user_id: str, list_id: str) -> None:
+    """Delete a user's list and remove its navigation visibility preference."""
+    if not _is_uuid4(list_id):
+        raise TodoListNotFoundError(f"No list exists with ID {list_id!r}")
+    lists_dir = _user_lists_dir(Path(data_dir), user_id)
+    if not delete_json(lists_dir / f"{list_id}.json"):
+        raise TodoListNotFoundError(f"No list exists with ID {list_id!r}")
+    set_profile_visibility(
+        data_dir,
+        user_id,
+        kind="lists",
+        item_id=list_id,
+        hidden=False,
+    )
 
 
 def add_task(

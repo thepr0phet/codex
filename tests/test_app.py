@@ -21,6 +21,8 @@ class AppTestCase(unittest.TestCase):
         self.assertIn(b"CODEX", response.data)
         self.assertIn(b"class=\"dashboard-sidebar\"", response.data)
         self.assertIn(b"class=\"lists-workspace\"", response.data)
+        self.assertNotIn(b"New list", response.data)
+        self.assertNotIn(b"Create first list", response.data)
         self.assertNotIn(b"Today", response.data)
         self.assertTrue(self.app.config["SETUP_REQUIRED"])
 
@@ -83,7 +85,7 @@ class AppTestCase(unittest.TestCase):
             data={
                 "name": "Dishes",
                 "mode": "formula",
-                "base_value": "2",
+                "usual_minutes": "2",
                 "effort_multiplier": "1",
                 "variant_name": ["Quick", "Huge"],
                 "variant_multiplier": ["1", "3"],
@@ -121,7 +123,7 @@ class AppTestCase(unittest.TestCase):
             data={
                 "name": "Wash dishes",
                 "mode": "formula",
-                "base_value": "2",
+                "usual_minutes": "2",
                 "effort_multiplier": "1.5",
                 "manual_points": "0",
                 "section": "Chores",
@@ -140,6 +142,29 @@ class AppTestCase(unittest.TestCase):
         self.assertEqual(rename_response.status_code, 302)
         self.assertEqual(list_presets(self.app.config["DATA_DIR"])[0]["section"], "Home")
         self.assertIn("Home", list_folders(self.app.config["DATA_DIR"]))
+
+    def test_log_points_link_is_immediately_before_settings(self):
+        markup = self.client.get("/points").get_data(as_text=True)
+        log_points_position = markup.index('class="log-points-nav"')
+        settings_position = markup.index('class="settings-link"')
+        self.assertLess(log_points_position, settings_position)
+
+    def test_real_lists_can_be_deleted_but_all_tasks_cannot(self):
+        from codex.services.todo_lists import create_list, list_lists
+        from codex.services.users import create_user
+
+        user = create_user(self.app.config["DATA_DIR"], "Eli")
+        todo_list = create_list(self.app.config["DATA_DIR"], user["id"], "House")
+        page = self.client.get("/lists").get_data(as_text=True)
+
+        self.assertIn("Delete this list and all its tasks?", page)
+        self.assertEqual(page.count("Delete list"), 1)
+
+        response = self.client.post(f"/lists/{todo_list['id']}/delete")
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(list_lists(self.app.config["DATA_DIR"], user["id"]), [])
+        self.assertEqual(self.client.get(f"/lists/{todo_list['id']}").status_code, 404)
 
     def test_settings_can_create_and_download_archives(self):
         backup_response = self.client.post("/settings/backup")
@@ -256,8 +281,8 @@ class AppTestCase(unittest.TestCase):
         preset = create_preset(
             self.app.config["DATA_DIR"],
             "Dishes",
-            base_value=2,
-            effort_multiplier=1,
+            usual_minutes=2,
+            effort_multiplier=2,
             section="Chores",
         )
         response = self.client.post(
@@ -276,7 +301,10 @@ class AppTestCase(unittest.TestCase):
         self.assertEqual(entry["time_spent_minutes"], "5")
         points_page = self.client.get("/points")
         self.assertIn(b"Chores", points_page.data)
+        self.assertIn(b"2.0 usual min", points_page.data)
+        self.assertIn(b"2.0 pts/min", points_page.data)
         self.assertIn(b'class="task-button"', points_page.data)
+        self.assertIn(b'title="Double-click to log this task"', points_page.data)
         markup = points_page.get_data(as_text=True)
         wall_index = markup.index('class="task-wall"')
         panel_index = markup.index('class="log-details"')
@@ -284,7 +312,7 @@ class AppTestCase(unittest.TestCase):
         panel_end = markup.index("</aside>", panel_index)
         self.assertLess(wall_index, panel_index)
         self.assertLess(panel_index, history_index)
-        self.assertLess(history_index, panel_end)
+        self.assertLess(panel_end, history_index)
         self.assertIn("<h1>Log Points</h1>", markup)
         self.assertIn(">Log Points</button>", markup)
 
@@ -321,7 +349,7 @@ class AppTestCase(unittest.TestCase):
         self.assertLess(older_position, latest_position)
         self.assertEqual(latest_position, max(entry_positions))
 
-    def test_formula_log_blank_minutes_uses_one_minute(self):
+    def test_formula_log_blank_minutes_uses_preset_usual_duration(self):
         from codex.services.presets import create_preset
         from codex.services.users import create_user
         from codex.services.points import list_points_entries
@@ -330,7 +358,7 @@ class AppTestCase(unittest.TestCase):
         preset = create_preset(
             self.app.config["DATA_DIR"],
             "Quick task",
-            base_value=3,
+            usual_minutes=3,
             effort_multiplier=2,
         )
         response = self.client.post(
@@ -346,7 +374,7 @@ class AppTestCase(unittest.TestCase):
         self.assertEqual(response.status_code, 302)
         entry = list_points_entries(self.app.config["DATA_DIR"])[0]
         self.assertEqual(entry["points"], "6")
-        self.assertEqual(entry["time_spent_minutes"], "1")
+        self.assertEqual(entry["time_spent_minutes"], "3")
 
 
 if __name__ == "__main__":

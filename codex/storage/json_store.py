@@ -47,6 +47,17 @@ def write_json(path: str | Path, data: Mapping[str, Any]) -> None:
     atomic_write_json(path, data)
 
 
+def delete_json(path: str | Path) -> bool:
+    """Delete a JSON document while holding its sidecar lock."""
+    target = Path(path)
+    with file_lock(target):
+        try:
+            target.unlink()
+        except FileNotFoundError:
+            return False
+    return True
+
+
 def create_json_if_absent(path: str | Path, data: Mapping[str, Any]) -> bool:
     """Create a JSON file only if no filesystem entry already exists."""
     target = Path(path)

@@ -16,6 +16,9 @@ body {
 .top-nav {
     display: flex;
     align-items: center;
+    position: sticky;
+    top: 0;
+    z-index: 20;
     min-height: 64px;
     gap: 24px;
     padding: 0 32px;
@@ -28,6 +31,7 @@ body {
 }
 
 .nav-links a[aria-current="page"],
+.log-points-nav[aria-current="page"],
 .settings-link[aria-current="page"] {
     color: #9dc1ff;
 }
@@ -339,6 +343,7 @@ body {
     align-items: center;
     padding: 0 14px;
     color: #18212b;
+    font: inherit;
     text-decoration: none;
 }
 
@@ -691,6 +696,10 @@ body {
 }
 
 .recent-history {
+    margin: 0;
+}
+
+.recent-history-section {
     margin-top: 24px;
 }
 

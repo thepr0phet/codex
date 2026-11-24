@@ -35,7 +35,7 @@ SETTINGS_DEFAULTS: dict[str, Any] = {
 }
 USERS_DEFAULTS: dict[str, Any] = {"schema_version": 1, "users": []}
 PRESETS_DEFAULTS: dict[str, Any] = {
-    "schema_version": 3,
+    "schema_version": 4,
     "folders": ["General"],
     "presets": [],
 }

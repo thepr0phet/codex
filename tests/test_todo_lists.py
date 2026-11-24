@@ -11,6 +11,7 @@ from codex.services.todo_lists import (
     TodoListNotFoundError,
     add_task,
     create_list,
+    delete_list,
     get_list,
     list_lists,
     list_tasks,
@@ -18,6 +19,7 @@ from codex.services.todo_lists import (
     update_task,
 )
 from codex.services.users import create_user
+from codex.services.workspace import get_profile_settings, set_profile_visibility
 
 
 class TodoListServiceTestCase(unittest.TestCase):
@@ -47,6 +49,26 @@ class TodoListServiceTestCase(unittest.TestCase):
 
         with self.assertRaisesRegex(TodoListError, "already exists"):
             create_list(self.data_dir, self.user["id"], "house")
+
+    def test_list_deletion_removes_hidden_navigation_preference(self):
+        todo_list = create_list(self.data_dir, self.user["id"], "House")
+        set_profile_visibility(
+            self.data_dir,
+            self.user["id"],
+            kind="lists",
+            item_id=todo_list["id"],
+            hidden=True,
+        )
+
+        delete_list(self.data_dir, self.user["id"], todo_list["id"])
+
+        self.assertEqual(list_lists(self.data_dir, self.user["id"]), [])
+        self.assertNotIn(
+            todo_list["id"],
+            get_profile_settings(self.data_dir, self.user["id"])["hidden_lists"],
+        )
+        with self.assertRaises(TodoListNotFoundError):
+            get_list(self.data_dir, self.user["id"], todo_list["id"])
 
     def test_tasks_get_defaults_and_sort_by_section_then_urgency(self):
         todo_list = create_list(self.data_dir, self.user["id"], "Tasks")

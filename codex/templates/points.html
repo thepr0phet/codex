@@ -26,18 +26,19 @@
                             <button
                                 type="button"
                                 class="task-button"
+                                title="Double-click to log this task"
                                 data-preset-id="{{ preset.id }}"
                                 data-name="{{ preset.name }}"
                                 data-mode="{{ preset.mode }}"
                                 data-points="{{ preset.manual_points }}"
-                                data-base="{{ preset.base_value }}"
+                                data-usual-minutes="{{ preset.usual_minutes }}"
                                 data-effort="{{ preset.effort_multiplier }}"
                                 aria-pressed="false">
                                 <span>{{ preset.name }}</span>
                                 {% if preset.mode == "manual" %}
                                 <small>{{ preset.manual_points }} pts</small>
                                 {% else %}
-                                <small>{{ preset.base_value * preset.effort_multiplier }} pts/min</small>
+                                <small>{{ preset.usual_minutes }} usual min · {{ preset.effort_multiplier }} pts/min</small>
                                 {% endif %}
                             </button>
                             {% endfor %}
@@ -86,14 +87,14 @@
                             </select>
                         </label>
                         <label>
-                            Minutes spent <span class="field-hint">(optional; blank = 1 minute)</span>
-                            <input type="number" name="time_spent_minutes" id="minutes-spent" min="0" step="0.25" placeholder="1">
+                            Minutes spent <span class="field-hint">(defaults to usual task duration)</span>
+                            <input type="number" name="time_spent_minutes" id="minutes-spent" min="0" step="0.25" placeholder="Usual duration">
                         </label>
                         <label>
                             Points
                             <input type="number" name="manual_points" id="manual-points" min="0" step="0.25" value="0" required>
                         </label>
-                        <p class="formula-note" id="formula-note" hidden>Base × effort × minutes × difficulty.</p>
+                        <p class="formula-note" id="formula-note" hidden>Minutes × points per minute × difficulty.</p>
                         <div class="points-preview" aria-live="polite">
                             <span>Estimated points</span>
                             <strong id="points-preview">0</strong>
@@ -102,40 +103,42 @@
                     </div>
                 </form>
 
-                <details class="recent-history" {% if request.args.get("logged") %}open{% endif %}>
-                    <summary>Recent entries</summary>
-                    {% if entries %}
-                    <div class="entries-list">
-                        {% for entry in entries|reverse %}
-                        <article class="entry-card {% if request.args.get('logged') == entry.entry_id %}just-logged{% endif %}" data-entry-id="{{ entry.entry_id }}">
-                            <div class="entry-heading">
-                                <div>
-                                    <h3>{{ entry.task_name }}</h3>
-                                    <p>{{ entry.timestamp_et }}{% if entry.time_spent_minutes %} · {{ entry.time_spent_minutes }} min{% endif %}</p>
-                                </div>
-                                <strong>{{ entry.points }} pts</strong>
-                            </div>
-                            {% if entry.variant %}<p class="entry-variant">{{ entry.variant }}</p>{% endif %}
-                            <details class="entry-edit">
-                                <summary>Edit entry</summary>
-                                <form action="/points/{{ entry.entry_id }}/edit" method="post">
-                                    <label>Task name<input name="task_name" value="{{ entry.task_name }}" required></label>
-                                    <label>Points<input type="number" name="points" min="0" step="0.25" value="{{ entry.points }}" required></label>
-                                    <label>Minutes<input type="number" name="time_spent_minutes" min="0" step="0.25" value="{{ entry.time_spent_minutes }}"></label>
-                                    <button type="submit" class="secondary-button">Save changes</button>
-                                </form>
-                            </details>
-                            <form action="/points/{{ entry.entry_id }}/delete" method="post" class="entry-delete">
-                                <button type="submit" class="text-button">Delete</button>
-                            </form>
-                        </article>
-                        {% endfor %}
-                    </div>
-                    {% else %}
-                    <p class="empty-state">No points logged yet.</p>
-                    {% endif %}
-                </details>
             </aside>
+        </section>
+        <section class="recent-history-section" aria-label="Recent points entries">
+            <details class="recent-history" {% if request.args.get("logged") %}open{% endif %}>
+                <summary>Recent entries</summary>
+                {% if entries %}
+                <div class="entries-list">
+                    {% for entry in entries|reverse %}
+                    <article class="entry-card {% if request.args.get('logged') == entry.entry_id %}just-logged{% endif %}" data-entry-id="{{ entry.entry_id }}">
+                        <div class="entry-heading">
+                            <div>
+                                <h3>{{ entry.task_name }}</h3>
+                                <p>{{ entry.timestamp_et }}{% if entry.time_spent_minutes %} · {{ entry.time_spent_minutes }} min{% endif %}</p>
+                            </div>
+                            <strong>{{ entry.points }} pts</strong>
+                        </div>
+                        {% if entry.variant %}<p class="entry-variant">{{ entry.variant }}</p>{% endif %}
+                        <details class="entry-edit">
+                            <summary>Edit entry</summary>
+                            <form action="/points/{{ entry.entry_id }}/edit" method="post">
+                                <label>Task name<input name="task_name" value="{{ entry.task_name }}" required></label>
+                                <label>Points<input type="number" name="points" min="0" step="0.25" value="{{ entry.points }}" required></label>
+                                <label>Minutes<input type="number" name="time_spent_minutes" min="0" step="0.25" value="{{ entry.time_spent_minutes }}"></label>
+                                <button type="submit" class="secondary-button">Save changes</button>
+                            </form>
+                        </details>
+                        <form action="/points/{{ entry.entry_id }}/delete" method="post" class="entry-delete">
+                            <button type="submit" class="text-button">Delete</button>
+                        </form>
+                    </article>
+                    {% endfor %}
+                </div>
+                {% else %}
+                <p class="empty-state">No points logged yet.</p>
+                {% endif %}
+            </details>
         </section>
     </main>
     <script>
@@ -158,9 +161,9 @@
             if (!selectedTask) return;
             let points = Number(pointsField.value || 0);
             if (selectedTask.dataset.mode === "formula") {
-                const minutes = Number(minutesField.value || 1);
+                const minutes = Number(minutesField.value || selectedTask.dataset.usualMinutes);
                 const variant = variantSelect.selectedOptions[0];
-                points = Number(selectedTask.dataset.base) * Number(selectedTask.dataset.effort) * minutes;
+                points = Number(selectedTask.dataset.effort) * minutes;
                 if (variant && variant.value) points *= Number(variant.dataset.multiplier);
                 pointsField.value = points.toFixed(2).replace(/\.?0+$/, "");
             } else {
@@ -183,6 +186,7 @@
             taskName.value = button.dataset.name;
             pointsField.readOnly = button.dataset.mode === "formula";
             pointsField.value = button.dataset.mode === "formula" ? "" : button.dataset.points;
+            minutesField.value = button.dataset.mode === "formula" ? button.dataset.usualMinutes : "";
             formulaNote.hidden = button.dataset.mode !== "formula";
             variantSelect.value = "";
 
@@ -206,24 +210,45 @@
 
         document.querySelectorAll(".task-button").forEach((button) => {
             button.addEventListener("click", () => selectTask(button));
+            if (button.dataset.presetId) {
+                button.addEventListener("dblclick", () => pointsForm.requestSubmit(logButton));
+            }
         });
         variantSelect.addEventListener("change", updatePreview);
         minutesField.addEventListener("input", updatePreview);
         pointsField.addEventListener("input", updatePreview);
 
-        pointsForm.addEventListener("submit", (event) => {
-            if (!window.AudioContext) return;
-            event.preventDefault();
-            const audio = new AudioContext();
-            const oscillator = audio.createOscillator();
-            const gain = audio.createGain();
+        let logAudioContext;
+
+        async function playLogTone() {
+            logAudioContext ||= new AudioContext();
+            if (logAudioContext.state !== "running") await logAudioContext.resume();
+            if (logAudioContext.state !== "running") {
+                throw new Error("Audio context did not resume");
+            }
+            const oscillator = logAudioContext.createOscillator();
+            const gain = logAudioContext.createGain();
             oscillator.frequency.value = 880;
             gain.gain.value = 0.08;
             oscillator.connect(gain);
-            gain.connect(audio.destination);
+            gain.connect(logAudioContext.destination);
             oscillator.start();
-            oscillator.stop(audio.currentTime + 0.12);
-            window.setTimeout(() => HTMLFormElement.prototype.submit.call(pointsForm), 150);
+            oscillator.stop(logAudioContext.currentTime + 0.12);
+            await new Promise((resolve) => {
+                oscillator.addEventListener("ended", resolve, {once: true});
+                window.setTimeout(resolve, 250);
+            });
+        }
+
+        pointsForm.addEventListener("submit", async (event) => {
+            if (!window.AudioContext) return;
+            event.preventDefault();
+            try {
+                await playLogTone();
+            } catch (error) {
+                console.error("Could not play log sound", error);
+            }
+            HTMLFormElement.prototype.submit.call(pointsForm);
         });
 
         const loggedEntry = document.querySelector(".just-logged");

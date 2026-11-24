@@ -2,7 +2,7 @@
 
 Project plan. A self-hosted to-do list and points tracker. Completing tasks earns points, and common tasks can be logged in one tap. Points feed rechargeable dashboards. Two independent instances run: a Docker instance at home and a script instance at work (Windows). Multiple users per instance, no login, IP allow list for access control.
 
-Status: **Draft v0.17, named CODEX (Configurable Organizer for Daily Execution)**
+Status: **Draft v0.21, named CODEX (Configurable Organizer for Daily Execution)**
 
 **Approval gate:** the CSV column structure (5.8) is approved. The folder structure (Section 14) is approved.
 
@@ -117,10 +117,10 @@ This behaves the same on a fresh Mac checkout from GitHub, the Docker volume, an
 
 Two modes, selectable per preset:
 
-- **Formula:** points = base value × effort multiplier × minutes spent × variant multiplier. The user sets the base value and effort multiplier.
+- **Formula:** points = minutes spent × effort multiplier × variant multiplier. The effort multiplier is points per minute.
 - **Manual:** the user types the points value when logging.
 
-**Baseline:** 1 minute of work = 1 point. Minutes are entered by the user for each task when logging; elapsed time between tasks is never inferred. Time spent is optional, and a blank value counts as 1 minute.
+**Baseline:** 1 minute of work = 1 point. Each formula preset stores the task's usual duration in minutes. Selecting it pre-fills Minutes spent with that estimate; a blank value uses the estimate. The user may replace it with actual time. Elapsed time between tasks is never inferred.
 
 Some task types will have points assigned manually by the user to reflect effort, not just time.
 
@@ -128,7 +128,7 @@ Some task types will have points assigned manually by the user to reflect effort
 
 A preset can have variants that multiply its points.
 
-- Preset: **Dishes** (base 2 points)
+- Preset: **Dishes** (usual duration 2 minutes, effort 1 point/minute)
   - Quick (×1)
   - Above average (×2)
   - Huge (×3)
@@ -139,8 +139,12 @@ When logging, the user picks the preset, then an optional variant. A huge load o
 
 - Inputs: preset (or custom), optional variant, optional time spent, and manual points when using manual mode.
 - Press **Enter** to log. The log sound plays, and about 0.75 seconds later the entry slides off to the right like a typewriter carriage.
+- A single click selects a task and prepares its details; double-clicking a configured task logs it immediately with its default values.
 - The logging page uses a wall of large task buttons across about 75% of the page and a details/points panel on the right. Selecting a task fills that panel and focuses **Log Points**, so Enter immediately logs it; users may first change its variant, time, or points.
-- Recent history is a bounded scroll area with the newest entry at the bottom. After logging, the page scrolls to it and it slides right; no entries sit below it during the animation, and task-wall buttons remain available.
+- Recent history is a bounded scroll area with the newest entry at the bottom. After logging, its scroll area moves to the new entry and it slides right; no entries sit below it during the animation, and task-wall buttons remain available.
+- Recent Entries is a full-width section below the task wall and controls.
+- Vertical overscroll at the top must hard-stop so no white gap appears above the sticky green navigation bar.
+- The log tone must play fully even on the first log after an idle period.
 - Each log entry records: **ID, task, variant, points, timestamp, user ID**, and source (preset, mapped, or manual).
 - Entries are appended to the points log (see 5.8).
 - Rejected tasks earn no points. They are recorded in the task outcomes log (see 5.8).
@@ -150,7 +154,7 @@ When logging, the user picks the preset, then an optional variant. A huge load o
 - One-tap logging for common tasks.
 - Each preset belongs to a named section (default `"General"`); the Log Points task wall groups buttons by section.
 - Task folders are managed in Settings and are the same groups used on the Log Points wall. Folders can be renamed; a folder can only be deleted when it is empty.
-- Existing presets migrate to schema version 3, with folders created from their task-wall sections.
+- Existing presets migrate to schema version 4, with folders created from their task-wall sections and the old base value reinterpreted as usual minutes.
 - Settings can edit existing presets without changing their IDs.
 - Edit or remove any time. Past log entries keep their recorded points.
 - Presets are shared by all users on the instance.
@@ -291,6 +295,8 @@ Users can add, remove, and rename columns and options. Column types: text, numbe
 
 - Unlimited lists. Each has a name, columns, sections, and rules.
 - Each list can enable or disable point mapping.
+- Lists are created from the Lists page, not the Overview page.
+- Users can delete a list from the list directory, with a confirmation prompt. The derived All Tasks view cannot be deleted.
 
 ### 7.6 Linked (query) lists
 
@@ -319,7 +325,8 @@ Stored in `settings.json`.
 - Layout: density, column widths, section spacing
 - Background image (upload or URL), with opacity and blur
 - Per-list overrides
-- The current page in the top bar is indicated by a text-color change only.
+- The top bar stays visible while scrolling; the current page is indicated by a text-color change only.
+- The Log Points navigation link is at the far right, immediately left of Settings.
 - Feedback: log and complete sounds, animation delay (default 0.75 s), log animation style (slide or bullet, default slide), undo window (default 3 s)
 - Sanity check: enabled (default off), threshold (default 60 points), name (default "sanity check")
 - Access mode and IP allow list
@@ -368,7 +375,7 @@ The visual design of the wizard and the settings page is worked out with the imp
 2. **Access:** IP allow list, host-only mode.
 3. **Points:** presets, formula and manual modes, variants, CSV logging (after structure approval), Enter-to-log with slide animation, log sound.
 4. **Data safety:** import/export and backups.
-5. **Completion:** server-side pending completions with 3-second hold and Undo, completion sound, matcher, mapping and un-mapping, outcomes log.
+5. **Completion and workspace usability:** server-side pending completions with 3-second hold and Undo, completion sound, matcher, mapping and un-mapping, outcomes log; keep the top bar visible while scrolling, put Log Points immediately left of Settings, allow list deletion, move Recent Entries below the task wall and controls, ensure the log tone plays fully after idle, allow double-click logging for configured tasks, and use preset usual duration with effort measured in points per minute.
 6. **Blinders:** checkbox and tab.
 7. **Multiple lists and columns:** custom columns, per-list rules.
 8. **Linked lists:** query and filter views.
@@ -385,7 +392,7 @@ The visual design of the wizard and the settings page is worked out with the imp
 
 1. **Animation and sound tuning:** Defaults are 0.75 s before the slide and a 3 s undo window. Tune by feel once built.
 2. **Dashboard widgets:** Anything to add beyond the starter set in 6.3?
-3. **Mapped completions:** when a mapped task completes, does it log the preset's base value, or prompt for a variant? And where do points come from for manual-mode presets?
+3. **Mapped completions:** when a mapped task completes, does it log points from the preset's usual duration and effort rate, or prompt for a variant? And where do points come from for manual-mode presets?
 
 ---
 
@@ -473,7 +480,7 @@ codex/
 ├── data/                       # runtime data, never in git; created by bootstrap; the Docker volume
 │   ├── settings.json           # access mode, allow list, global defaults
 │   ├── users.json              # user IDs and display names
-│   ├── presets.json            # shared presets and task folders (schema version 3)
+│   ├── presets.json            # shared presets and task folders (schema version 4)
 │   ├── points-log.csv
 │   ├── task-outcomes.csv
 │   ├── users/

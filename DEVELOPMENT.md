@@ -67,10 +67,11 @@ Do not ask about these. Make a sensible choice and keep moving. If it is notable
 
 Update this section every time work starts, changes, or stops. Only items actually being worked on belong here.
 
-**Current focus:** *Phase 4 is complete. Phase 5 is next, pending the mapped-completion behavior decisions recorded below.*
+**Current focus:** *Phase 4 is complete. Phase 5 GUI updates and the preset-duration formula are implemented; hard-stop top overscroll is the remaining workspace issue.*
 
 | Feature | Plan section | Phase | Started | What is done | Next step | Blocked on |
 |---|---|---|---|---|---|---|
+| Workspace usability | 5.3, 7.5, 9 | 5 | 2026-11-23 | Sticky top bar, Log Points placement, list deletion (not All Tasks), full-width Recent Entries, reliable log tone, double-click logging, and no create button on Overview are implemented | Prevent top overscroll from revealing a white gap above the sticky navigation bar |  |
 
 **Rules for this table:**
 - Add a row when work on a feature starts. Remove the row (and update the feature board in section 4) when it is finished or paused.
@@ -94,14 +95,16 @@ Status values: **Not started**, **In progress**, **Waiting on approval**, **Done
 | 1 | Basic to-do list: statuses, sections, urgency sort | 7.1 to 7.3 | Done | Storage-backed lists/tasks, validated fields and defaults, derived status sections, urgency sort, and focused tests |
 | 2 | IP allow list and host-only mode | 3.3 | Done | Request checks enforce host loopback or exact IP/CIDR allow lists; startup binds to loopback in host-only mode |
 | 3 | **CSV structure approval** | 5.8 | Done | Approved Eastern Time ISO 8601 offsets, two-file layout, and append-only add/edit/delete mechanism |
-| 3 | Presets, formula and manual points, variants | 5.1, 5.2, 5.4 | Done | Settings can edit presets and manage task folders; migrations upgrade existing presets through schema v3 |
+| 3 | Presets, formula and manual points, variants | 5.1, 5.2, 5.4 | Done | Settings can edit presets and manage task folders; schema v3 added task-wall folders |
 | 3 | CSV logging, Enter-to-log, slide animation, log sound | 5.3, 8 | Done | Append-only logging with an uninterrupted 75/25 task wall, sectioned buttons, right-side details/history, and focused Enter-to-log |
 | 4 | Import/export and backups | 5.9 | Done | Settings supports ZIP backup/export and validated replacement restore with safety backup; existing backups are preserved |
+| 5 | Workspace usability: sticky top bar, Log Points placement, list deletion, Recent Entries, reliable log sound, double-click logging | 5.3, 7.5, 9 | In progress | Approved: sticky header, Log Points immediately before Settings, delete real lists only (not All Tasks), full-width history below the logging layout, and hard-stop top overscroll; fix first beep after idle and support double-click logging |
+| 5 | Preset usual-duration and effort-rate formula | 5.1, 5.4 | Done | Schema v4 stores usual minutes; blank task time uses that estimate and effort multiplier is points/minute |
 | 5 | Server-side pending completions, 3-second hold, Undo | 5.7, 7.2 | Not started | |
 | 5 | Completion sound, matcher, mapping and un-mapping | 5.5 | Not started | Mapped-completion variant question still open |
 | 5 | Task outcomes log (completed and rejected) | 5.8 | Not started | CSV structure approved |
 | 6 | Blinders checkbox, tab, Clear Blinders and Undo | 7.4 | Not started | Clear unchecks all currently Blinded tasks; Undo restores the previous set |
-| 7 | Multiple lists, custom columns, per-list rules | 7.5, 7.1 | Not started | |
+| 7 | Multiple lists, custom columns, per-list rules | 7.5, 7.1 | Not started | Basic list deletion scheduled for Phase 5 |
 | 8 | Linked (query) lists | 7.6 | Not started | |
 | 9 | Dashboard engine, grid, filters, time range | 6 | Not started | Dashboard directory supports create, hide, and confirmed deletion; widget engine remains unstarted |
 | 9 | Starter widgets | 6.3 | Not started | |
@@ -134,7 +137,7 @@ Record every approved big decision here, newest at the bottom.
 | 2026-11-22 | To-do lists use per-user UUIDv4 list files and task IDs, fixed initial fields/statuses, derived sections, urgency sorting, and no default list | Eli |
 | 2026-11-23 | CSV structure: points-log.csv and task-outcomes.csv with Eastern Time ISO 8601 offsets; append-only add/edit/delete rows keyed by row_id and entry_id | Eli |
 | 2026-11-23 | All Tasks is a derived virtual view; hide choices and IP-to-user mappings are stored per profile/settings | Eli |
-| 2026-11-23 | Formula points use minutes entered by the user per task, never elapsed gaps; blank time counts as one minute | Eli |
+| 2026-11-23 | Formula points use minutes entered by the user per task, never elapsed gaps; blank time uses the preset's usual duration | Eli |
 | 2026-11-23 | Presets have an optional task-wall section, defaulting to General; Log Points displays large task buttons grouped by section | Eli |
 | 2026-11-23 | Settings folders are the task-wall groups; each preset belongs to one folder, and only empty folders can be deleted | Eli |
 | 2026-11-23 | Backups and exports use ZIP with JSON, CSV, profiles, and uploads; omit backups and transient files | Eli |
@@ -142,12 +145,19 @@ Record every approved big decision here, newest at the bottom.
 | 2026-11-23 | Restore archives are limited to 1 GiB compressed and expanded; existing ZIP backups survive restore | Eli |
 | 2026-11-23 | Dashboard deletion is available from the dashboard directory with a confirmation prompt | Eli |
 | 2026-11-23 | The active top-bar view is highlighted through text color only | Eli |
+| 2026-11-23 | Phase 5 must include a sticky top bar, Log Points immediately before Settings, list deletion, full-width Recent Entries below the logging layout, and double-click logging | Eli |
+| 2026-11-23 | List deletion must not be available for the derived All Tasks view | Eli |
+| 2026-11-23 | Double-clicking a configured task logs its default values; custom tasks still require detail entry | Eli |
+| 2026-11-23 | Recent Entries is a full-width section below the task wall and controls | Eli |
+| 2026-11-23 | Presets store usual minutes; effort multiplier is points per minute; existing base-value numbers are reinterpreted as usual minutes (schema v4) | Eli |
+| 2026-11-23 | List creation is available on the Lists page, not Overview | Eli |
+| 2026-11-23 | Scrolling must hard-stop at the top without revealing a white gap above the sticky green navigation bar | Eli |
 
 ---
 
 ## 6. Open Questions and Pending Approvals
 
-- **Mapped completions:** whether a completed mapped task logs the base value or prompts for a variant, and where points come from for manual-mode presets (plan section 12, item 4).
+- **Mapped completions:** whether a completed mapped task logs points from usual duration and effort rate or prompts for a variant, and where points come from for manual-mode presets (plan section 12, item 4).
 - **Dashboard widgets beyond the starter set** (plan section 12, item 2).
 
 Move items to the Decision Log when resolved.
@@ -160,6 +170,7 @@ Newest first. One short entry per work session: what was done, what was decided,
 
 | Date | Summary |
 |---|---|
+| 2026-11-23 | Completed Phase 5 GUI changes and the schema v4 preset-duration formula: existing base values now mean usual minutes, effort is points/minute, and blank time uses the preset estimate. Added list deletion, sticky navigation, full-width Recent Entries, double-click logging, first-beep handling, and removed list creation from Overview. All 63 tests pass; top overscroll hard-stop is planned next. |
 | 2026-11-23 | Completed preset editing/folders and schema v3; placed the animated newest history entry at the bottom; added confirmed dashboard deletion and a text-color-only active nav state. Implemented ZIP backup/export/validated replace-restore with preserved backups and a 1 GiB cap. All 60 tests pass. Phase 5 awaits mapped-completion policy. |
 | 2026-11-23 | Duplicate member names now return to the same page with an inline error and leave the profile menu open, so the name can be corrected without losing the current view. |
 | 2026-11-23 | Reworked Log Points into a 75/25 split: an uninterrupted wall of large sectioned task buttons on the left and all logging controls/history on the right. Added selection-to-panel and Enter-to-log behavior, preset section migration, and a compact page heading. |
@@ -169,7 +180,6 @@ Newest first. One short entry per work session: what was done, what was decided,
 | 2026-11-23 | Added a storage-backed preset service and linked Settings GUI for formula/manual task types, difficulty variants, live point preview, and create/remove actions. |
 | 2026-11-23 | Approved the exact CSV layout and Eastern Time ISO 8601 timestamp format; updated plan.md to v0.13 and recorded the approved add/edit/delete mechanism. |
 | 2026-11-23 | Implemented Phase 2 host-only and IP/CIDR access checks with startup bind selection and malformed allow-list validation; documented plan section 14 as the canonical folder/file layout. Commit abce75e is local and push is blocked by missing GitHub credentials. |
-| 2026-11-22 | Implemented storage-backed list/task operations with UUIDv4 IDs, approved status and urgency defaults, section/sort ordering, validation, and concurrency tests. |
 | 2026-11-22 | Added storage-backed user create/list/rename operations with immutable UUIDv4 IDs, case-insensitive unique display names, profile folders, and serialized JSON updates. |
 
 ---

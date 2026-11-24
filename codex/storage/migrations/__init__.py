@@ -110,5 +110,16 @@ def _migrate_presets_v2_to_v3(document: dict[str, Any]) -> dict[str, Any]:
     return document
 
 
+def _migrate_presets_v3_to_v4(document: dict[str, Any]) -> dict[str, Any]:
+    presets = document.get("presets")
+    if isinstance(presets, list):
+        for preset in presets:
+            if isinstance(preset, dict):
+                preset.setdefault("usual_minutes", preset.get("base_value", 1))
+                preset.pop("base_value", None)
+    return document
+
+
 register_migration("presets", 1, _migrate_presets_v1_to_v2)
 register_migration("presets", 2, _migrate_presets_v2_to_v3)
+register_migration("presets", 3, _migrate_presets_v3_to_v4)

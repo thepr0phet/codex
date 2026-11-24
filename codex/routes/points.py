@@ -103,7 +103,11 @@ def add_points():
             time_spent_minutes=(
                 time_value
                 if time_value
-                else (1 if preset and preset["mode"] == "formula" else "")
+                else (
+                    preset["usual_minutes"]
+                    if preset and preset["mode"] == "formula"
+                    else ""
+                )
             ),
         )
     except (PointsError, PresetError, ValueError) as error:

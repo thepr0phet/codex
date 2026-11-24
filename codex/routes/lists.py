@@ -6,6 +6,7 @@ from codex.services.todo_lists import (
     TodoListNotFoundError,
     add_task,
     create_list,
+    delete_list,
     get_list,
     list_lists,
 )
@@ -63,6 +64,18 @@ def hide_list(list_id: str):
         hidden=request.form.get("hidden", "true") == "true",
     )
     return redirect(request.referrer or "/lists")
+
+
+@lists_bp.post("/lists/<list_id>/delete")
+def remove_list(list_id: str):
+    data_dir, user_id = _context()
+    if user_id is None:
+        abort(400, "No active user")
+    try:
+        delete_list(data_dir, user_id, list_id)
+    except TodoListNotFoundError as error:
+        abort(404, str(error))
+    return redirect("/lists")
 
 
 @lists_bp.post("/lists/all/hide")

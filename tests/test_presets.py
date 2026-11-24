@@ -32,7 +32,7 @@ class PresetServiceTestCase(unittest.TestCase):
             self.data_dir,
             "  Dishes  ",
             mode="formula",
-            base_value=2,
+            usual_minutes=2,
             effort_multiplier=1,
             variants=[
                 {"name": "Quick", "multiplier": 1},
@@ -42,6 +42,7 @@ class PresetServiceTestCase(unittest.TestCase):
 
         self.assertEqual(uuid.UUID(preset["id"]).version, 4)
         self.assertEqual(preset["name"], "Dishes")
+        self.assertEqual(preset["usual_minutes"], 2)
         self.assertEqual(preset["section"], "General")
         self.assertEqual(list_presets(self.data_dir), [preset])
         huge = preset["variants"][1]
@@ -52,7 +53,7 @@ class PresetServiceTestCase(unittest.TestCase):
                 variant_id=huge["id"],
                 time_spent_minutes=10,
             ),
-            60,
+            30,
         )
 
     def test_register_manual_preset_and_remove_it(self):
@@ -76,7 +77,7 @@ class PresetServiceTestCase(unittest.TestCase):
         with self.assertRaisesRegex(PresetError, "Mode"):
             create_preset(self.data_dir, "Other", mode="unknown")
 
-    def test_existing_v1_presets_migrate_to_general_section(self):
+    def test_existing_presets_migrate_to_usual_minutes(self):
         path = self.data_dir / "presets.json"
         document = {
             "schema_version": 1,
@@ -96,7 +97,9 @@ class PresetServiceTestCase(unittest.TestCase):
         preset = list_presets(self.data_dir)[0]
 
         self.assertEqual(preset["section"], "General")
-        self.assertEqual(read_json(path)["schema_version"], 3)
+        self.assertEqual(preset["usual_minutes"], 1)
+        self.assertNotIn("base_value", preset)
+        self.assertEqual(read_json(path)["schema_version"], 4)
 
     def test_custom_section_is_persisted(self):
         create_folder(self.data_dir, "Chores")
@@ -118,7 +121,7 @@ class PresetServiceTestCase(unittest.TestCase):
             preset["id"],
             "Wash dishes",
             mode="formula",
-            base_value=2,
+            usual_minutes=2,
             effort_multiplier=1.5,
             manual_points=0,
             section="General",
@@ -149,7 +152,7 @@ class PresetServiceTestCase(unittest.TestCase):
             preset["id"],
             preset["name"],
             mode=preset["mode"],
-            base_value=preset["base_value"],
+            usual_minutes=preset["usual_minutes"],
             effort_multiplier=preset["effort_multiplier"],
             manual_points=preset["manual_points"],
             section="General",

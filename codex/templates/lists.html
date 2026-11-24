@@ -32,6 +32,14 @@
                     <input type="hidden" name="hidden" value="{{ 'false' if todo_list.id in visibility.hidden_lists else 'true' }}">
                     <button type="submit" class="text-button">{{ 'Show' if todo_list.id in visibility.hidden_lists else 'Hide' }} in top bar</button>
                 </form>
+                <form action="/lists/{{ todo_list.id }}/delete" method="post">
+                    <button
+                        type="submit"
+                        class="text-button"
+                        onclick="return confirm('Delete this list and all its tasks? This cannot be undone.')">
+                        Delete list
+                    </button>
+                </form>
             </article>
             {% else %}
             <p class="empty-state">No lists created yet.</p>
