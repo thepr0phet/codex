@@ -16,11 +16,15 @@ from codex.services.todo_lists import list_lists
 from codex.services.workspace import get_active_user_id, get_profile_settings
 from codex.services.dashboards import list_dashboards
 from codex.services.users import list_users
+from codex.storage.backup import MAX_ARCHIVE_BYTES
 
 
 def create_app(test_config: dict | None = None) -> Flask:
     app = Flask(__name__)
-    app.config.from_mapping(DATA_DIR=get_data_dir())
+    app.config.from_mapping(
+        DATA_DIR=get_data_dir(),
+        MAX_CONTENT_LENGTH=MAX_ARCHIVE_BYTES + 1024 * 1024,
+    )
     if test_config is not None:
         app.config.update(test_config)
     app.config["SETUP_REQUIRED"] = bootstrap_data(Path(app.config["DATA_DIR"]))

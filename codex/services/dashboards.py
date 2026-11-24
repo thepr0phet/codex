@@ -4,6 +4,7 @@ from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
+from codex.services.workspace import set_profile_visibility
 from codex.storage.json_store import read_json, update_json
 
 
@@ -51,3 +52,24 @@ def create_dashboard(
 
     update_json(path, update)
     return created
+
+
+def delete_dashboard(data_dir: str | Path, user_id: str, dashboard_id: str) -> None:
+    path = Path(data_dir) / "users" / user_id / "dashboards.json"
+
+    def update(document: dict[str, Any]) -> dict[str, Any]:
+        dashboards = document.get("dashboards", [])
+        remaining = [item for item in dashboards if item.get("id") != dashboard_id]
+        if len(remaining) == len(dashboards):
+            raise DashboardNotFoundError(f"Dashboard {dashboard_id!r} does not exist")
+        document["dashboards"] = remaining
+        return document
+
+    update_json(path, update)
+    set_profile_visibility(
+        data_dir,
+        user_id,
+        kind="dashboards",
+        item_id=dashboard_id,
+        hidden=False,
+    )

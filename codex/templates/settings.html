@@ -20,6 +20,34 @@
         {% if error %}
         <p class="notice error" role="alert">{{ error }}</p>
         {% endif %}
+        {% if success %}
+        <p class="notice success" role="status">{{ success }}</p>
+        {% endif %}
+
+        <section class="backup-management" aria-labelledby="backup-management-heading">
+            <div>
+                <h2 id="backup-management-heading">Backups and data</h2>
+                <p>ZIP archives are not encrypted. Restore replaces data after validation, keeps a safety backup, and accepts up to 1 GiB.</p>
+            </div>
+            <div class="backup-actions">
+                <form action="/settings/backup" method="post">
+                    <button type="submit" class="secondary-button">Create backup</button>
+                </form>
+                <a class="secondary-button" href="/settings/export">Download export</a>
+            </div>
+            <form action="/settings/restore" method="post" enctype="multipart/form-data" class="restore-form">
+                <label>
+                    Restore from ZIP
+                    <input type="file" name="archive" accept=".zip,application/zip" required>
+                </label>
+                <button
+                    type="submit"
+                    class="text-button"
+                    onclick="return confirm('This replaces the current data after validation. A safety backup will be created first. Continue?')">
+                    Restore and replace data
+                </button>
+            </form>
+        </section>
 
         <section class="folder-management" aria-labelledby="folder-management-heading">
             <div class="folder-management-heading">

@@ -3,7 +3,9 @@
 from flask import Blueprint, abort, redirect, render_template, request
 
 from codex.services.dashboards import (
+    DashboardNotFoundError,
     create_dashboard,
+    delete_dashboard,
     list_dashboards,
 )
 from codex.services.workspace import (
@@ -52,6 +54,19 @@ def hide_dashboard(dashboard_id: str):
         hidden=request.form.get("hidden", "true") == "true",
     )
     return redirect(request.referrer or "/dashboards")
+
+
+@dashboards_bp.post("/dashboards/<dashboard_id>/delete")
+def remove_dashboard(dashboard_id: str):
+    data_dir = request.environ["DATA_DIR"]
+    user_id = get_active_user_id(data_dir, request.remote_addr)
+    if user_id is None:
+        abort(400, "No active user")
+    try:
+        delete_dashboard(data_dir, user_id, dashboard_id)
+    except DashboardNotFoundError as error:
+        abort(404, str(error))
+    return redirect("/dashboards")
 
 
 @dashboards_bp.get("/dashboards/<dashboard_id>")

@@ -106,7 +106,7 @@
                     <summary>Recent entries</summary>
                     {% if entries %}
                     <div class="entries-list">
-                        {% for entry in entries %}
+                        {% for entry in entries|reverse %}
                         <article class="entry-card {% if request.args.get('logged') == entry.entry_id %}just-logged{% endif %}" data-entry-id="{{ entry.entry_id }}">
                             <div class="entry-heading">
                                 <div>
@@ -228,13 +228,14 @@
 
         const loggedEntry = document.querySelector(".just-logged");
         if (loggedEntry) {
+            const entriesList = loggedEntry.closest(".entries-list");
+            entriesList.scrollTop = entriesList.scrollHeight;
             window.setTimeout(() => {
                 if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
                     loggedEntry.remove();
                     return;
                 }
-                loggedEntry.style.maxHeight = `${loggedEntry.scrollHeight}px`;
-                requestAnimationFrame(() => loggedEntry.classList.add("slide-out"));
+                loggedEntry.classList.add("slide-out");
                 window.setTimeout(() => loggedEntry.remove(), 450);
             }, 750);
         }

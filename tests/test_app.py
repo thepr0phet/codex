@@ -1,5 +1,8 @@
+import io
 import tempfile
 import unittest
+import zipfile
+from pathlib import Path
 
 from codex import create_app
 
@@ -63,6 +66,8 @@ class AppTestCase(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn(b"Register a task type", response.data)
         self.assertIn(b"Quick point preview", response.data)
+        self.assertIn(b"Download export", response.data)
+        self.assertIn(b"Restore and replace data", response.data)
 
     def test_dashboard_layout_places_settings_right_and_lists_in_center(self):
         response = self.client.get("/")
@@ -135,6 +140,48 @@ class AppTestCase(unittest.TestCase):
         self.assertEqual(rename_response.status_code, 302)
         self.assertEqual(list_presets(self.app.config["DATA_DIR"])[0]["section"], "Home")
         self.assertIn("Home", list_folders(self.app.config["DATA_DIR"]))
+
+    def test_settings_can_create_and_download_archives(self):
+        backup_response = self.client.post("/settings/backup")
+        self.assertEqual(backup_response.status_code, 302)
+        backups = list((Path(self.app.config["DATA_DIR"]) / "backups").glob("*.zip"))
+        self.assertEqual(len(backups), 1)
+
+        export_response = self.client.get("/settings/export")
+        self.assertEqual(export_response.status_code, 200)
+        self.assertEqual(export_response.mimetype, "application/zip")
+        with zipfile.ZipFile(io.BytesIO(export_response.data)) as archive:
+            self.assertIn("settings.json", archive.namelist())
+            self.assertFalse(any(name.startswith("backups/") for name in archive.namelist()))
+        export_response.close()
+
+    def test_restore_route_replaces_data_and_reports_success(self):
+        from codex.bootstrap import bootstrap_data
+        from codex.services.users import create_user, list_users
+        from codex.storage.backup import create_archive
+
+        source_dir = tempfile.TemporaryDirectory()
+        self.addCleanup(source_dir.cleanup)
+        bootstrap_data(source_dir.name)
+        create_user(source_dir.name, "Restored member")
+        archive_stream = io.BytesIO()
+        create_archive(source_dir.name, archive_stream)
+        archive_stream.seek(0)
+        create_user(self.app.config["DATA_DIR"], "Current member")
+
+        response = self.client.post(
+            "/settings/restore",
+            data={"archive": (archive_stream, "codex-export.zip")},
+            content_type="multipart/form-data",
+        )
+
+        self.assertEqual(response.status_code, 302)
+        self.assertIn("restore=complete", response.headers["Location"])
+        self.assertEqual(
+            [user["display_name"] for user in list_users(self.app.config["DATA_DIR"])],
+            ["Restored member"],
+        )
+        self.assertTrue(list((Path(self.app.config["DATA_DIR"]) / "backups").glob("codex-safety-backup-*.zip")))
 
     def test_ip_can_be_assigned_to_a_user_and_is_remembered(self):
         from codex.services.users import create_user, set_ip_user
@@ -240,6 +287,39 @@ class AppTestCase(unittest.TestCase):
         self.assertLess(history_index, panel_end)
         self.assertIn("<h1>Log Points</h1>", markup)
         self.assertIn(">Log Points</button>", markup)
+
+    def test_latest_logged_entry_is_at_the_bottom_of_recent_history(self):
+        from codex.services.points import log_points_entry
+        from codex.services.users import create_user
+
+        user = create_user(self.app.config["DATA_DIR"], "Eli")
+        older = log_points_entry(
+            self.app.config["DATA_DIR"],
+            user_id=user["id"],
+            task_name="Older task",
+            points=1,
+            source="manual",
+        )
+        latest = log_points_entry(
+            self.app.config["DATA_DIR"],
+            user_id=user["id"],
+            task_name="Latest task",
+            points=2,
+            source="manual",
+        )
+
+        response = self.client.get(f"/points?logged={latest['entry_id']}")
+
+        self.assertEqual(response.status_code, 200)
+        markup = response.get_data(as_text=True)
+        older_position = markup.index(f'data-entry-id="{older["entry_id"]}"')
+        latest_position = markup.index(f'data-entry-id="{latest["entry_id"]}"')
+        entry_positions = [
+            markup.index(f'data-entry-id="{entry_id}"')
+            for entry_id in (older["entry_id"], latest["entry_id"])
+        ]
+        self.assertLess(older_position, latest_position)
+        self.assertEqual(latest_position, max(entry_positions))
 
     def test_formula_log_blank_minutes_uses_one_minute(self):
         from codex.services.presets import create_preset

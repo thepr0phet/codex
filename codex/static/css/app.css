@@ -27,6 +27,11 @@ body {
     text-decoration: none;
 }
 
+.nav-links a[aria-current="page"],
+.settings-link[aria-current="page"] {
+    color: #9dc1ff;
+}
+
 .brand {
     font-size: 1.25rem;
     font-weight: 700;
@@ -299,6 +304,61 @@ body {
     display: grid;
     grid-template-columns: minmax(280px, 420px) minmax(0, 1fr);
     gap: 24px;
+}
+
+.backup-management {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 16px;
+    margin-bottom: 24px;
+    border: 1px solid #d9e0e7;
+    border-radius: 12px;
+    background: #fff;
+    padding: 20px 24px;
+}
+
+.backup-management h2,
+.backup-management p {
+    margin: 0 0 6px;
+}
+
+.backup-management p {
+    color: #697789;
+    font-size: 0.9rem;
+}
+
+.backup-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.backup-actions .secondary-button {
+    display: inline-flex;
+    align-items: center;
+    padding: 0 14px;
+    color: #18212b;
+    text-decoration: none;
+}
+
+.restore-form {
+    display: flex;
+    grid-column: 1 / -1;
+    align-items: end;
+    justify-content: space-between;
+    gap: 16px;
+    border-top: 1px solid #e8edf2;
+    padding-top: 14px;
+}
+
+.restore-form label {
+    display: grid;
+    gap: 7px;
+}
+
+.restore-form input {
+    max-width: 100%;
 }
 
 .folder-management {
@@ -625,6 +685,8 @@ body {
 
 .entries-list {
     display: grid;
+    max-height: 360px;
+    overflow-y: auto;
     gap: 12px;
 }
 
@@ -648,18 +710,10 @@ body {
     border: 1px solid #d9e0e7;
     border-radius: 10px;
     padding: 16px;
-    transition:
-        max-height 0.4s ease,
-        padding-block 0.4s ease,
-        border-width 0.4s ease,
-        transform 0.4s ease,
-        opacity 0.4s ease;
+    transition: transform 0.4s ease, opacity 0.4s ease;
 }
 
 .entry-card.slide-out {
-    max-height: 0 !important;
-    border-width: 0;
-    padding-block: 0;
     transform: translateX(100%);
     opacity: 0;
 }
@@ -826,6 +880,12 @@ body {
     color: #7d2020;
 }
 
+.notice.success {
+    border: 1px solid #aad7b4;
+    background: #effaf1;
+    color: #235d2d;
+}
+
 @media (max-width: 900px) {
     .task-wall-layout {
         grid-template-columns: 1fr;
@@ -890,9 +950,19 @@ body {
     }
 
     .folder-management-heading,
+    .backup-management,
+    .restore-form,
     .folder-row {
         align-items: stretch;
         flex-direction: column;
+    }
+
+    .backup-management {
+        display: flex;
+    }
+
+    .backup-actions {
+        flex-wrap: wrap;
     }
 
     .folder-rename-form {

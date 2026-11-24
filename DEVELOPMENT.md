@@ -67,11 +67,10 @@ Do not ask about these. Make a sensible choice and keep moving. If it is notable
 
 Update this section every time work starts, changes, or stops. Only items actually being worked on belong here.
 
-**Current focus:** *Phase 3 is complete. Phase 4 is implementing approved ZIP backups, exports, and validated replace-restore; a recent-entry animation now collapses its space after logging.*
+**Current focus:** *Phase 4 is complete. Phase 5 is next, pending the mapped-completion behavior decisions recorded below.*
 
 | Feature | Plan section | Phase | Started | What is done | Next step | Blocked on |
 |---|---|---|---|---|---|---|
-| Import/export and backups | 5.9 | 4 | 2026-11-23 | ZIP format/content and replace-restore with validation plus a safety backup approved | Implement storage-layer archive create/validate/restore and Settings download/upload actions |  |
 
 **Rules for this table:**
 - Add a row when work on a feature starts. Remove the row (and update the feature board in section 4) when it is finished or paused.
@@ -97,14 +96,14 @@ Status values: **Not started**, **In progress**, **Waiting on approval**, **Done
 | 3 | **CSV structure approval** | 5.8 | Done | Approved Eastern Time ISO 8601 offsets, two-file layout, and append-only add/edit/delete mechanism |
 | 3 | Presets, formula and manual points, variants | 5.1, 5.2, 5.4 | Done | Settings can edit presets and manage task folders; migrations upgrade existing presets through schema v3 |
 | 3 | CSV logging, Enter-to-log, slide animation, log sound | 5.3, 8 | Done | Append-only logging with an uninterrupted 75/25 task wall, sectioned buttons, right-side details/history, and focused Enter-to-log |
-| 4 | Import/export and backups | 5.9 | In progress | ZIP contents and validated replace-restore with pre-restore safety backup approved |
+| 4 | Import/export and backups | 5.9 | Done | Settings supports ZIP backup/export and validated replacement restore with safety backup; existing backups are preserved |
 | 5 | Server-side pending completions, 3-second hold, Undo | 5.7, 7.2 | Not started | |
 | 5 | Completion sound, matcher, mapping and un-mapping | 5.5 | Not started | Mapped-completion variant question still open |
 | 5 | Task outcomes log (completed and rejected) | 5.8 | Not started | CSV structure approved |
 | 6 | Blinders checkbox, tab, Clear Blinders and Undo | 7.4 | Not started | Clear unchecks all currently Blinded tasks; Undo restores the previous set |
 | 7 | Multiple lists, custom columns, per-list rules | 7.5, 7.1 | Not started | |
 | 8 | Linked (query) lists | 7.6 | Not started | |
-| 9 | Dashboard engine, grid, filters, time range | 6 | Not started | |
+| 9 | Dashboard engine, grid, filters, time range | 6 | Not started | Dashboard directory supports create, hide, and confirmed deletion; widget engine remains unstarted |
 | 9 | Starter widgets | 6.3 | Not started | |
 | 10 | Sanity check | 5.6 | Not started | |
 | 11 | Settings page | 9.1 | Not started | |
@@ -140,6 +139,9 @@ Record every approved big decision here, newest at the bottom.
 | 2026-11-23 | Settings folders are the task-wall groups; each preset belongs to one folder, and only empty folders can be deleted | Eli |
 | 2026-11-23 | Backups and exports use ZIP with JSON, CSV, profiles, and uploads; omit backups and transient files | Eli |
 | 2026-11-23 | Restore validates first, creates a safety backup, then replaces current data without merging | Eli |
+| 2026-11-23 | Restore archives are limited to 1 GiB compressed and expanded; existing ZIP backups survive restore | Eli |
+| 2026-11-23 | Dashboard deletion is available from the dashboard directory with a confirmation prompt | Eli |
+| 2026-11-23 | The active top-bar view is highlighted through text color only | Eli |
 
 ---
 
@@ -158,7 +160,7 @@ Newest first. One short entry per work session: what was done, what was decided,
 
 | Date | Summary |
 |---|---|
-| 2026-11-23 | Completed preset editing/folders and schema v3; fixed recent-entry slide-out so history collapses its gap. Approved Phase 4 ZIP contents and validated replace-restore with a safety backup. |
+| 2026-11-23 | Completed preset editing/folders and schema v3; placed the animated newest history entry at the bottom; added confirmed dashboard deletion and a text-color-only active nav state. Implemented ZIP backup/export/validated replace-restore with preserved backups and a 1 GiB cap. All 60 tests pass. Phase 5 awaits mapped-completion policy. |
 | 2026-11-23 | Duplicate member names now return to the same page with an inline error and leave the profile menu open, so the name can be corrected without losing the current view. |
 | 2026-11-23 | Reworked Log Points into a 75/25 split: an uninterrupted wall of large sectioned task buttons on the left and all logging controls/history on the right. Added selection-to-panel and Enter-to-log behavior, preset section migration, and a compact page heading. |
 | 2026-11-23 | Added CSV-backed point logging with per-task minutes (blank = 1), formula/manual modes, append-only edit/delete rows, ET timestamps, sound/slide feedback, and first-user creation from the profile menu. Commit 854d8f9 is local; push is blocked by missing GitHub credentials. |

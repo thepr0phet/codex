@@ -2,7 +2,7 @@
 
 Project plan. A self-hosted to-do list and points tracker. Completing tasks earns points, and common tasks can be logged in one tap. Points feed rechargeable dashboards. Two independent instances run: a Docker instance at home and a script instance at work (Windows). Multiple users per instance, no login, IP allow list for access control.
 
-Status: **Draft v0.16, named CODEX (Configurable Organizer for Daily Execution)**
+Status: **Draft v0.17, named CODEX (Configurable Organizer for Daily Execution)**
 
 **Approval gate:** the CSV column structure (5.8) is approved. The folder structure (Section 14) is approved.
 
@@ -140,7 +140,7 @@ When logging, the user picks the preset, then an optional variant. A huge load o
 - Inputs: preset (or custom), optional variant, optional time spent, and manual points when using manual mode.
 - Press **Enter** to log. The log sound plays, and about 0.75 seconds later the entry slides off to the right like a typewriter carriage.
 - The logging page uses a wall of large task buttons across about 75% of the page and a details/points panel on the right. Selecting a task fills that panel and focuses **Log Points**, so Enter immediately logs it; users may first change its variant, time, or points.
-- After logging, the new history entry slides away and its space collapses so later entries move up; task-wall buttons remain available.
+- Recent history is a bounded scroll area with the newest entry at the bottom. After logging, the page scrolls to it and it slides right; no entries sit below it during the animation, and task-wall buttons remain available.
 - Each log entry records: **ID, task, variant, points, timestamp, user ID**, and source (preset, mapped, or manual).
 - Entries are appended to the points log (see 5.8).
 - Rejected tasks earn no points. They are recorded in the task outcomes log (see 5.8).
@@ -212,6 +212,7 @@ Rules for both files:
 - Backups and exports use ZIP archives containing the instance JSON files, CSV logs, user profiles, and uploads. The archive excludes `backups/`, sidecar lock files, and temporary files.
 - Manual backups are saved under `data/backups/`; exports are downloadable from Settings.
 - Restore validates the archive before changing live files, creates a safety backup, then replaces current instance data with the archive. Restore does not merge.
+- Restore accepts archives up to 1 GiB compressed and 1 GiB expanded. Existing ZIP backups are kept across a restore.
 - The Settings page clearly reports failures; invalid archives must not modify live data.
 
 ---
@@ -226,6 +227,7 @@ A widget-based system, similar in spirit to Splunk dashboards but without querie
 - **User side:** users pick from available widgets, place them on a grid, set a time range, and choose which tasks or task types to include through simple filters.
 - The app does not provide any Today-specific view or preset time range.
 - Dashboards are per user and saved in JSON.
+- Users can create, hide, and delete their dashboards from the dashboard directory. Deletion requires confirmation.
 - The widget library is extensible: adding a new widget should not require changes to the dashboard engine.
 
 ### 6.2 Data source
@@ -317,6 +319,7 @@ Stored in `settings.json`.
 - Layout: density, column widths, section spacing
 - Background image (upload or URL), with opacity and blur
 - Per-list overrides
+- The current page in the top bar is indicated by a text-color change only.
 - Feedback: log and complete sounds, animation delay (default 0.75 s), log animation style (slide or bullet, default slide), undo window (default 3 s)
 - Sanity check: enabled (default off), threshold (default 60 points), name (default "sanity check")
 - Access mode and IP allow list
@@ -479,7 +482,7 @@ codex/
 │   │       ├── lists/<list-id>.json
 │   │       └── dashboards.json
 │   ├── uploads/                # custom sounds, background images
-│   └── backups/
+│   └── backups/                # ZIP backups; excluded from exports and restore archives
 │
 └── tests/                      # formula, matcher, locking, migrations, bootstrap
     └── fixtures/               # sample data for tests only, no real data

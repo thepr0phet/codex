@@ -24,6 +24,14 @@
                     <input type="hidden" name="hidden" value="{{ 'false' if dashboard.id in visibility.hidden_dashboards else 'true' }}">
                     <button type="submit" class="text-button">{{ 'Show' if dashboard.id in visibility.hidden_dashboards else 'Hide' }} in top bar</button>
                 </form>
+                <form action="/dashboards/{{ dashboard.id }}/delete" method="post">
+                    <button
+                        type="submit"
+                        class="text-button"
+                        onclick="return confirm('Delete this dashboard? This cannot be undone.')">
+                        Delete dashboard
+                    </button>
+                </form>
             </article>
             {% else %}
             <p class="empty-state">No dashboards created yet.</p>

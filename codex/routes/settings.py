@@ -1,7 +1,18 @@
 """Settings and preset routes."""
 
-from flask import Blueprint, abort, redirect, render_template, request
+import tempfile
 
+from flask import (
+    Blueprint,
+    abort,
+    current_app,
+    redirect,
+    render_template,
+    request,
+    send_file,
+)
+
+from codex.access import bind_host_for_settings, load_access_settings
 from codex.services.presets import (
     PresetError,
     PresetNotFoundError,
@@ -14,6 +25,14 @@ from codex.services.presets import (
     remove_preset,
     update_preset,
 )
+from codex.storage.backup import (
+    BackupError,
+    archive_filename,
+    create_archive,
+    create_backup,
+    restore_archive,
+)
+from codex.storage.json_store import read_json
 
 
 settings_bp = Blueprint("settings", __name__)
@@ -23,6 +42,11 @@ settings_bp = Blueprint("settings", __name__)
 def settings_page():
     data_dir = request.environ["DATA_DIR"]
     presets = list_presets(data_dir)
+    success = None
+    if request.args.get("backup") == "created":
+        success = "Backup created in data/backups."
+    elif request.args.get("restore") == "complete":
+        success = "Data restored. Restart the server to apply any network binding changes."
     return render_template(
         "settings.html",
         presets=presets,
@@ -31,6 +55,7 @@ def settings_page():
             folder: sum(preset["section"] == folder for preset in presets)
             for folder in list_folders(data_dir)
         },
+        success=success,
     )
 
 
@@ -47,6 +72,56 @@ def _render_settings_error(data_dir: str, message: str, status: int = 400):
         },
         error=message,
     ), status
+
+
+@settings_bp.post("/settings/backup")
+def backup_instance():
+    data_dir = request.environ["DATA_DIR"]
+    try:
+        create_backup(data_dir)
+    except (BackupError, OSError) as error:
+        return _render_settings_error(data_dir, f"Could not create backup: {error}", 500)
+    return redirect("/settings?backup=created")
+
+
+@settings_bp.get("/settings/export")
+def export_instance():
+    data_dir = request.environ["DATA_DIR"]
+    archive = tempfile.TemporaryFile()
+    try:
+        create_archive(data_dir, archive)
+    except (BackupError, OSError) as error:
+        archive.close()
+        return _render_settings_error(data_dir, f"Could not export data: {error}", 500)
+    archive.seek(0)
+    return send_file(
+        archive,
+        mimetype="application/zip",
+        as_attachment=True,
+        download_name=archive_filename("codex-export"),
+    )
+
+
+@settings_bp.post("/settings/restore")
+def restore_instance():
+    data_dir = request.environ["DATA_DIR"]
+    archive = request.files.get("archive")
+    if archive is None or not archive.filename:
+        return _render_settings_error(data_dir, "Choose a ZIP archive to restore.")
+    try:
+        restore_archive(data_dir, archive.stream)
+    except (BackupError, OSError) as error:
+        return _render_settings_error(data_dir, f"Could not restore data: {error}")
+
+    access_settings = load_access_settings(data_dir)
+    current_app.config["ACCESS_MODE"] = access_settings["access_mode"]
+    current_app.config["ALLOWED_IPS"] = access_settings["allowed_ips"]
+    current_app.config["BIND_HOST"] = bind_host_for_settings(access_settings)
+    users = read_json(f"{data_dir}/users.json", document_type="users")
+    current_app.config["SETUP_REQUIRED"] = (
+        not access_settings["setup_complete"] or not users["users"]
+    )
+    return redirect("/settings?restore=complete")
 
 
 def _form_variants(*, include_ids: bool = False):
