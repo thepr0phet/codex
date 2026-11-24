@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>CODEX Lists</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+</head>
+<body>
+    {% include "navigation.html" %}
+    <main class="page-shell">
+        <div class="page-heading">
+            <div><p class="eyebrow">Workspace</p><h1>Lists</h1></div>
+            <form action="/lists" method="post" class="inline-create">
+                <input type="text" name="name" required maxlength="120" placeholder="New list name">
+                <button type="submit" class="primary-button compact-button">Create</button>
+            </form>
+        </div>
+        <section class="page-grid">
+            <article class="list-card">
+                <div><h2>All Tasks</h2><p>Derived view of every task</p></div>
+                <a class="secondary-button" href="/lists/all">Open</a>
+                <form action="/lists/all/hide" method="post">
+                    <input type="hidden" name="hidden" value="{{ 'false' if hidden_all_tasks else 'true' }}">
+                    <button type="submit" class="text-button">{{ 'Show' if hidden_all_tasks else 'Hide' }} in top bar</button>
+                </form>
+            </article>
+            {% for todo_list in lists %}
+            <article class="list-card">
+                <div><h2>{{ todo_list.name }}</h2><p>{{ todo_list.tasks|length }} tasks</p></div>
+                <a class="secondary-button" href="/lists/{{ todo_list.id }}">Open</a>
+                <form action="/lists/{{ todo_list.id }}/hide" method="post">
+                    <input type="hidden" name="hidden" value="{{ 'false' if todo_list.id in visibility.hidden_lists else 'true' }}">
+                    <button type="submit" class="text-button">{{ 'Show' if todo_list.id in visibility.hidden_lists else 'Hide' }} in top bar</button>
+                </form>
+            </article>
+            {% else %}
+            <p class="empty-state">No lists created yet.</p>
+            {% endfor %}
+        </section>
+    </main>
+</body>
+</html>

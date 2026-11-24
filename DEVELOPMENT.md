@@ -134,6 +134,7 @@ Record every approved big decision here, newest at the bottom.
 | 2026-11-22 | User IDs are immutable UUIDv4; display names are case-insensitively unique; initial backend supports create/list/rename, no delete | Eli |
 | 2026-11-22 | To-do lists use per-user UUIDv4 list files and task IDs, fixed initial fields/statuses, derived sections, urgency sorting, and no default list | Eli |
 | 2026-11-23 | CSV structure: points-log.csv and task-outcomes.csv with Eastern Time ISO 8601 offsets; append-only add/edit/delete rows keyed by row_id and entry_id | Eli |
+| 2026-11-23 | All Tasks is a derived virtual view; hide choices and IP-to-user mappings are stored per profile/settings | Eli |
 
 ---
 
@@ -153,6 +154,7 @@ Newest first. One short entry per work session: what was done, what was decided,
 
 | Date | Summary |
 |---|---|
+| 2026-11-23 | Added dedicated list and dashboard pages, derived All Tasks navigation, per-list/per-dashboard hide controls, and IP-based household user switching stored in settings.json. |
 | 2026-11-23 | Restructured the main GUI into a far-left dashboard sidebar, central list workspace, and right-aligned Settings navigation action. |
 | 2026-11-23 | Added a storage-backed preset service and linked Settings GUI for formula/manual task types, difficulty variants, live point preview, and create/remove actions. |
 | 2026-11-23 | Approved the exact CSV layout and Eastern Time ISO 8601 timestamp format; updated plan.md to v0.13 and recorded the approved add/edit/delete mechanism. |

@@ -20,6 +20,7 @@ SETTINGS_DEFAULTS: dict[str, Any] = {
     "setup_complete": False,
     "access_mode": "host_only",
     "allowed_ips": [],
+    "ip_users": {},
     "sanity_check": {
         "enabled": False,
         "threshold": 60,
@@ -69,6 +70,12 @@ def _validate_settings(settings: dict[str, Any], path: Path) -> None:
         or not isinstance(sanity_check.get("name"), str)
     ):
         raise BootstrapError(f"Invalid sanity_check settings in {path}")
+    ip_users = settings.get("ip_users", {})
+    if not isinstance(ip_users, dict) or not all(
+        isinstance(address, str) and isinstance(user_id, str)
+        for address, user_id in ip_users.items()
+    ):
+        raise BootstrapError(f"Invalid ip_users settings in {path}")
 
 
 def _validate_collection(data: dict[str, Any], key: str, path: Path) -> None:

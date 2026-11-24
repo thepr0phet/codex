@@ -101,6 +101,35 @@ class AppTestCase(unittest.TestCase):
         self.assertIn(b"No task types registered yet.", after_delete)
         self.assertNotIn(b'class="preset-card"', after_delete)
 
+    def test_ip_can_be_assigned_to_a_user_and_is_remembered(self):
+        from codex.services.users import create_user, set_ip_user
+
+        eli = create_user(self.app.config["DATA_DIR"], "Eli")
+        sam = create_user(self.app.config["DATA_DIR"], "Sam")
+        set_ip_user(self.app.config["DATA_DIR"], "127.0.0.1", eli["id"])
+
+        response = self.client.post(
+            "/users/select",
+            data={"user_id": sam["id"]},
+            environ_overrides={"REMOTE_ADDR": "127.0.0.1"},
+        )
+        self.assertEqual(response.status_code, 302)
+
+        from codex.storage.json_store import read_json
+        settings = read_json(
+            f"{self.app.config['DATA_DIR']}/settings.json"
+        )
+        self.assertEqual(settings["ip_users"]["127.0.0.1"], sam["id"])
+
+    def test_lists_and_dashboards_have_dedicated_pages(self):
+        response = self.client.get("/lists")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"All Tasks", response.data)
+
+        dashboard_response = self.client.get("/dashboards")
+        self.assertEqual(dashboard_response.status_code, 200)
+        self.assertIn(b"Dashboards", dashboard_response.data)
+
 
 if __name__ == "__main__":
     unittest.main()

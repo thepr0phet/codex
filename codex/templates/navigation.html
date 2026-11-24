@@ -1,0 +1,36 @@
+<nav class="top-nav" aria-label="Primary navigation">
+    <a class="brand" href="/">CODEX</a>
+    <div class="nav-links">
+        <a href="/" {% if request.path == "/" %}aria-current="page"{% endif %}>Overview</a>
+        {% if not hidden_all_tasks %}
+        <a href="/lists/all" {% if request.path == "/lists/all" %}aria-current="page"{% endif %}>All Tasks</a>
+        {% endif %}
+        {% for todo_list in visible_lists %}
+        <a href="/lists/{{ todo_list.id }}" {% if request.path == "/lists/" ~ todo_list.id %}aria-current="page"{% endif %}>{{ todo_list.name }}</a>
+        {% endfor %}
+        {% for dashboard in visible_dashboards %}
+        <a href="/dashboards/{{ dashboard.id }}" {% if request.path == "/dashboards/" ~ dashboard.id %}aria-current="page"{% endif %}>{{ dashboard.name }}</a>
+        {% endfor %}
+    </div>
+    <div class="top-actions">
+        <a class="settings-link" href="/settings" {% if request.path == "/settings" %}aria-current="page"{% endif %}>Settings</a>
+        {% if users %}
+        <details class="profile-switcher">
+            <summary aria-label="Switch household user">
+                {% for user in users if user.id == active_user_id %}
+                {{ user.display_name[:1]|upper }}
+                {% endfor %}
+            </summary>
+            <form action="/users/select" method="post" class="profile-menu">
+                <label for="profile-user">Use as</label>
+                <select id="profile-user" name="user_id">
+                    {% for user in users %}
+                    <option value="{{ user.id }}" {% if user.id == active_user_id %}selected{% endif %}>{{ user.display_name }}</option>
+                    {% endfor %}
+                </select>
+                <button type="submit" class="secondary-button">Switch</button>
+            </form>
+        </details>
+        {% endif %}
+    </div>
+</nav>

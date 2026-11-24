@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{{ list_name }} - CODEX</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+</head>
+<body>
+    {% include "navigation.html" %}
+    <main class="page-shell">
+        <div class="page-heading">
+            <div><p class="eyebrow">{{ "Derived view" if is_all_tasks else "List" }}</p><h1>{{ list_name }}</h1></div>
+        </div>
+        {% if tasks %}
+        <section class="task-table" aria-label="{{ list_name }} tasks">
+            {% for task in tasks %}
+            <article class="task-row">
+                <div>
+                    <h2>{{ task.task_name }}</h2>
+                    {% if task.list_name %}<p>{{ task.list_name }}</p>{% endif %}
+                </div>
+                <span class="status-badge">{{ task.status|replace('_', ' ')|title }}</span>
+            </article>
+            {% endfor %}
+        </section>
+        {% else %}
+        <p class="empty-state">This view has no tasks yet.</p>
+        {% endif %}
+    </main>
+</body>
+</html>

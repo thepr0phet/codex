@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{{ dashboard_name }} - CODEX</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+</head>
+<body>
+    {% include "navigation.html" %}
+    <main class="page-shell">
+        <div class="page-heading">
+            <div><p class="eyebrow">Dashboard</p><h1>{{ dashboard_name }}</h1></div>
+        </div>
+        <section class="dashboard-grid">
+            <article class="widget-card"><h2>Points</h2><strong>0</strong></article>
+            <article class="widget-card"><h2>Recent activity</h2><p>No entries yet</p></article>
+        </section>
+    </main>
+</body>
+</html>

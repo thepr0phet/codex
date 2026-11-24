@@ -112,3 +112,19 @@ def rename_user(
 
     update_json(root / "users.json", update_user, document_type="users")
     return renamed
+
+
+def set_ip_user(data_dir: str | Path, address: str, user_id: str) -> None:
+    root = Path(data_dir)
+    bootstrap_data(root)
+    if not any(user["id"] == user_id for user in list_users(root)):
+        raise UserNotFoundError(f"No user exists with ID {user_id!r}")
+    settings_path = root / "settings.json"
+
+    def update_settings(settings: dict[str, Any]) -> dict[str, Any]:
+        ip_users = dict(settings.get("ip_users", {}))
+        ip_users[address] = user_id
+        settings["ip_users"] = ip_users
+        return settings
+
+    update_json(settings_path, update_settings, document_type="settings")
