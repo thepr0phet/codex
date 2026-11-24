@@ -19,7 +19,7 @@
         <a class="settings-link" href="/settings" {% if request.path == "/settings" %}aria-current="page"{% endif %}>Settings</a>
         {% if users %}
         <details class="profile-switcher">
-            <summary aria-label="Switch household user">
+            <summary aria-label="Switch member">
                 {% for user in users if user.id == active_user_id %}
                 {{ user.display_name[:1]|upper }}
                 {% endfor %}
@@ -35,7 +35,7 @@
                 <button type="submit" class="secondary-button">Switch</button>
             </form>
             <form action="/users/create" method="post" class="new-profile-form">
-                <label for="new-profile-name">Add household member</label>
+                <label for="new-profile-name">Add member</label>
                 <input id="new-profile-name" name="display_name" maxlength="80" required placeholder="Name">
                 <button type="submit" class="secondary-button">Create profile</button>
             </form>
