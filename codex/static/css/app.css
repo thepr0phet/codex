@@ -119,6 +119,13 @@ body {
     gap: 8px;
 }
 
+.profile-error {
+    border-bottom: 1px solid #e2a9a9;
+    background: #fff1f1;
+    color: #7d2020;
+    padding: 10px 24px;
+}
+
 .workspace {
     display: grid;
     grid-template-columns: 260px minmax(0, 1fr);

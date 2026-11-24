@@ -137,6 +137,24 @@ class AppTestCase(unittest.TestCase):
             user["id"],
         )
 
+    def test_duplicate_member_name_keeps_user_on_current_gui(self):
+        from codex.services.users import create_user
+
+        create_user(self.app.config["DATA_DIR"], "Eli")
+        response = self.client.post(
+            "/users/create",
+            data={"display_name": "Eli", "return_to": "/points"},
+            environ_overrides={"REMOTE_ADDR": "127.0.0.1"},
+        )
+
+        self.assertEqual(response.status_code, 302)
+        self.assertTrue(response.headers["Location"].startswith("/points?member_error="))
+        page = self.client.get(response.headers["Location"])
+        self.assertEqual(page.status_code, 200)
+        self.assertIn(b"already exists", page.data)
+        self.assertIn(b"Log Points", page.data)
+        self.assertIn(b"<details class=\"profile-switcher\" open>", page.data)
+
     def test_lists_and_dashboards_have_dedicated_pages(self):
         response = self.client.get("/lists")
         self.assertEqual(response.status_code, 200)

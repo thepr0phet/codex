@@ -1,6 +1,7 @@
 """User selection routes."""
 
 from flask import Blueprint, abort, redirect, request
+from urllib.parse import urlencode
 
 from codex.services.users import (
     UserError,
@@ -13,6 +14,17 @@ from codex.services.users import (
 users_bp = Blueprint("users", __name__)
 
 
+def _return_path() -> str:
+    path = request.form.get("return_to", "/")
+    if not path.startswith("/") or path.startswith("//") or "\\" in path:
+        return "/"
+    return path
+
+
+def _redirect_with_member_error(message: str):
+    return redirect(f"{_return_path()}?{urlencode({'member_error': message})}")
+
+
 @users_bp.post("/users/create")
 def add_user():
     data_dir = request.environ["DATA_DIR"]
@@ -23,8 +35,8 @@ def add_user():
         user = create_user(data_dir, request.form.get("display_name", ""))
         set_ip_user(data_dir, address, user["id"])
     except UserError as error:
-        abort(400, str(error))
-    return redirect("/")
+        return _redirect_with_member_error(str(error))
+    return redirect(_return_path())
 
 
 @users_bp.post("/users/select")
