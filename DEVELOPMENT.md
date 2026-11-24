@@ -67,11 +67,24 @@ Do not ask about these. Make a sensible choice and keep moving. If it is notable
 
 Update this section every time work starts, changes, or stops. Only items actually being worked on belong here.
 
-**Current focus:** *Phase 4 is complete. Phase 5 GUI updates and the preset-duration formula are implemented; hard-stop top overscroll is the remaining workspace issue.*
+**Current focus:** *Phase 4 is complete. Phase 5 has unresolved user-reported GUI issues; treat them as open until each is fixed and verified in the app.*
 
 | Feature | Plan section | Phase | Started | What is done | Next step | Blocked on |
 |---|---|---|---|---|---|---|
-| Workspace usability | 5.3, 7.5, 9 | 5 | 2026-11-23 | Sticky top bar, Log Points placement, list deletion (not All Tasks), full-width Recent Entries, reliable log tone, double-click logging, and no create button on Overview are implemented | Prevent top overscroll from revealing a white gap above the sticky navigation bar |  |
+| Workspace usability follow-up | 5.3, 7.5, 9 | 5 | 2026-11-23 | Previous changes were committed, but the user reports list deletion, Recent Entries, the Overview list button, first beep, and top overscroll are still not fixed in the app | Work through the first-next-session checklist below; verify each behavior in the running app before marking done |  |
+| Log Points task search | 5.3 | 5 | 2026-11-23 | User requested a search bar for large task collections | Add a task-name filter to the task wall and verify clearing it restores all tasks |  |
+| Points unit clarity | 5.1, 5.4 | 5 | 2026-11-23 | Formula stores usual minutes and effort points/minute; user reports the points/minute vs points/task distinction still needs attention | Verify labels, preview, and logged totals agree: usual/entered minutes × points/minute × variant |  |
+
+**First next session (unresolved items, in order):**
+1. Remove any create/new-list button from Overview and verify the rendered page.
+2. Fix and verify deletion of ordinary lists, with confirmation; All Tasks must remain non-deletable.
+3. Fix Recent Entries layout/animation so logging does not overlap or awkwardly reflow other entries.
+4. Fix and verify the truncated first beep after idle in a real browser.
+5. Prevent top overscroll from revealing a white gap above the sticky green navigation bar.
+6. Verify points-per-minute versus points-per-task labels and calculations in Settings, the task wall, preview, and saved log entries.
+7. Add and verify the Log Points task-name search/filter.
+
+Do not treat prior implementation attempts as complete until these behaviors are confirmed in the running app.
 
 **Rules for this table:**
 - Add a row when work on a feature starts. Remove the row (and update the feature board in section 4) when it is finished or paused.
@@ -98,8 +111,10 @@ Status values: **Not started**, **In progress**, **Waiting on approval**, **Done
 | 3 | Presets, formula and manual points, variants | 5.1, 5.2, 5.4 | Done | Settings can edit presets and manage task folders; schema v3 added task-wall folders |
 | 3 | CSV logging, Enter-to-log, slide animation, log sound | 5.3, 8 | Done | Append-only logging with an uninterrupted 75/25 task wall, sectioned buttons, right-side details/history, and focused Enter-to-log |
 | 4 | Import/export and backups | 5.9 | Done | Settings supports ZIP backup/export and validated replacement restore with safety backup; existing backups are preserved |
-| 5 | Workspace usability: sticky top bar, Log Points placement, list deletion, Recent Entries, reliable log sound, double-click logging | 5.3, 7.5, 9 | In progress | Approved: sticky header, Log Points immediately before Settings, delete real lists only (not All Tasks), full-width history below the logging layout, and hard-stop top overscroll; fix first beep after idle and support double-click logging |
+| 5 | Workspace usability follow-up | 5.3, 7.5, 9 | In progress | User reports the Overview list button, list deletion, Recent Entries, first beep, and top overscroll remain unresolved; see first-next-session checklist |
+| 5 | Log Points task search | 5.3 | Not started | Add a task-name filter for large preset collections |
 | 5 | Preset usual-duration and effort-rate formula | 5.1, 5.4 | Done | Schema v4 stores usual minutes; blank task time uses that estimate and effort multiplier is points/minute |
+| 5 | Points-per-minute versus points-per-task clarity | 5.1, 5.4 | In progress | Verify formula labels, preview, and saved points all distinguish and agree on rate versus per-task total |
 | 5 | Server-side pending completions, 3-second hold, Undo | 5.7, 7.2 | Not started | |
 | 5 | Completion sound, matcher, mapping and un-mapping | 5.5 | Not started | Mapped-completion variant question still open |
 | 5 | Task outcomes log (completed and rejected) | 5.8 | Not started | CSV structure approved |
@@ -170,6 +185,7 @@ Newest first. One short entry per work session: what was done, what was decided,
 
 | Date | Summary |
 |---|---|
+| 2026-11-23 | User reports the Overview list button, list deletion, Recent Entries behavior, first beep, and top overscroll remain unresolved. Added them as the first next-session fix/verification checklist; added Log Points search and explicit points/minute versus points/task clarity to plan.md v0.22. |
 | 2026-11-23 | Completed Phase 5 GUI changes and the schema v4 preset-duration formula: existing base values now mean usual minutes, effort is points/minute, and blank time uses the preset estimate. Added list deletion, sticky navigation, full-width Recent Entries, double-click logging, first-beep handling, and removed list creation from Overview. All 63 tests pass; top overscroll hard-stop is planned next. |
 | 2026-11-23 | Completed preset editing/folders and schema v3; placed the animated newest history entry at the bottom; added confirmed dashboard deletion and a text-color-only active nav state. Implemented ZIP backup/export/validated replace-restore with preserved backups and a 1 GiB cap. All 60 tests pass. Phase 5 awaits mapped-completion policy. |
 | 2026-11-23 | Duplicate member names now return to the same page with an inline error and leave the profile menu open, so the name can be corrected without losing the current view. |
@@ -180,7 +196,6 @@ Newest first. One short entry per work session: what was done, what was decided,
 | 2026-11-23 | Added a storage-backed preset service and linked Settings GUI for formula/manual task types, difficulty variants, live point preview, and create/remove actions. |
 | 2026-11-23 | Approved the exact CSV layout and Eastern Time ISO 8601 timestamp format; updated plan.md to v0.13 and recorded the approved add/edit/delete mechanism. |
 | 2026-11-23 | Implemented Phase 2 host-only and IP/CIDR access checks with startup bind selection and malformed allow-list validation; documented plan section 14 as the canonical folder/file layout. Commit abce75e is local and push is blocked by missing GitHub credentials. |
-| 2026-11-22 | Added storage-backed user create/list/rename operations with immutable UUIDv4 IDs, case-insensitive unique display names, profile folders, and serialized JSON updates. |
 
 ---
 

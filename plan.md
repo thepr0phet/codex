@@ -2,7 +2,7 @@
 
 Project plan. A self-hosted to-do list and points tracker. Completing tasks earns points, and common tasks can be logged in one tap. Points feed rechargeable dashboards. Two independent instances run: a Docker instance at home and a script instance at work (Windows). Multiple users per instance, no login, IP allow list for access control.
 
-Status: **Draft v0.21, named CODEX (Configurable Organizer for Daily Execution)**
+Status: **Draft v0.22, named CODEX (Configurable Organizer for Daily Execution)**
 
 **Approval gate:** the CSV column structure (5.8) is approved. The folder structure (Section 14) is approved.
 
@@ -122,6 +122,8 @@ Two modes, selectable per preset:
 
 **Baseline:** 1 minute of work = 1 point. Each formula preset stores the task's usual duration in minutes. Selecting it pre-fills Minutes spent with that estimate; a blank value uses the estimate. The user may replace it with actual time. Elapsed time between tasks is never inferred.
 
+The UI must distinguish the effort rate (points per minute) from estimated points per task (usual minutes × rate × variant). The preview and logged points must use the same formula.
+
 Some task types will have points assigned manually by the user to reflect effort, not just time.
 
 ### 5.2 Difficulty variants
@@ -138,11 +140,11 @@ When logging, the user picks the preset, then an optional variant. A huge load o
 ### 5.3 Logging a completed task
 
 - Inputs: preset (or custom), optional variant, optional time spent, and manual points when using manual mode.
+- A search field filters the task wall by task name and can be cleared to show all tasks.
 - Press **Enter** to log. The log sound plays, and about 0.75 seconds later the entry slides off to the right like a typewriter carriage.
 - A single click selects a task and prepares its details; double-clicking a configured task logs it immediately with its default values.
 - The logging page uses a wall of large task buttons across about 75% of the page and a details/points panel on the right. Selecting a task fills that panel and focuses **Log Points**, so Enter immediately logs it; users may first change its variant, time, or points.
-- Recent history is a bounded scroll area with the newest entry at the bottom. After logging, its scroll area moves to the new entry and it slides right; no entries sit below it during the animation, and task-wall buttons remain available.
-- Recent Entries is a full-width section below the task wall and controls.
+- Recent Entries is a full-width section below the task wall and controls. Logging a new entry must not make other entries overlap or reflow awkwardly; the slide animation ends cleanly and remaining entries stay readable.
 - Vertical overscroll at the top must hard-stop so no white gap appears above the sticky green navigation bar.
 - The log tone must play fully even on the first log after an idle period.
 - Each log entry records: **ID, task, variant, points, timestamp, user ID**, and source (preset, mapped, or manual).
