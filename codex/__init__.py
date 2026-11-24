@@ -2,11 +2,12 @@
 
 from pathlib import Path
 
-from flask import Flask, render_template
+from flask import Flask, render_template, request
 
 from codex.access import bind_host_for_settings, deny_unapproved_request, load_access_settings
 from codex.bootstrap import bootstrap_data
 from codex.config import get_data_dir
+from codex.routes.settings import settings_bp
 
 
 def create_app(test_config: dict | None = None) -> Flask:
@@ -19,9 +20,11 @@ def create_app(test_config: dict | None = None) -> Flask:
     app.config["ACCESS_MODE"] = access_settings["access_mode"]
     app.config["ALLOWED_IPS"] = access_settings["allowed_ips"]
     app.config["BIND_HOST"] = bind_host_for_settings(access_settings)
+    app.register_blueprint(settings_bp)
 
     @app.before_request
     def enforce_access():
+        request.environ["DATA_DIR"] = app.config["DATA_DIR"]
         settings = {
             "access_mode": app.config["ACCESS_MODE"],
             "allowed_ips": app.config["ALLOWED_IPS"],

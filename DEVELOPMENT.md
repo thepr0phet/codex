@@ -67,7 +67,7 @@ Do not ask about these. Make a sensible choice and keep moving. If it is notable
 
 Update this section every time work starts, changes, or stops. Only items actually being worked on belong here.
 
-**Current focus:** *Phase 2 access checks and the CSV structure approval are complete; Phase 3 points work is next, subject to its remaining formula and mapping decisions.*
+**Current focus:** *Preset registration GUI and storage backend are in progress; remaining Phase 3 work is formula finalization and CSV point logging.*
 
 | Feature | Plan section | Phase | Started | What is done | Next step | Blocked on |
 |---|---|---|---|---|---|---|
@@ -95,7 +95,7 @@ Status values: **Not started**, **In progress**, **Waiting on approval**, **Done
 | 1 | Basic to-do list: statuses, sections, urgency sort | 7.1 to 7.3 | Done | Storage-backed lists/tasks, validated fields and defaults, derived status sections, urgency sort, and focused tests |
 | 2 | IP allow list and host-only mode | 3.3 | Done | Request checks enforce host loopback or exact IP/CIDR allow lists; startup binds to loopback in host-only mode |
 | 3 | **CSV structure approval** | 5.8 | Done | Approved Eastern Time ISO 8601 offsets, two-file layout, and append-only add/edit/delete mechanism |
-| 3 | Presets, formula and manual points, variants | 5.1, 5.2, 5.4 | Not started | Time factor details still open (plan section 12) |
+| 3 | Presets, formula and manual points, variants | 5.1, 5.2, 5.4 | In progress | Storage service and settings GUI added; time factor details still open (plan section 12) |
 | 3 | CSV logging, Enter-to-log, slide animation, log sound | 5.3, 8 | Not started | Blocked by CSV structure approval |
 | 4 | Import/export and backups | 5.9 | Not started | |
 | 5 | Server-side pending completions, 3-second hold, Undo | 5.7, 7.2 | Not started | |
@@ -153,6 +153,8 @@ Newest first. One short entry per work session: what was done, what was decided,
 
 | Date | Summary |
 |---|---|
+| 2026-11-23 | Restructured the main GUI into a far-left dashboard sidebar, central list workspace, and right-aligned Settings navigation action. |
+| 2026-11-23 | Added a storage-backed preset service and linked Settings GUI for formula/manual task types, difficulty variants, live point preview, and create/remove actions. |
 | 2026-11-23 | Approved the exact CSV layout and Eastern Time ISO 8601 timestamp format; updated plan.md to v0.13 and recorded the approved add/edit/delete mechanism. |
 | 2026-11-23 | Implemented Phase 2 host-only and IP/CIDR access checks with startup bind selection and malformed allow-list validation; documented plan section 14 as the canonical folder/file layout. Commit abce75e is local and push is blocked by missing GitHub credentials. |
 | 2026-11-22 | Implemented storage-backed list/task operations with UUIDv4 IDs, approved status and urgency defaults, section/sort ordering, validation, and concurrency tests. |

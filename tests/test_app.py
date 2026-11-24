@@ -16,7 +16,8 @@ class AppTestCase(unittest.TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertIn(b"CODEX", response.data)
-        self.assertIn(b"Dashboard overview", response.data)
+        self.assertIn(b"class=\"dashboard-sidebar\"", response.data)
+        self.assertIn(b"class=\"lists-workspace\"", response.data)
         self.assertNotIn(b"Today", response.data)
         self.assertTrue(self.app.config["SETUP_REQUIRED"])
 
@@ -55,6 +56,50 @@ class AppTestCase(unittest.TestCase):
         response = self.client.get("/", environ_overrides={"REMOTE_ADDR": "127.0.0.1"})
 
         self.assertEqual(response.status_code, 403)
+
+    def test_settings_page_is_visible_and_links_to_preset_gui(self):
+        response = self.client.get("/settings")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"Register a task type", response.data)
+        self.assertIn(b"Quick point preview", response.data)
+
+    def test_dashboard_layout_places_settings_right_and_lists_in_center(self):
+        response = self.client.get("/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b'class="dashboard-sidebar"', response.data)
+        self.assertIn(b'class="lists-workspace"', response.data)
+        self.assertIn(b'class="settings-link"', response.data)
+
+    def test_preset_gui_can_create_and_remove_a_preset(self):
+        create_response = self.client.post(
+            "/settings/presets",
+            data={
+                "name": "Dishes",
+                "mode": "formula",
+                "base_value": "2",
+                "effort_multiplier": "1",
+                "variant_name": ["Quick", "Huge"],
+                "variant_multiplier": ["1", "3"],
+            },
+        )
+
+        self.assertEqual(create_response.status_code, 302)
+        settings_response = self.client.get("/settings")
+        self.assertIn(b"Dishes", settings_response.data)
+        self.assertIn(b"Quick", settings_response.data)
+
+        preset_id = None
+        from codex.services.presets import list_presets
+        preset_id = list_presets(self.app.config["DATA_DIR"])[0]["id"]
+        delete_response = self.client.post(
+            f"/settings/presets/{preset_id}/delete"
+        )
+        self.assertEqual(delete_response.status_code, 302)
+        after_delete = self.client.get("/settings").data
+        self.assertIn(b"No task types registered yet.", after_delete)
+        self.assertNotIn(b'class="preset-card"', after_delete)
 
 
 if __name__ == "__main__":

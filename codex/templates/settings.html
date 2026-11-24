@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>CODEX Settings</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+</head>
+<body>
+    <nav class="top-nav" aria-label="Primary navigation">
+        <a class="brand" href="/">CODEX</a>
+        <div class="nav-links">
+            <a href="/">Overview</a>
+            <a href="/#lists">Lists</a>
+        </div>
+        <a class="settings-link" href="/settings" aria-current="page">Settings</a>
+    </nav>
+
+    <main class="settings-page">
+        <div class="settings-heading">
+            <div>
+                <p class="eyebrow">Points setup</p>
+                <h1>Presets</h1>
+            </div>
+        </div>
+
+        {% if error %}
+        <p class="notice error" role="alert">{{ error }}</p>
+        {% endif %}
+
+        <section class="settings-layout">
+            <form class="preset-form" action="/settings/presets" method="post">
+                <h2>Register a task type</h2>
+                <label>
+                    Task name
+                    <input type="text" name="name" required maxlength="120" placeholder="Dishes">
+                </label>
+                <label>
+                    Points mode
+                    <select name="mode" id="preset-mode">
+                        <option value="formula">Formula</option>
+                        <option value="manual">Manual</option>
+                    </select>
+                </label>
+
+                <div id="formula-fields" class="mode-fields">
+                    <label>
+                        Base value
+                        <input type="number" name="base_value" id="base-value" min="0" step="0.25" value="1">
+                    </label>
+                    <label>
+                        Effort multiplier
+                        <input type="number" name="effort_multiplier" id="effort-multiplier" min="0" step="0.25" value="1">
+                    </label>
+                </div>
+
+                <label id="manual-fields" class="mode-fields" hidden>
+                    Manual points
+                    <input type="number" name="manual_points" id="manual-points" min="0" step="0.25" value="0">
+                </label>
+
+                <fieldset class="variants">
+                    <legend>Difficulty variants</legend>
+                    <div id="variant-rows">
+                        <div class="variant-row">
+                            <input type="text" name="variant_name" placeholder="Variant name">
+                            <input type="number" name="variant_multiplier" min="0" step="0.25" value="1" aria-label="Variant multiplier">
+                        </div>
+                    </div>
+                    <button type="button" class="secondary-button" id="add-variant">Add variant</button>
+                </fieldset>
+
+                <div class="points-preview" aria-live="polite">
+                    <span>Quick point preview</span>
+                    <strong id="point-preview">1</strong>
+                </div>
+                <button type="submit" class="primary-button">Save preset</button>
+            </form>
+
+            <section class="preset-list" aria-labelledby="preset-list-heading">
+                <h2 id="preset-list-heading">Registered task types</h2>
+                {% if presets %}
+                <div class="preset-cards">
+                    {% for preset in presets %}
+                    <article class="preset-card">
+                        <div>
+                            <h3>{{ preset.name }}</h3>
+                            <p>{{ preset.mode|title }} mode</p>
+                        </div>
+                        <strong>
+                            {% if preset.mode == "manual" %}
+                            {{ preset.manual_points }} pts
+                            {% else %}
+                            {{ preset.base_value * preset.effort_multiplier }} pts
+                            {% endif %}
+                        </strong>
+                        {% if preset.variants %}
+                        <ul>
+                            {% for variant in preset.variants %}
+                            <li>{{ variant.name }}: {{ variant.multiplier }}x</li>
+                            {% endfor %}
+                        </ul>
+                        {% endif %}
+                        <form action="/settings/presets/{{ preset.id }}/delete" method="post">
+                            <button type="submit" class="text-button">Remove</button>
+                        </form>
+                    </article>
+                    {% endfor %}
+                </div>
+                {% else %}
+                <p class="empty-state">No task types registered yet.</p>
+                {% endif %}
+            </section>
+        </section>
+    </main>
+
+    <script>
+        const mode = document.querySelector("#preset-mode");
+        const formulaFields = document.querySelector("#formula-fields");
+        const manualFields = document.querySelector("#manual-fields");
+        const preview = document.querySelector("#point-preview");
+        const form = document.querySelector(".preset-form");
+
+        function updatePreview() {
+            let points = 0;
+            if (mode.value === "manual") {
+                points = Number(document.querySelector("#manual-points").value || 0);
+            } else {
+                points =
+                    Number(document.querySelector("#base-value").value || 0) *
+                    Number(document.querySelector("#effort-multiplier").value || 0);
+            }
+            preview.textContent = new Intl.NumberFormat(undefined, {
+                maximumFractionDigits: 2,
+            }).format(points);
+        }
+
+        mode.addEventListener("change", () => {
+            const manual = mode.value === "manual";
+            formulaFields.hidden = manual;
+            manualFields.hidden = !manual;
+            updatePreview();
+        });
+
+        form.addEventListener("input", updatePreview);
+
+        document.querySelector("#add-variant").addEventListener("click", () => {
+            const row = document.createElement("div");
+            row.className = "variant-row";
+            row.innerHTML =
+                '<input type="text" name="variant_name" placeholder="Variant name">' +
+                '<input type="number" name="variant_multiplier" min="0" step="0.25" value="1" aria-label="Variant multiplier">';
+            document.querySelector("#variant-rows").append(row);
+        });
+    </script>
+</body>
+</html>

@@ -10,32 +10,46 @@
     <nav class="top-nav" aria-label="Primary navigation">
         <a class="brand" href="/">CODEX</a>
         <div class="nav-links">
-            <a href="/">Overview</a>
-            <a href="/">Lists</a>
-            <a href="/">Dashboard</a>
-            <a href="/">Settings</a>
+            <a href="/" aria-current="page">Overview</a>
+            <a href="#lists">Lists</a>
         </div>
+        <a class="settings-link" href="/settings">Settings</a>
     </nav>
 
-    <main class="dashboard">
-        <h1>Dashboard</h1>
-        <section class="card-grid" aria-label="Dashboard overview">
-            <article class="card">
-                <h2>Points</h2>
-                <p>0</p>
-            </article>
-            <article class="card">
-                <h2>Tasks</h2>
-                <p>0</p>
-            </article>
-            <article class="card">
-                <h2>Recent activity</h2>
-                <p>Nothing yet</p>
-            </article>
-            <article class="card">
-                <h2>Sanity check</h2>
+    <main class="workspace">
+        <aside class="dashboard-sidebar" aria-labelledby="dashboard-heading">
+            <p class="eyebrow">Workspace</p>
+            <h1 id="dashboard-heading">Dashboard</h1>
+            <div class="sidebar-metrics">
+                <article class="sidebar-card">
+                    <span>Points</span>
+                    <strong>0</strong>
+                </article>
+                <article class="sidebar-card">
+                    <span>Tasks</span>
+                    <strong>0</strong>
+                </article>
+            </div>
+            <article class="sidebar-card sidebar-card-wide">
+                <span>Sanity check</span>
                 <p>Not configured</p>
             </article>
+        </aside>
+
+        <section class="lists-workspace" id="lists" aria-labelledby="lists-heading">
+            <div class="lists-heading">
+                <div>
+                    <p class="eyebrow">List workspace</p>
+                    <h2 id="lists-heading">Lists</h2>
+                </div>
+                <button class="primary-button compact-button" type="button">New list</button>
+            </div>
+            <div class="list-empty-state">
+                <div class="list-empty-icon" aria-hidden="true">✓</div>
+                <h3>No lists yet</h3>
+                <p>Create a list from here to start organizing tasks.</p>
+                <button class="secondary-button" type="button">Create first list</button>
+            </div>
         </section>
     </main>
 </body>
