@@ -67,11 +67,11 @@ Do not ask about these. Make a sensible choice and keep moving. If it is notable
 
 Update this section every time work starts, changes, or stops. Only items actually being worked on belong here.
 
-**Current focus:** *Preset registration GUI and storage backend are in progress; remaining Phase 3 work is formula finalization and CSV point logging.*
+**Current focus:** *Points logging is complete; finish preset editing next so users can adjust registered task types without recreating them.*
 
 | Feature | Plan section | Phase | Started | What is done | Next step | Blocked on |
 |---|---|---|---|---|---|---|
-|  |  |  |  |  |  |  |
+| Preset editing | 5.2, 5.4 | 3 | 2026-11-23 | Registration, variants, formula/manual modes, point preview, and removal are available | Add storage-backed edit and GUI flow while preserving preset IDs |  |
 
 **Rules for this table:**
 - Add a row when work on a feature starts. Remove the row (and update the feature board in section 4) when it is finished or paused.
@@ -95,8 +95,8 @@ Status values: **Not started**, **In progress**, **Waiting on approval**, **Done
 | 1 | Basic to-do list: statuses, sections, urgency sort | 7.1 to 7.3 | Done | Storage-backed lists/tasks, validated fields and defaults, derived status sections, urgency sort, and focused tests |
 | 2 | IP allow list and host-only mode | 3.3 | Done | Request checks enforce host loopback or exact IP/CIDR allow lists; startup binds to loopback in host-only mode |
 | 3 | **CSV structure approval** | 5.8 | Done | Approved Eastern Time ISO 8601 offsets, two-file layout, and append-only add/edit/delete mechanism |
-| 3 | Presets, formula and manual points, variants | 5.1, 5.2, 5.4 | In progress | Storage service and settings GUI added; time factor details still open (plan section 12) |
-| 3 | CSV logging, Enter-to-log, slide animation, log sound | 5.3, 8 | Not started | Blocked by CSV structure approval |
+| 3 | Presets, formula and manual points, variants | 5.1, 5.2, 5.4 | In progress | Storage service and registration GUI; point logging uses user-entered minutes (blank = 1); editing presets remains |
+| 3 | CSV logging, Enter-to-log, slide animation, log sound | 5.3, 8 | Done | Points log GUI with append-only add/edit/delete, formula/manual modes, Eastern timestamps, 0.75 s slide, and a short Web Audio cue |
 | 4 | Import/export and backups | 5.9 | Not started | |
 | 5 | Server-side pending completions, 3-second hold, Undo | 5.7, 7.2 | Not started | |
 | 5 | Completion sound, matcher, mapping and un-mapping | 5.5 | Not started | Mapped-completion variant question still open |
@@ -135,12 +135,12 @@ Record every approved big decision here, newest at the bottom.
 | 2026-11-22 | To-do lists use per-user UUIDv4 list files and task IDs, fixed initial fields/statuses, derived sections, urgency sorting, and no default list | Eli |
 | 2026-11-23 | CSV structure: points-log.csv and task-outcomes.csv with Eastern Time ISO 8601 offsets; append-only add/edit/delete rows keyed by row_id and entry_id | Eli |
 | 2026-11-23 | All Tasks is a derived virtual view; hide choices and IP-to-user mappings are stored per profile/settings | Eli |
+| 2026-11-23 | Formula points use minutes entered by the user per task, never elapsed gaps; blank time counts as one minute | Eli |
 
 ---
 
 ## 6. Open Questions and Pending Approvals
 
-- **Time factor:** how time spent feeds the points formula (plan section 12, item 3).
 - **Mapped completions:** whether a completed mapped task logs the base value or prompts for a variant, and where points come from for manual-mode presets (plan section 12, item 4).
 - **Dashboard widgets beyond the starter set** (plan section 12, item 2).
 
@@ -154,6 +154,7 @@ Newest first. One short entry per work session: what was done, what was decided,
 
 | Date | Summary |
 |---|---|
+| 2026-11-23 | Added CSV-backed point logging with per-task minutes (blank = 1), formula/manual modes, append-only edit/delete rows, ET timestamps, sound/slide feedback, and first-user creation from the profile menu. Overview, Lists, and Dashboards align from the left of the top bar. |
 | 2026-11-23 | Added dedicated list and dashboard pages, derived All Tasks navigation, per-list/per-dashboard hide controls, and IP-based household user switching stored in settings.json. |
 | 2026-11-23 | Restructured the main GUI into a far-left dashboard sidebar, central list workspace, and right-aligned Settings navigation action. |
 | 2026-11-23 | Added a storage-backed preset service and linked Settings GUI for formula/manual task types, difficulty variants, live point preview, and create/remove actions. |
@@ -161,8 +162,6 @@ Newest first. One short entry per work session: what was done, what was decided,
 | 2026-11-23 | Implemented Phase 2 host-only and IP/CIDR access checks with startup bind selection and malformed allow-list validation; documented plan section 14 as the canonical folder/file layout. Commit abce75e is local and push is blocked by missing GitHub credentials. |
 | 2026-11-22 | Implemented storage-backed list/task operations with UUIDv4 IDs, approved status and urgency defaults, section/sort ordering, validation, and concurrency tests. |
 | 2026-11-22 | Added storage-backed user create/list/rename operations with immutable UUIDv4 IDs, case-insensitive unique display names, profile folders, and serialized JSON updates. |
-| 2026-11-22 | Added startup bootstrap for directories and default JSON files, wired to the app factory, with safe non-overwriting creation and validation. CSV logs remain deferred pending header approval. |
-| 2026-11-22 | Added schema-version validation and ordered persistent migrations. Recorded Eli's requirements for no Today-specific views or preset ranges and Clear Blinders with Undo; renamed the placeholder home view to Dashboard. |
 | 2026-11-22 | Added cross-platform storage locking and atomic JSON read/write helpers with tests for serialization, preservation on failed writes, and lock serialization. |
 | 2026-11-22 | Added the Flask app factory, top-navigation dashboard placeholder, startup test, Waitress entry point, and verified the page over HTTP. |
 

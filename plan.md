@@ -2,7 +2,7 @@
 
 Project plan. A self-hosted to-do list and points tracker. Completing tasks earns points, and common tasks can be logged in one tap. Points feed rechargeable dashboards. Two independent instances run: a Docker instance at home and a script instance at work (Windows). Multiple users per instance, no login, IP allow list for access control.
 
-Status: **Draft v0.13, named CODEX (Configurable Organizer for Daily Execution)**
+Status: **Draft v0.14, named CODEX (Configurable Organizer for Daily Execution)**
 
 **Approval gate:** the CSV column structure (5.8) is approved. The folder structure (Section 14) is approved.
 
@@ -117,10 +117,10 @@ This behaves the same on a fresh Mac checkout from GitHub, the Docker volume, an
 
 Two modes, selectable per preset:
 
-- **Formula:** points = base value × effort multiplier × time factor. The user sets the formula and multipliers.
+- **Formula:** points = base value × effort multiplier × minutes spent × variant multiplier. The user sets the base value and effort multiplier.
 - **Manual:** the user types the points value when logging.
 
-**Baseline:** 1 minute of work = 1 point. The exact definition of the time factor is still to be filled in (see Open Questions).
+**Baseline:** 1 minute of work = 1 point. Minutes are entered by the user for each task when logging; elapsed time between tasks is never inferred. Time spent is optional, and a blank value counts as 1 minute.
 
 Some task types will have points assigned manually by the user to reflect effort, not just time.
 
@@ -137,7 +137,7 @@ When logging, the user picks the preset, then an optional variant. A huge load o
 
 ### 5.3 Logging a completed task
 
-- Inputs: preset (or custom), optional variant, optional time spent.
+- Inputs: preset (or custom), optional variant, optional time spent, and manual points when using manual mode.
 - Press **Enter** to log. The log sound plays, and about 0.75 seconds later the entry slides off to the right like a typewriter carriage.
 - Each log entry records: **ID, task, variant, points, timestamp, user ID**, and source (preset, mapped, or manual).
 - Entries are appended to the points log (see 5.8).
@@ -373,8 +373,7 @@ The visual design of the wizard and the settings page is worked out with the imp
 
 1. **Animation and sound tuning:** Defaults are 0.75 s before the slide and a 3 s undo window. Tune by feel once built.
 2. **Dashboard widgets:** Anything to add beyond the starter set in 6.3?
-3. **Time factor:** how does time spent feed the formula? Baseline is 1 minute = 1 point; details to be filled in later.
-4. **Mapped completions:** when a mapped task completes, does it log the preset's base value, or prompt for a variant? And where do points come from for manual-mode presets?
+3. **Mapped completions:** when a mapped task completes, does it log the preset's base value, or prompt for a variant? And where do points come from for manual-mode presets?
 
 ---
 
@@ -420,6 +419,9 @@ codex/
 │   │
 │   ├── services/               # logic, no web code
 │   │   ├── points.py           # formula, variants
+│   │   ├── presets.py          # shared preset registration and calculation
+│   │   ├── dashboards.py       # per-user dashboard definitions
+│   │   ├── workspace.py        # per-user navigation visibility
 │   │   ├── matcher.py          # fuzzy preset matching
 │   │   ├── completion.py       # pending completions, undo expiry
 │   │   ├── sanity.py           # break reminder
@@ -442,9 +444,15 @@ codex/
 │   │       ├── points_by_task.py
 │   │       └── recent_entries.py
 │   │
-│   ├── templates/              # HTML
-│   │   ├── setup/              # wizard pages
-│   │   └── settings/           # settings page
+│   ├── templates/              # HTML pages
+│   │   ├── index.html          # overview
+│   │   ├── navigation.html     # shared top bar
+│   │   ├── list.html           # individual and All Tasks views
+│   │   ├── lists.html          # list directory and visibility
+│   │   ├── dashboard.html      # individual dashboard
+│   │   ├── dashboards.html     # dashboard directory and visibility
+│   │   ├── points.html         # points logging and history
+│   │   └── settings.html       # preset registration and settings
 │   └── static/
 │       ├── css/
 │       ├── js/

@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Log Points - CODEX</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+</head>
+<body>
+    {% include "navigation.html" %}
+    <main class="page-shell">
+        <div class="page-heading">
+            <div><p class="eyebrow">Points tracker</p><h1>Log points</h1></div>
+        </div>
+        {% if error %}
+        <p class="notice error" role="alert">{{ error }}</p>
+        {% endif %}
+
+        <section class="points-layout">
+            <form action="/points" method="post" class="points-form" id="points-form">
+                <h2>Log a task</h2>
+                <label>
+                    Task type
+                    <select name="preset_id" id="preset-select">
+                        <option value="">Custom task</option>
+                        {% for preset in presets %}
+                        <option value="{{ preset.id }}"
+                            data-mode="{{ preset.mode }}"
+                            data-name="{{ preset.name }}"
+                            data-points="{{ preset.manual_points }}"
+                            data-base="{{ preset.base_value }}"
+                            data-effort="{{ preset.effort_multiplier }}">
+                            {{ preset.name }}
+                        </option>
+                        {% endfor %}
+                    </select>
+                </label>
+                <label>
+                    Task name
+                    <input type="text" name="task_name" id="task-name" required maxlength="200" placeholder="What did you work on?">
+                </label>
+                <label id="variant-field" hidden>
+                    Difficulty variant
+                    <select name="variant_id" id="variant-select">
+                        <option value="">No variant</option>
+                        {% for preset in presets %}
+                            {% for variant in preset.variants %}
+                            <option value="{{ variant.id }}" data-preset-id="{{ preset.id }}" data-multiplier="{{ variant.multiplier }}" disabled>
+                                {{ variant.name }} ({{ variant.multiplier }}x)
+                            </option>
+                            {% endfor %}
+                        {% endfor %}
+                    </select>
+                </label>
+                <div class="points-form-row">
+                    <label>
+                        Minutes spent <span class="field-hint">(optional; blank = 1 minute)</span>
+                        <input type="number" name="time_spent_minutes" id="minutes-spent" min="0" step="0.25" placeholder="1">
+                    </label>
+                    <label>
+                        Points
+                        <input type="number" name="manual_points" id="manual-points" min="0" step="0.25" value="0" required>
+                    </label>
+                </div>
+                <p class="formula-note" id="formula-note">Formula points = base value × effort × minutes × variant multiplier.</p>
+                <div class="points-preview" aria-live="polite">
+                    <span>Estimated points</span>
+                    <strong id="points-preview">0</strong>
+                </div>
+                <button type="submit" class="primary-button">Log task</button>
+            </form>
+
+            <section class="entries-section">
+                <h2>Recent entries</h2>
+                {% if entries %}
+                <div class="entries-list">
+                    {% for entry in entries %}
+                    <article class="entry-card {% if request.args.get('logged') == entry.entry_id %}just-logged{% endif %}" data-entry-id="{{ entry.entry_id }}">
+                        <div class="entry-heading">
+                            <div>
+                                <h3>{{ entry.task_name }}</h3>
+                                <p>{{ entry.timestamp_et }}{% if entry.time_spent_minutes %} · {{ entry.time_spent_minutes }} min{% endif %}</p>
+                            </div>
+                            <strong>{{ entry.points }} pts</strong>
+                        </div>
+                        {% if entry.variant %}<p class="entry-variant">{{ entry.variant }}</p>{% endif %}
+                        <details class="entry-edit">
+                            <summary>Edit entry</summary>
+                            <form action="/points/{{ entry.entry_id }}/edit" method="post">
+                                <label>Task name<input name="task_name" value="{{ entry.task_name }}" required></label>
+                                <label>Points<input type="number" name="points" min="0" step="0.25" value="{{ entry.points }}" required></label>
+                                <label>Minutes<input type="number" name="time_spent_minutes" min="0" step="0.25" value="{{ entry.time_spent_minutes }}"></label>
+                                <button type="submit" class="secondary-button">Save changes</button>
+                            </form>
+                        </details>
+                        <form action="/points/{{ entry.entry_id }}/delete" method="post" class="entry-delete">
+                            <button type="submit" class="text-button">Delete</button>
+                        </form>
+                    </article>
+                    {% endfor %}
+                </div>
+                {% else %}
+                <p class="empty-state">No points logged yet.</p>
+                {% endif %}
+            </section>
+        </section>
+    </main>
+    <script>
+        const presetSelect = document.querySelector("#preset-select");
+        const variantSelect = document.querySelector("#variant-select");
+        const variantField = document.querySelector("#variant-field");
+        const taskName = document.querySelector("#task-name");
+        const minutesField = document.querySelector("#minutes-spent");
+        const pointsField = document.querySelector("#manual-points");
+        const preview = document.querySelector("#points-preview");
+        const formulaNote = document.querySelector("#formula-note");
+        const pointsForm = document.querySelector("#points-form");
+
+        function selectedPreset() {
+            return presetSelect.selectedOptions[0];
+        }
+
+        function updatePresetFields() {
+            const option = selectedPreset();
+            const presetId = option.value;
+            const mode = option.dataset.mode || "manual";
+            if (presetId) {
+                taskName.value = option.dataset.name;
+            }
+            let hasVariants = false;
+            for (const variant of variantSelect.options) {
+                if (!variant.value) {
+                    variant.hidden = false;
+                    variant.disabled = false;
+                    continue;
+                }
+                const visible = variant.dataset.presetId === presetId;
+                variant.hidden = !visible;
+                variant.disabled = !visible;
+                if (visible) hasVariants = true;
+            }
+            if (!hasVariants) variantSelect.value = "";
+            variantField.hidden = !presetId || !hasVariants;
+            pointsField.readOnly = presetId && mode === "formula";
+            pointsField.value = presetId && mode === "manual" ? option.dataset.points : (presetId ? "" : pointsField.value);
+            formulaNote.hidden = !presetId || mode !== "formula";
+            updatePreview();
+        }
+
+        function updatePreview() {
+            const option = selectedPreset();
+            const presetId = option.value;
+            const mode = option.dataset.mode || "manual";
+            let points = Number(pointsField.value || 0);
+            if (presetId && mode === "formula") {
+                const minutes = Number(minutesField.value || 1);
+                const variant = variantSelect.selectedOptions[0];
+                points = Number(option.dataset.base) * Number(option.dataset.effort) * minutes;
+                if (variant && variant.value) points *= Number(variant.dataset.multiplier);
+                pointsField.value = points.toFixed(2).replace(/\.?0+$/, "");
+            }
+            preview.textContent = new Intl.NumberFormat(undefined, {maximumFractionDigits: 2}).format(points);
+        }
+
+        presetSelect.addEventListener("change", updatePresetFields);
+        variantSelect.addEventListener("change", updatePreview);
+        minutesField.addEventListener("input", updatePreview);
+        pointsField.addEventListener("input", updatePreview);
+        updatePresetFields();
+
+        pointsForm.addEventListener("submit", (event) => {
+            if (!window.AudioContext) return;
+            event.preventDefault();
+            const audio = new AudioContext();
+            const oscillator = audio.createOscillator();
+            const gain = audio.createGain();
+            oscillator.frequency.value = 880;
+            gain.gain.value = 0.08;
+            oscillator.connect(gain);
+            gain.connect(audio.destination);
+            oscillator.start();
+            oscillator.stop(audio.currentTime + 0.12);
+            window.setTimeout(() => HTMLFormElement.prototype.submit.call(pointsForm), 150);
+        });
+
+        const loggedEntry = document.querySelector(".just-logged");
+        if (loggedEntry) {
+            window.setTimeout(() => loggedEntry.classList.add("slide-out"), 750);
+        }
+    </script>
+</body>
+</html>

@@ -38,6 +38,14 @@ class PresetServiceTestCase(unittest.TestCase):
         self.assertEqual(list_presets(self.data_dir), [preset])
         huge = preset["variants"][1]
         self.assertEqual(calculate_preset_points(preset, variant_id=huge["id"]), 6)
+        self.assertEqual(
+            calculate_preset_points(
+                preset,
+                variant_id=huge["id"],
+                time_spent_minutes=10,
+            ),
+            60,
+        )
 
     def test_register_manual_preset_and_remove_it(self):
         preset = create_preset(

@@ -11,6 +11,8 @@ from codex.bootstrap import (
     bootstrap_data,
 )
 from codex.storage.json_store import read_json
+from codex.storage.csv_store import POINTS_LOG_COLUMNS, TASK_OUTCOMES_COLUMNS
+import csv
 
 
 class BootstrapTestCase(unittest.TestCase):
@@ -29,8 +31,20 @@ class BootstrapTestCase(unittest.TestCase):
         self.assertEqual(read_json(self.data_dir / "settings.json"), SETTINGS_DEFAULTS)
         self.assertEqual(read_json(self.data_dir / "users.json"), USERS_DEFAULTS)
         self.assertEqual(read_json(self.data_dir / "presets.json"), PRESETS_DEFAULTS)
-        self.assertFalse((self.data_dir / "points-log.csv").exists())
-        self.assertFalse((self.data_dir / "task-outcomes.csv").exists())
+        with (self.data_dir / "points-log.csv").open(encoding="utf-8", newline="") as source:
+            self.assertEqual(tuple(next(csv.reader(source))), POINTS_LOG_COLUMNS)
+        with (self.data_dir / "task-outcomes.csv").open(encoding="utf-8", newline="") as source:
+            self.assertEqual(tuple(next(csv.reader(source))), TASK_OUTCOMES_COLUMNS)
+
+    def test_existing_csv_with_unexpected_header_is_not_overwritten(self):
+        points_path = self.data_dir / "points-log.csv"
+        points_path.parent.mkdir(parents=True)
+        points_path.write_text("wrong,header\nexisting,row\n", encoding="utf-8")
+
+        with self.assertRaisesRegex(BootstrapError, "Cannot safely initialize CSV logs"):
+            bootstrap_data(self.data_dir)
+
+        self.assertEqual(points_path.read_text(encoding="utf-8"), "wrong,header\nexisting,row\n")
 
     def test_existing_settings_are_preserved(self):
         settings_path = self.data_dir / "settings.json"

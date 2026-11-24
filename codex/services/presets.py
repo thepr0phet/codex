@@ -1,6 +1,7 @@
 """Shared preset storage and point preview calculations."""
 
 from pathlib import Path
+import math
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -32,7 +33,7 @@ def _number(value: Any, label: str) -> float:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise PresetError(f"{label} must be a number")
     number = float(value)
-    if number < 0:
+    if not math.isfinite(number) or number < 0:
         raise PresetError(f"{label} must not be negative")
     return number
 
@@ -187,11 +188,18 @@ def calculate_preset_points(
     preset: dict[str, Any],
     *,
     variant_id: str | None = None,
+    time_spent_minutes: int | float | None = None,
+    manual_points: int | float | None = None,
 ) -> float:
     if preset["mode"] == "manual":
-        points = float(preset["manual_points"])
+        points = float(preset["manual_points"] if manual_points is None else manual_points)
     else:
-        points = float(preset["base_value"]) * float(preset["effort_multiplier"])
+        minutes = 1 if time_spent_minutes is None else float(time_spent_minutes)
+        points = (
+            float(preset["base_value"])
+            * float(preset["effort_multiplier"])
+            * minutes
+        )
 
     if variant_id:
         variant = next(

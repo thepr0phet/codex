@@ -7,6 +7,12 @@ from pathlib import Path
 from typing import Any
 
 from codex.storage.json_store import create_json_if_absent, read_json
+from codex.storage.csv_store import (
+    POINTS_LOG_COLUMNS,
+    TASK_OUTCOMES_COLUMNS,
+    CsvStoreError,
+    ensure_csv,
+)
 from codex.storage.locking import ensure_directory
 from codex.storage.migrations import MigrationError
 
@@ -123,5 +129,11 @@ def bootstrap_data(data_dir: str | Path) -> bool:
 
     presets = _read_or_create(presets_path, PRESETS_DEFAULTS, "presets")
     _validate_collection(presets, "presets", presets_path)
+
+    try:
+        ensure_csv(root / "points-log.csv", POINTS_LOG_COLUMNS)
+        ensure_csv(root / "task-outcomes.csv", TASK_OUTCOMES_COLUMNS)
+    except CsvStoreError as error:
+        raise BootstrapError(f"Cannot safely initialize CSV logs in {root}: {error}") from error
 
     return not settings["setup_complete"] or not users["users"]

@@ -17,6 +17,7 @@ body {
     display: flex;
     align-items: center;
     min-height: 64px;
+    gap: 24px;
     padding: 0 32px;
     background: #18212b;
 }
@@ -34,8 +35,12 @@ body {
 
 .nav-links {
     display: flex;
-    margin: 0 auto;
+    flex: 1;
+    min-width: 0;
+    margin: 0;
     gap: 24px;
+    overflow-x: auto;
+    white-space: nowrap;
 }
 
 .settings-link {
@@ -90,6 +95,28 @@ body {
 .profile-menu select {
     min-height: 40px;
     margin: 8px 0;
+}
+
+.new-profile-form {
+    margin-top: 16px;
+    border-top: 1px solid #d9e0e7;
+    padding-top: 12px;
+}
+
+.new-profile-form input,
+.first-profile-form input {
+    min-height: 40px;
+    width: 100%;
+    border: 1px solid #bac5d0;
+    border-radius: 8px;
+    padding: 8px;
+    margin: 8px 0;
+}
+
+.first-profile-form {
+    display: flex;
+    align-items: center;
+    gap: 8px;
 }
 
 .workspace {
@@ -334,6 +361,110 @@ body {
     padding: 32px;
 }
 
+.points-layout {
+    display: grid;
+    grid-template-columns: minmax(280px, 430px) minmax(0, 1fr);
+    align-items: start;
+    gap: 24px;
+}
+
+.points-form,
+.entries-section {
+    border: 1px solid #d9e0e7;
+    border-radius: 12px;
+    background: #fff;
+    padding: 24px;
+}
+
+.points-form label,
+.entry-edit label {
+    display: grid;
+    gap: 7px;
+    margin: 14px 0;
+}
+
+.points-form input,
+.points-form select,
+.entry-edit input {
+    min-height: 42px;
+    width: 100%;
+    border: 1px solid #bac5d0;
+    border-radius: 8px;
+    padding: 8px 10px;
+    background: #fff;
+}
+
+.points-form input[readonly] {
+    background: #f0f3f6;
+}
+
+.points-form-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+}
+
+.field-hint,
+.formula-note {
+    color: #697789;
+    font-size: 0.8rem;
+}
+
+.entries-list {
+    display: grid;
+    gap: 12px;
+}
+
+.entry-card {
+    border: 1px solid #d9e0e7;
+    border-radius: 10px;
+    padding: 16px;
+    transition: transform 0.4s ease, opacity 0.4s ease;
+}
+
+.entry-card.slide-out {
+    transform: translateX(100%);
+    opacity: 0;
+}
+
+.entry-heading {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.entry-heading h3,
+.entry-heading p,
+.entry-variant {
+    margin: 0;
+}
+
+.entry-heading p,
+.entry-variant {
+    margin-top: 6px;
+    color: #697789;
+    font-size: 0.85rem;
+}
+
+.entry-edit {
+    margin-top: 12px;
+}
+
+.entry-edit form {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+}
+
+.entry-edit .secondary-button {
+    grid-column: 1 / -1;
+}
+
+.entry-delete {
+    margin-top: 6px;
+}
+
 .page-heading {
     display: flex;
     align-items: center;
@@ -471,6 +602,7 @@ body {
         justify-content: space-between;
         gap: 8px;
         margin: 0;
+        flex: none;
     }
 
     .settings-link {
@@ -508,5 +640,30 @@ body {
 
     .settings-page {
         padding: 24px 20px;
+    }
+
+    .points-layout,
+    .dashboard-grid,
+    .page-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .page-heading {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+
+    .inline-create {
+        width: 100%;
+    }
+
+    .inline-create input {
+        min-width: 0;
+        flex: 1;
+    }
+
+    .entry-edit form,
+    .points-form-row {
+        grid-template-columns: 1fr;
     }
 }

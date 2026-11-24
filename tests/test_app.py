@@ -121,6 +121,22 @@ class AppTestCase(unittest.TestCase):
         )
         self.assertEqual(settings["ip_users"]["127.0.0.1"], sam["id"])
 
+    def test_profile_menu_creates_user_and_assigns_current_ip(self):
+        response = self.client.post(
+            "/users/create",
+            data={"display_name": "Household"},
+            environ_overrides={"REMOTE_ADDR": "127.0.0.1"},
+        )
+
+        self.assertEqual(response.status_code, 302)
+        from codex.services.users import list_users
+        from codex.services.workspace import get_active_user_id
+        user = list_users(self.app.config["DATA_DIR"])[0]
+        self.assertEqual(
+            get_active_user_id(self.app.config["DATA_DIR"], "127.0.0.1"),
+            user["id"],
+        )
+
     def test_lists_and_dashboards_have_dedicated_pages(self):
         response = self.client.get("/lists")
         self.assertEqual(response.status_code, 200)
@@ -129,6 +145,60 @@ class AppTestCase(unittest.TestCase):
         dashboard_response = self.client.get("/dashboards")
         self.assertEqual(dashboard_response.status_code, 200)
         self.assertIn(b"Dashboards", dashboard_response.data)
+
+    def test_points_gui_logs_formula_entry(self):
+        from codex.services.presets import create_preset
+        from codex.services.users import create_user
+        from codex.services.points import list_points_entries
+
+        create_user(self.app.config["DATA_DIR"], "Eli")
+        preset = create_preset(
+            self.app.config["DATA_DIR"],
+            "Dishes",
+            base_value=2,
+            effort_multiplier=1,
+        )
+        response = self.client.post(
+            "/points",
+            data={
+                "preset_id": preset["id"],
+                "task_name": "Dishes",
+                "time_spent_minutes": "5",
+                "manual_points": "0",
+            },
+        )
+
+        self.assertEqual(response.status_code, 302)
+        entry = list_points_entries(self.app.config["DATA_DIR"])[0]
+        self.assertEqual(entry["points"], "10")
+        self.assertEqual(entry["time_spent_minutes"], "5")
+
+    def test_formula_log_blank_minutes_uses_one_minute(self):
+        from codex.services.presets import create_preset
+        from codex.services.users import create_user
+        from codex.services.points import list_points_entries
+
+        create_user(self.app.config["DATA_DIR"], "Eli")
+        preset = create_preset(
+            self.app.config["DATA_DIR"],
+            "Quick task",
+            base_value=3,
+            effort_multiplier=2,
+        )
+        response = self.client.post(
+            "/points",
+            data={
+                "preset_id": preset["id"],
+                "task_name": "Quick task",
+                "time_spent_minutes": "",
+                "manual_points": "0",
+            },
+        )
+
+        self.assertEqual(response.status_code, 302)
+        entry = list_points_entries(self.app.config["DATA_DIR"])[0]
+        self.assertEqual(entry["points"], "6")
+        self.assertEqual(entry["time_spent_minutes"], "1")
 
 
 if __name__ == "__main__":
