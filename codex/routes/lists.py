@@ -19,6 +19,7 @@ from codex.services.projects import (
     get_default_project_id,
     get_effective_criticality_levels,
     get_project,
+    list_known_criticality_levels,
     list_projects,
 )
 from codex.services.todo_lists import (
@@ -51,12 +52,6 @@ from codex.services.workspace import (
     set_scoped_feature_scope_enabled,
 )
 
-CRITICALITY_LEVELS = (
-    ("low", "Low"),
-    ("medium", "Medium"),
-    ("high", "High"),
-    ("critical", "Critical"),
-)
 _LIST_SCOPED_FEATURE_SETTINGS = {
     "blinders_enabled": "blinders",
     "task_assignment_enabled": "task_assignment",
@@ -569,6 +564,12 @@ def update_list_settings_route(list_id: str):
             abort(400, "A default project can only be set on a saved List")
         try:
             get_project(data_dir, user_id, raw_value)
+            allowed_keys = {
+                level["key"]
+                for level in get_effective_criticality_levels(
+                    data_dir, user_id, raw_value
+                )
+            }
             update_list_document(
                 data_dir,
                 user_id,
@@ -576,6 +577,11 @@ def update_list_settings_route(list_id: str):
                 lambda document: {
                     **document,
                     "default_project_id": raw_value,
+                    **(
+                        {"default_urgency": ""}
+                        if document.get("default_urgency", "") not in allowed_keys
+                        else {}
+                    ),
                 },
             )
         except ProjectError as error:
@@ -1014,6 +1020,7 @@ def blinders_view():
             and ALL_TASKS_ID not in criticality_settings["disabled_list_ids"]
         ),
         list_criticality_levels=criticality_settings["levels"],
+        filter_criticality_levels=list_known_criticality_levels(data_dir, user_id),
         blinders_undo_available=bool(task_document["blinders_undo_task_ids"]),
         list_id=ALL_TASKS_ID,
         list_name="Blinders",
@@ -1121,6 +1128,7 @@ def _all_tasks_view_context(
             is_project_view=is_project_view,
         ),
         "list_criticality_levels": list_criticality_levels,
+        "filter_criticality_levels": list_known_criticality_levels(data_dir, user_id),
         "project_criticality_map": project_criticality,
         "list_id": ALL_TASKS_ID,
         "list_name": selected_project["name"] if selected_project else "All Tasks",
@@ -1201,6 +1209,7 @@ def list_settings_page(list_id: str):
         criticality_instance_enabled=criticality_settings["enabled"],
         view_criticality_enabled=_view_scoped_flag(criticality_settings, list_id=list_id),
         list_criticality_levels=list_criticality_levels,
+        filter_criticality_levels=list_known_criticality_levels(data_dir, user_id),
         list_name=todo_list["name"],
         list_id=todo_list["id"],
         list_hidden_in_nav=todo_list["id"] in visibility["hidden_lists"],
@@ -1306,6 +1315,8 @@ def list_detail(list_id: str):
         criticality_instance_enabled=criticality_settings["enabled"],
         view_criticality_enabled=_view_scoped_flag(criticality_settings, list_id=list_id),
         list_criticality_levels=list_criticality_levels,
+        filter_criticality_levels=list_known_criticality_levels(data_dir, user_id),
+        project_criticality_map=project_criticality,
         list_name=todo_list["name"],
         list_id=todo_list["id"],
         list_hidden_in_nav=todo_list["id"] in visibility["hidden_lists"],

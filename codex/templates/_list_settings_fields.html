@@ -150,8 +150,13 @@
                 <label>
                     Criticality
                     <select name="filter_urgency">
-                        {% for value, label in [("low", "Low"), ("medium", "Medium"), ("high", "High"), ("critical", "Critical")] %}
-                        <option value="{{ value }}" {% if value == list_filter.value %}selected{% endif %}>{{ label }}</option>
+                        {% set known_filter_levels = filter_criticality_levels|default(list_criticality_levels|default([])) %}
+                        {% set known_filter_keys = known_filter_levels|map(attribute='key')|list %}
+                        {% if list_filter.field == "urgency" and list_filter.value and list_filter.value not in known_filter_keys %}
+                        <option value="{{ list_filter.value }}" selected>{{ list_filter.value|replace('_', ' ')|title }}</option>
+                        {% endif %}
+                        {% for level in known_filter_levels %}
+                        <option value="{{ level.key }}" {% if level.key == list_filter.value %}selected{% endif %}>{{ level.label }}</option>
                         {% endfor %}
                     </select>
                 </label>
@@ -172,6 +177,42 @@
                 </select>
             </label>
             <button type="submit" class="secondary-button compact-button">Save default project</button>
+        </form>
+        {% endif %}
+        {% if list_filter.field != "assigned_user_id" %}
+        <form action="/lists/{{ list_id }}/settings" method="post" class="stacked-form">
+            <input type="hidden" name="return_to" value="{{ return_to }}">
+            <input type="hidden" name="setting" value="default_assigned_user_id">
+            <label>
+                Default assignee for new tasks
+                <select name="value">
+                    <option value="" {% if not selected_assigned_user_id %}selected{% endif %}>Unassigned</option>
+                    {% for user in users %}
+                    <option value="{{ user.id }}" {% if user.id == selected_assigned_user_id %}selected{% endif %}>{{ user.display_name }}</option>
+                    {% endfor %}
+                </select>
+            </label>
+            <button type="submit" class="secondary-button compact-button">Save default assignee</button>
+        </form>
+        {% endif %}
+        {% if list_filter.field != "urgency" %}
+        <form action="/lists/{{ list_id }}/settings" method="post" class="stacked-form">
+            <input type="hidden" name="return_to" value="{{ return_to }}">
+            <input type="hidden" name="setting" value="default_urgency">
+            <label>
+                Default criticality for new tasks
+                <select name="value">
+                    {% set list_level_keys = list_criticality_levels|map(attribute='key')|list %}
+                    <option value="" {% if not selected_urgency %}selected{% endif %}>Project default</option>
+                    {% if selected_urgency and selected_urgency not in list_level_keys %}
+                    <option value="{{ selected_urgency }}" selected>{{ selected_urgency|replace('_', ' ')|title }} (legacy)</option>
+                    {% endif %}
+                    {% for level in list_criticality_levels %}
+                    <option value="{{ level.key }}" {% if level.key == selected_urgency %}selected{% endif %}>{{ level.label }}</option>
+                    {% endfor %}
+                </select>
+            </label>
+            <button type="submit" class="secondary-button compact-button">Save default criticality</button>
         </form>
         {% endif %}
     </section>

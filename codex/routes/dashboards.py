@@ -11,7 +11,7 @@ from codex.services.dashboards import (
     list_dashboards,
     rename_dashboard,
 )
-from codex.services.projects import list_projects
+from codex.services.projects import list_known_criticality_levels, list_projects
 from codex.services.todo_lists import ALL_TASKS_ID, list_lists, get_list
 from codex.services.workspace import (
     get_active_user_id,
@@ -60,6 +60,7 @@ def assets_index():
         dashboards=dashboards,
         lists=todo_lists,
         visibility=visibility,
+        filter_criticality_levels=list_known_criticality_levels(data_dir, user_id),
     )
 
 

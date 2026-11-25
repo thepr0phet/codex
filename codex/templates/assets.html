@@ -176,10 +176,9 @@
                                 <label>
                                     Criticality
                                     <select name="filter_urgency">
-                                        <option value="low">Low</option>
-                                        <option value="medium">Medium</option>
-                                        <option value="high">High</option>
-                                        <option value="critical">Critical</option>
+                                        {% for level in filter_criticality_levels %}
+                                        <option value="{{ level.key }}">{{ level.label }}</option>
+                                        {% endfor %}
                                     </select>
                                 </label>
                             </div>

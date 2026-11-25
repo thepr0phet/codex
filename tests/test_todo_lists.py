@@ -284,7 +284,7 @@ class TodoListServiceTestCase(unittest.TestCase):
     def test_invalid_tasks_and_unknown_ids_are_rejected(self):
         todo_list = create_list(self.data_dir, self.user["id"], "Tasks")
 
-        with self.assertRaisesRegex(TodoListError, "Urgency must be one of"):
+        with self.assertRaisesRegex(TodoListError, "Criticality must be one of"):
             add_task(
                 self.data_dir,
                 self.user["id"],

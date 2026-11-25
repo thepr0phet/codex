@@ -248,7 +248,12 @@
         renderOptions();
     }
 
-    document.querySelectorAll("select").forEach(enhanceSelect);
+    function initCustomSelects(root = document) {
+        root.querySelectorAll("select").forEach(enhanceSelect);
+    }
+
+    window.initCustomSelects = initCustomSelects;
+    initCustomSelects(document);
 
     document.addEventListener("click", (event) => {
         components.forEach((component) => {

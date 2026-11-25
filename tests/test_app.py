@@ -1690,6 +1690,178 @@ class AppTestCase(unittest.TestCase):
         self.assertEqual(stored[house_first["id"]]["assigned_user_id"], sam["id"])
         self.assertEqual(stored[house_second["id"]]["urgency"], "critical")
 
+    def test_configurable_per_project_criticality_levels_and_list_creation_defaults(self):
+        from codex.services.projects import create_project, get_default_project_id
+        from codex.services.todo_lists import create_list, get_list
+        from codex.services.users import create_user
+
+        eli = create_user(self.app.config["DATA_DIR"], "Eli")
+        sam = create_user(self.app.config["DATA_DIR"], "Sam")
+        default_project_id = get_default_project_id(self.app.config["DATA_DIR"], eli["id"])
+        work_project = create_project(self.app.config["DATA_DIR"], eli["id"], "Work")
+
+        # Enable both user assignment and task criticality across the instance.
+        for slug in ("task-assignment", "task-criticality"):
+            self.client.post(
+                f"/settings/{slug}",
+                data={
+                    "enabled": "true",
+                    "allowed_list_ids": ["all"],
+                    "allowed_project_ids": [default_project_id, work_project["id"]],
+                },
+            )
+
+        # Customize instance default criticality levels via Settings -> Task Criticality.
+        levels_resp = self.client.post(
+            "/settings/task-criticality/levels",
+            data={
+                "level_key": ["critical", "", "low"],
+                "level_label": ["Blocker", "Elevated", "Routine"],
+                "level_color": ["danger", "info", "neutral"],
+            },
+        )
+        self.assertEqual(levels_resp.status_code, 302)
+
+        # Configure custom levels specifically for Work while Default inherits instance defaults.
+        work_levels_resp = self.client.post(
+            f"/settings/task-criticality/projects/{work_project['id']}",
+            data={
+                "mode": "custom",
+                "level_key": ["", ""],
+                "level_label": ["P0", "P2"],
+                "level_color": ["danger", "warning"],
+            },
+        )
+        self.assertEqual(work_levels_resp.status_code, 302)
+
+        crit_settings_page = self.client.get("/settings?section=task-criticality").get_data(as_text=True)
+        self.assertIn('value="Blocker"', crit_settings_page)
+        self.assertIn('value="P0"', crit_settings_page)
+        self.assertIn("Custom (2 levels)", crit_settings_page)
+
+        # Create a saved list and configure default_project_id, default_assigned_user_id, and default_urgency.
+        inbox_list = create_list(self.app.config["DATA_DIR"], eli["id"], "Inbox")
+        self.client.post(
+            "/settings/task-assignment",
+            data={
+                "enabled": "true",
+                "allowed_list_ids": ["all", inbox_list["id"]],
+                "allowed_project_ids": [default_project_id, work_project["id"]],
+            },
+        )
+        self.client.post(
+            "/settings/task-criticality",
+            data={
+                "enabled": "true",
+                "allowed_list_ids": ["all", inbox_list["id"]],
+                "allowed_project_ids": [default_project_id, work_project["id"]],
+            },
+        )
+
+        self.assertEqual(
+            self.client.post(
+                f"/lists/{inbox_list['id']}/settings",
+                data={"setting": "default_project_id", "value": work_project["id"]},
+            ).status_code,
+            302,
+        )
+        self.assertEqual(
+            self.client.post(
+                f"/lists/{inbox_list['id']}/settings",
+                data={"setting": "default_assigned_user_id", "value": sam["id"]},
+            ).status_code,
+            302,
+        )
+        # An instance-only key cannot be saved as default_urgency for a list whose default project is Work.
+        self.assertEqual(
+            self.client.post(
+                f"/lists/{inbox_list['id']}/settings",
+                data={"setting": "default_urgency", "value": "elevated"},
+            ).status_code,
+            400,
+        )
+        self.assertEqual(
+            self.client.post(
+                f"/lists/{inbox_list['id']}/settings",
+                data={"setting": "default_urgency", "value": "p0"},
+            ).status_code,
+            302,
+        )
+
+        # Verify Settings -> Lists and Dashboards, List Settings, and List view all expose and pre-select the defaults.
+        list_settings_html = self.client.get(f"/lists/{inbox_list['id']}/settings").get_data(as_text=True)
+        self.assertIn("Default assignee for new tasks", list_settings_html)
+        self.assertIn("Default criticality for new tasks", list_settings_html)
+        self.assertIn(f'<option value="{sam["id"]}" selected>Sam</option>', list_settings_html)
+        self.assertIn('<option value="p0" selected>P0</option>', list_settings_html)
+
+        hub_html = self.client.get("/settings?section=lists-dashboards").get_data(as_text=True)
+        self.assertIn("Default assignee for new tasks", hub_html)
+        self.assertIn('<option value="p0" selected>P0</option>', hub_html)
+
+        list_html = self.client.get(f"/lists/{inbox_list['id']}").get_data(as_text=True)
+        self.assertIn('id="list-default-assignee"', list_html)
+        self.assertIn('id="list-default-urgency"', list_html)
+        self.assertIn('id="new-task-assignee"', list_html)
+        self.assertIn('id="new-task-criticality"', list_html)
+
+        # Creating a task without explicit assignee/urgency inherits the list's configured defaults.
+        create_resp = self.client.post(
+            f"/lists/{inbox_list['id']}/tasks",
+            data={"task_name": "Respond to incident"},
+        )
+        self.assertEqual(create_resp.status_code, 302)
+
+        # Creating a second task in Work with lower criticality P2 should sort after P0.
+        self.client.post(
+            f"/lists/{inbox_list['id']}/tasks",
+            data={
+                "task_name": "Clean up notes",
+                "project_id": work_project["id"],
+                "assigned_user_id": "",
+                "urgency": "p2",
+            },
+        )
+        # Also create a Default-project task using the customized instance default ("elevated").
+        self.client.post(
+            "/lists/all/tasks",
+            data={
+                "task_name": "Pay bills",
+                "project_id": default_project_id,
+                "urgency": "elevated",
+            },
+        )
+
+        tasks_by_name = {
+            item["task_name"]: item
+            for item in get_list(self.app.config["DATA_DIR"], eli["id"], "all")["tasks"]
+        }
+        self.assertEqual(tasks_by_name["Respond to incident"]["project_id"], work_project["id"])
+        self.assertEqual(tasks_by_name["Respond to incident"]["assigned_user_id"], sam["id"])
+        self.assertEqual(tasks_by_name["Respond to incident"]["urgency"], "p0")
+        self.assertEqual(tasks_by_name["Clean up notes"]["assigned_user_id"], "")
+        self.assertEqual(tasks_by_name["Clean up notes"]["urgency"], "p2")
+        self.assertEqual(tasks_by_name["Pay bills"]["urgency"], "elevated")
+
+        rendered_inbox = self.client.get(f"/lists/{inbox_list['id']}").get_data(as_text=True)
+        self.assertLess(rendered_inbox.index("Respond to incident"), rendered_inbox.index("Clean up notes"))
+        self.assertIn("task-criticality-color-danger", rendered_inbox)
+        self.assertIn("task-criticality-color-warning", rendered_inbox)
+
+        rendered_all = self.client.get("/lists/all").get_data(as_text=True)
+        self.assertIn("task-criticality-color-info", rendered_all)
+        self.assertIn(">Elevated</option>", rendered_all)
+
+        # Reverting Work back to inherit instance defaults preserves existing tasks cleanly as legacy values.
+        revert_resp = self.client.post(
+            f"/settings/task-criticality/projects/{work_project['id']}",
+            data={"mode": "inherit"},
+        )
+        self.assertEqual(revert_resp.status_code, 302)
+        reverted_view = self.client.get(f"/lists/{inbox_list['id']}").get_data(as_text=True)
+        self.assertIn("P0 (legacy)", reverted_view)
+        self.assertIn(">Blocker</option>", reverted_view)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -30,6 +30,7 @@ from codex.services.projects import (
     get_default_project_id,
     get_effective_criticality_levels,
     get_project,
+    list_known_criticality_levels,
     list_projects,
     update_project_criticality_levels,
 )
@@ -284,6 +285,7 @@ def _settings_context(data_dir: str, *, active_section: str = "general") -> dict
         "scoped_feature_settings": scoped_feature_settings,
         "criticality_colors": CRITICALITY_COLORS,
         "default_criticality_levels": default_levels,
+        "filter_criticality_levels": list_known_criticality_levels(data_dir, user_id),
         "project_criticality_items": project_criticality_items,
         "instance_settings": instance_settings,
         "allowed_ips_text": "\n".join(instance_settings["allowed_ips"]),

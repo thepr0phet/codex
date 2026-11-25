@@ -2,7 +2,7 @@
 
 Project plan. A self-hosted to-do list and points tracker. Completing tasks earns points, and common tasks can be logged in one tap. Points feed rechargeable dashboards. Two independent instances run: a Docker instance at home and a script instance at work (Windows). Multiple users per instance, no login, IP allow list for access control.
 
-Status: **Draft v0.35, named CODEX (Configurable Organizer for Daily Execution)**
+Status: **Draft v0.36, named CODEX (Configurable Organizer for Daily Execution)**
 
 **Approval gate:** the CSV column structure (5.8) is approved. The folder structure (Section 14) is approved.
 
@@ -300,8 +300,8 @@ Users can add, remove, and rename columns and options. Column types: text, numbe
 - Tasks with Blinders checked appear in a separate Blinders tab. The Blinders checkbox sits inline beside the task name on each task row to avoid adding a second row of height.
 - Blinders can be enabled or disabled across the entire instance from Settings, and can also be disabled per List or per Project (either from Settings or from a view's actions menu). Disabling Blinders hides the UI controls and blocks Blinders updates for disabled scopes while preserving existing task flags.
 - **User Assignment & Task Criticality** follow the same availability model (`task_assignment` and `task_criticality` in `settings.json`, configurable for all, some, or no Lists/Projects via Settings and per-view `⋮` / List Settings), except **both are off by default** (`enabled: false`). When enabled, tasks display inline Assignee (`Unassigned` or any user profile) and Criticality selectors; existing task values are preserved when disabled.
-- **Configurable & per-project criticality levels:** `task_criticality.levels` in `settings.json` defines the default ordered criticality levels (default: `Critical`, `High`, `Medium`, `Low` with color tiers), and each Project in `projects.json` can either inherit those defaults or define its own custom ordered levels. Tasks sort within each status section by their Project's criticality rank (highest first).
-- **Per-list creation defaults:** Each saved List can configure `default_project_id`, `default_assigned_user_id`, and `default_urgency` so tasks created in that List inherit those defaults automatically.
+- **Configurable & per-project criticality levels:** `task_criticality.levels` in `settings.json` defines the default ordered criticality levels (default: `Critical` [`danger`], `High` [`warning`], `Medium` [`info`], `Low` [`neutral`]), editable in **Settings → Task Criticality** (add, rename, remove, reorder priority, and pick a color tier). Each Project in `projects.json` can either inherit those defaults or define its own custom ordered `criticality_levels`. Task rows render their Project's active levels and color tier (preserving removed/unknown values as `(legacy)` until reassigned), tasks sort within each status section by their Project's criticality rank (highest first), and list filter selectors list all known levels across the instance and user projects.
+- **Per-list creation defaults:** Each saved List can configure `default_project_id`, `default_assigned_user_id`, and `default_urgency` from its `⋮` menu, dedicated List Settings page, and **Settings → Lists and Dashboards**, so tasks created in that List inherit those defaults automatically (changing `default_project_id` clears an incompatible `default_urgency`). When User Assignment or Task Criticality is enabled on a view, the create-task bar also pre-selects the list's configured defaults (and updates criticality options when switching projects) for optional per-task override.
 - Same section and sort order, grouped by list.
 - A **Clear Blinders** button unchecks every currently Blinded task.
 - **Undo** restores exactly the set of tasks that was Blinded before clearing.
@@ -363,7 +363,7 @@ Stored in `settings.json`.
 
 A dedicated settings page in the web app organized with a large left navigation bar divided into labeled sections and horizontal dividers:
 
-- **Workspace:** *General & Profiles* (users create/switch/rename, IP-to-user mappings, setup flag, instance info), *Lists and Dashboards* (configure every existing List, All Tasks, and Dashboard using the exact same settings as their `⋮` menus and dedicated settings pages), *Blinders*, *User Assignment* (off by default), and *Task Criticality* (off by default).
+- **Workspace:** *General & Profiles* (users create/switch/rename, IP-to-user mappings, setup flag, instance info), *Lists and Dashboards* (configure every existing List, All Tasks, and Dashboard using the exact same settings as their `⋮` menus and dedicated settings pages), *Blinders*, *User Assignment* (off by default), and *Task Criticality* (off by default; includes instance default levels and per-project overrides).
 - **Points & Tracker:** *Task Types*, *Matching & Completion* (undo window, matcher threshold, animation delay, sound toggles & previews), and *Sanity Check*.
 - **System:** *Access & Network* (host-only vs allow-list mode, IP/CIDR allow list) and *Backups & Data* (backup, export, restore).
 - Per-list and per-dashboard settings are reachable from each view's `⋮` menu, its own settings page, and **Settings → Lists and Dashboards**.

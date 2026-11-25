@@ -1475,6 +1475,8 @@ body {
 
 .task-create-form > div {
     display: flex;
+    flex-wrap: wrap;
+    align-items: center;
     gap: 8px;
 }
 
@@ -1500,15 +1502,25 @@ body {
     font: inherit;
 }
 
-.task-create-form-all > div {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) 132px auto;
+.task-create-form-all .custom-select--task-project-select {
+    width: 132px;
+    flex: 0 0 132px;
+}
+
+.custom-select--task-create-assignee-select {
+    width: 148px;
+    flex: 0 0 148px;
+}
+
+.custom-select--task-create-criticality-select {
+    width: 156px;
+    flex: 0 0 156px;
 }
 
 .task-create-form input {
     min-width: 0;
     width: auto;
-    flex: 1 1 auto;
+    flex: 1 1 220px;
 }
 
 .task-create-form .primary-button {
@@ -1872,17 +1884,78 @@ body {
     font-size: 0.78rem;
 }
 
-.custom-select--task-criticality-select.custom-select--task-criticality-high .custom-select-trigger {
+.custom-select--task-criticality-select.custom-select--task-criticality-color-neutral .custom-select-trigger {
+    border-color: #d7dce2;
+    background: #ffffff;
+    color: #324150;
+}
+
+.custom-select--task-criticality-select.custom-select--task-criticality-color-info .custom-select-trigger {
+    border-color: #4f86c6;
+    background: #f2f7fd;
+    color: #1d4f8a;
+}
+
+.custom-select--task-criticality-select.custom-select--task-criticality-high .custom-select-trigger,
+.custom-select--task-criticality-select.custom-select--task-criticality-color-warning .custom-select-trigger {
     border-color: #d9a030;
     background: #fff9ec;
     color: #7c5207;
 }
 
-.custom-select--task-criticality-select.custom-select--task-criticality-critical .custom-select-trigger {
+.custom-select--task-criticality-select.custom-select--task-criticality-critical .custom-select-trigger,
+.custom-select--task-criticality-select.custom-select--task-criticality-color-danger .custom-select-trigger {
     border-color: #d94343;
     background: #fff3f3;
     color: #9b2727;
     font-weight: 700;
+}
+
+.settings-section-stack {
+    margin-top: 20px;
+}
+
+.criticality-levels-form {
+    max-width: 680px;
+}
+
+.criticality-level-rows {
+    display: grid;
+    gap: 8px;
+}
+
+.criticality-level-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 130px auto;
+    align-items: center;
+    gap: 8px;
+}
+
+.criticality-row-controls {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.criticality-level-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.criticality-mode-options {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px;
+}
+
+.project-custom-levels {
+    display: grid;
+    gap: 10px;
+}
+
+.project-custom-levels[hidden] {
+    display: none;
 }
 
 .task-main p {
@@ -2442,29 +2515,21 @@ body {
         grid-template-columns: 1fr;
     }
 
-    .task-create-form-all > div {
-        grid-template-columns: minmax(0, 1fr) auto;
+    .task-create-form > div > input {
+        flex: 1 1 100%;
     }
 
-    .task-create-form-all input {
-        grid-column: 1 / -1;
-    }
-
-    .task-create-form-all select {
+    .task-create-form select,
+    .custom-select--task-project-select,
+    .task-create-form-all .custom-select--task-project-select,
+    .custom-select--task-create-assignee-select,
+    .custom-select--task-create-criticality-select {
         width: 100%;
+        flex: 1 1 140px;
     }
 
-    .custom-select--task-project-select {
-        grid-column: 1;
-        width: 100%;
-    }
-
-    .task-create-form-all .custom-select--task-project-select {
-        flex: 0 1 auto;
-    }
-
-    .task-create-form-all .primary-button {
-        grid-column: 2;
+    .criticality-level-row {
+        grid-template-columns: 1fr;
     }
 
     .task-row {

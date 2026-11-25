@@ -173,6 +173,76 @@ class ProjectTestCase(unittest.TestCase):
         task = get_list(self.data_dir, self.user["id"], "all")["tasks"][0]
         self.assertEqual(task["project_id"], project["id"])
 
+    def test_projects_support_custom_criticality_levels_and_known_level_discovery(self):
+        from codex.services.projects import (
+            get_effective_criticality_levels,
+            list_known_criticality_levels,
+            update_project_criticality_levels,
+        )
+        from codex.services.todo_lists import list_tasks, update_task
+
+        bootstrap_data(self.data_dir)
+        default_id = get_default_project_id(self.data_dir, self.user["id"])
+        work = create_project(self.data_dir, self.user["id"], "Work")
+
+        update_project_criticality_levels(
+            self.data_dir,
+            self.user["id"],
+            work["id"],
+            [
+                {"key": "sev0", "label": "Sev 0", "color": "danger"},
+                {"key": "sev1", "label": "Sev 1", "color": "warning"},
+                {"key": "backlog", "label": "Backlog", "color": "neutral"},
+            ],
+        )
+
+        self.assertEqual(
+            [lvl["key"] for lvl in get_effective_criticality_levels(self.data_dir, self.user["id"], default_id)],
+            ["critical", "high", "medium", "low"],
+        )
+        self.assertEqual(
+            [lvl["key"] for lvl in get_effective_criticality_levels(self.data_dir, self.user["id"], work["id"])],
+            ["sev0", "sev1", "backlog"],
+        )
+        known_keys = [lvl["key"] for lvl in list_known_criticality_levels(self.data_dir, self.user["id"])]
+        self.assertEqual(known_keys, ["critical", "high", "medium", "low", "sev0", "sev1", "backlog"])
+
+        backlog_task = add_task(
+            self.data_dir,
+            self.user["id"],
+            "all",
+            "Write docs",
+            project_id=work["id"],
+        )
+        sev0_task = add_task(
+            self.data_dir,
+            self.user["id"],
+            "all",
+            "Fix prod",
+            project_id=work["id"],
+            urgency="sev0",
+        )
+        self.assertEqual(backlog_task["urgency"], "backlog")
+        ordered = [item["id"] for item in list_tasks(self.data_dir, self.user["id"], "all")]
+        self.assertEqual(ordered, [sev0_task["id"], backlog_task["id"]])
+
+        # Moving a task to a project without its urgency resets to the target project's default level.
+        moved = update_task(
+            self.data_dir,
+            self.user["id"],
+            "all",
+            sev0_task["id"],
+            project_id=default_id,
+        )
+        self.assertEqual(moved["urgency"], "low")
+
+        # Reverting the project to inherit clears its custom override.
+        update_project_criticality_levels(self.data_dir, self.user["id"], work["id"], None)
+        self.assertEqual(
+            [lvl["key"] for lvl in get_effective_criticality_levels(self.data_dir, self.user["id"], work["id"])],
+            ["critical", "high", "medium", "low"],
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

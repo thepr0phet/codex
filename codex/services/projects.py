@@ -240,6 +240,29 @@ def get_effective_criticality_levels(
     return default_levels
 
 
+def list_known_criticality_levels(
+    data_dir: str | Path,
+    user_id: str | None,
+) -> list[dict[str, str]]:
+    """Return deduplicated criticality levels across instance defaults and a user's projects."""
+    seen: set[str] = set()
+    combined: list[dict[str, str]] = []
+    for level in get_effective_criticality_levels(data_dir, user_id):
+        if level["key"] not in seen:
+            seen.add(level["key"])
+            combined.append(level)
+    if user_id:
+        for project in list_projects(data_dir, user_id):
+            custom = project.get("criticality_levels")
+            if custom is None:
+                continue
+            for level in normalize_criticality_levels(custom):
+                if level["key"] not in seen:
+                    seen.add(level["key"])
+                    combined.append(level)
+    return combined
+
+
 def update_project_criticality_levels(
     data_dir: str | Path,
     user_id: str,

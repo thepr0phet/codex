@@ -195,6 +195,9 @@
                             {% set attributes_enabled = item.attributes_enabled %}
                             {% set list_filter = item.list_filter %}
                             {% set selected_project_id = item.selected_project_id %}
+                            {% set selected_assigned_user_id = item.selected_assigned_user_id %}
+                            {% set selected_urgency = item.selected_urgency %}
+                            {% set list_criticality_levels = item.list_criticality_levels %}
                             {% set return_to = "/settings?section=lists-dashboards" %}
                             {% set delete_return_to = "/settings?section=lists-dashboards" %}
                             {% include "_list_settings_fields.html" %}
@@ -279,6 +282,112 @@
                     <button type="submit" class="secondary-button compact-button">{{ scoped_feature_meta.button_label }}</button>
                 </form>
             </section>
+
+            {% if active_section == "task-criticality" %}
+            <div class="view-settings-stack settings-section-stack">
+                <section class="settings-card" aria-labelledby="default-criticality-heading">
+                    <h3 id="default-criticality-heading">Instance default criticality levels</h3>
+                    <p>Ordered highest priority (top) to lowest (bottom). Tasks sort within each status section by their project's level order.</p>
+                    <form action="/settings/task-criticality/levels" method="post" class="stacked-form criticality-levels-form">
+                        <div class="criticality-level-rows">
+                            {% for level in default_criticality_levels %}
+                            <div class="criticality-level-row">
+                                <input type="hidden" name="level_key" value="{{ level.key }}">
+                                <input type="text" name="level_label" value="{{ level.label }}" required maxlength="60" placeholder="Level name" aria-label="Criticality level name">
+                                <select name="level_color" aria-label="Criticality level color">
+                                    {% for color, color_label in [("danger", "Red"), ("warning", "Amber"), ("info", "Blue"), ("neutral", "Gray")] %}
+                                    <option value="{{ color }}" {% if level.color == color %}selected{% endif %}>{{ color_label }}</option>
+                                    {% endfor %}
+                                </select>
+                                <div class="criticality-row-controls">
+                                    <button type="button" class="secondary-button compact-button move-level-up" aria-label="Move {{ level.label }} up" title="Move up">&uarr;</button>
+                                    <button type="button" class="secondary-button compact-button move-level-down" aria-label="Move {{ level.label }} down" title="Move down">&darr;</button>
+                                    <button type="button" class="text-button danger-button remove-criticality-level" aria-label="Remove {{ level.label }}">Remove</button>
+                                </div>
+                            </div>
+                            {% endfor %}
+                        </div>
+                        <div class="criticality-level-actions">
+                            <button type="button" class="secondary-button compact-button add-criticality-level">Add level</button>
+                            <button type="submit" class="primary-button compact-button">Save default levels</button>
+                        </div>
+                    </form>
+                </section>
+
+                <section class="settings-card" aria-labelledby="project-criticality-heading">
+                    <h3 id="project-criticality-heading">Per-project criticality levels</h3>
+                    <p>Override the instance default levels for individual projects, or keep them inheriting the defaults above.</p>
+                    {% if has_active_user %}
+                    {% for item in project_criticality_items %}
+                    <details class="settings-item-panel" {% if item.is_custom %}open{% endif %}>
+                        <summary>
+                            <div>
+                                <strong>{{ item.project.name }}</strong>
+                                <span>{{ "Custom (" ~ (item.levels|length) ~ " levels)" if item.is_custom else "Inherits instance defaults" }}</span>
+                            </div>
+                        </summary>
+                        <div class="settings-item-panel-body">
+                            <form action="/settings/task-criticality/projects/{{ item.project.id }}" method="post" class="stacked-form criticality-levels-form project-criticality-form">
+                                <div class="criticality-mode-options" role="radiogroup" aria-label="Criticality source for {{ item.project.name }}">
+                                    <label class="blinders-checkbox-row">
+                                        <input type="radio" name="mode" value="inherit" {% if not item.is_custom %}checked{% endif %}>
+                                        Inherit instance defaults
+                                    </label>
+                                    <label class="blinders-checkbox-row">
+                                        <input type="radio" name="mode" value="custom" {% if item.is_custom %}checked{% endif %}>
+                                        Use custom levels for {{ item.project.name }}
+                                    </label>
+                                </div>
+                                <div class="project-custom-levels" {% if not item.is_custom %}hidden{% endif %}>
+                                    <div class="criticality-level-rows">
+                                        {% for level in item.levels %}
+                                        <div class="criticality-level-row">
+                                            <input type="hidden" name="level_key" value="{{ level.key }}" {% if not item.is_custom %}disabled{% endif %}>
+                                            <input type="text" name="level_label" value="{{ level.label }}" required maxlength="60" placeholder="Level name" aria-label="Criticality level name" {% if not item.is_custom %}disabled{% endif %}>
+                                            <select name="level_color" aria-label="Criticality level color" {% if not item.is_custom %}disabled{% endif %}>
+                                                {% for color, color_label in [("danger", "Red"), ("warning", "Amber"), ("info", "Blue"), ("neutral", "Gray")] %}
+                                                <option value="{{ color }}" {% if level.color == color %}selected{% endif %}>{{ color_label }}</option>
+                                                {% endfor %}
+                                            </select>
+                                            <div class="criticality-row-controls">
+                                                <button type="button" class="secondary-button compact-button move-level-up" aria-label="Move {{ level.label }} up" title="Move up" {% if not item.is_custom %}disabled{% endif %}>&uarr;</button>
+                                                <button type="button" class="secondary-button compact-button move-level-down" aria-label="Move {{ level.label }} down" title="Move down" {% if not item.is_custom %}disabled{% endif %}>&darr;</button>
+                                                <button type="button" class="text-button danger-button remove-criticality-level" aria-label="Remove {{ level.label }}" {% if not item.is_custom %}disabled{% endif %}>Remove</button>
+                                            </div>
+                                        </div>
+                                        {% endfor %}
+                                    </div>
+                                    <button type="button" class="secondary-button compact-button add-criticality-level" {% if not item.is_custom %}disabled{% endif %}>Add level</button>
+                                </div>
+                                <button type="submit" class="secondary-button compact-button">Save {{ item.project.name }} levels</button>
+                            </form>
+                        </div>
+                    </details>
+                    {% endfor %}
+                    {% else %}
+                    <p class="empty-state">Create or select a user profile in General &amp; Profiles to configure per-project criticality levels.</p>
+                    {% endif %}
+                </section>
+            </div>
+
+            <template id="criticality-level-row-template">
+                <div class="criticality-level-row">
+                    <input type="hidden" name="level_key" value="">
+                    <input type="text" name="level_label" value="" required maxlength="60" placeholder="Level name" aria-label="Criticality level name">
+                    <select name="level_color" aria-label="Criticality level color">
+                        <option value="danger">Red</option>
+                        <option value="warning">Amber</option>
+                        <option value="info">Blue</option>
+                        <option value="neutral" selected>Gray</option>
+                    </select>
+                    <div class="criticality-row-controls">
+                        <button type="button" class="secondary-button compact-button move-level-up" aria-label="Move level up" title="Move up">&uarr;</button>
+                        <button type="button" class="secondary-button compact-button move-level-down" aria-label="Move level down" title="Move down">&darr;</button>
+                        <button type="button" class="text-button danger-button remove-criticality-level" aria-label="Remove level">Remove</button>
+                    </div>
+                </div>
+            </template>
+            {% endif %}
 
             {% elif active_section == "presets" %}
             <div class="settings-heading">
@@ -655,6 +764,56 @@
 
         document.querySelector("#preview-log-sound")?.addEventListener("click", () => playPreviewTone(880));
         document.querySelector("#preview-complete-sound")?.addEventListener("click", () => playPreviewTone(660));
+
+        const criticalityTemplate = document.querySelector("#criticality-level-row-template");
+        function bindCriticalityRow(row) {
+            row.querySelector(".move-level-up")?.addEventListener("click", () => {
+                const prev = row.previousElementSibling;
+                if (prev) row.parentElement.insertBefore(row, prev);
+            });
+            row.querySelector(".move-level-down")?.addEventListener("click", () => {
+                const next = row.nextElementSibling;
+                if (next) row.parentElement.insertBefore(next, row);
+            });
+            row.querySelector(".remove-criticality-level")?.addEventListener("click", () => {
+                const container = row.parentElement;
+                if (container && container.querySelectorAll(".criticality-level-row").length > 1) {
+                    row.remove();
+                }
+            });
+        }
+
+        document.querySelectorAll(".criticality-level-row").forEach(bindCriticalityRow);
+
+        document.querySelectorAll(".add-criticality-level").forEach((button) => {
+            button.addEventListener("click", () => {
+                if (!criticalityTemplate) return;
+                const form = button.closest("form");
+                const rows = form.querySelector(".criticality-level-rows");
+                const fragment = criticalityTemplate.content.cloneNode(true);
+                const newRow = fragment.querySelector(".criticality-level-row");
+                rows.append(fragment);
+                bindCriticalityRow(newRow);
+                window.initCustomSelects?.(newRow);
+                newRow.querySelector('input[name="level_label"]')?.focus();
+            });
+        });
+
+        document.querySelectorAll(".project-criticality-form").forEach((form) => {
+            const customContainer = form.querySelector(".project-custom-levels");
+            const syncMode = () => {
+                const mode = form.querySelector('input[name="mode"]:checked')?.value || "inherit";
+                const isCustom = mode === "custom";
+                customContainer.hidden = !isCustom;
+                customContainer.querySelectorAll("input, select, button").forEach((control) => {
+                    control.disabled = !isCustom;
+                });
+            };
+            form.querySelectorAll('input[name="mode"]').forEach((radio) => {
+                radio.addEventListener("change", syncMode);
+            });
+            syncMode();
+        });
     </script>
 </body>
 </html>
