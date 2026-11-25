@@ -271,11 +271,6 @@ body {
     justify-content: space-between;
 }
 
-.compact-button {
-    width: auto;
-    padding: 0 18px;
-}
-
 .list-empty-state {
     display: grid;
     justify-items: center;
@@ -433,6 +428,16 @@ body {
 .ip-mapping-row code {
     min-width: 130px;
     font-weight: 700;
+}
+
+.settings-card .inline-create {
+    align-items: center;
+    flex-wrap: wrap;
+}
+
+.settings-card .inline-create input {
+    flex: 0 1 280px;
+    min-width: 0;
 }
 
 .ip-mapping-row select,
@@ -646,6 +651,15 @@ body {
     font-size: 0.9rem;
 }
 
+.blinders-checkbox-row input[type="checkbox"] {
+    width: 16px;
+    height: 16px;
+    min-height: 0;
+    flex: 0 0 auto;
+    margin: 0;
+    padding: 0;
+}
+
 .blinders-instance-toggle {
     font-weight: 700;
 }
@@ -799,6 +813,14 @@ body {
     background: #2468d3;
     color: #fff;
     font-weight: 700;
+}
+
+.compact-button {
+    width: auto;
+    flex: 0 0 auto;
+    justify-self: start;
+    padding: 0 18px;
+    white-space: nowrap;
 }
 
 .text-button {
@@ -2213,17 +2235,25 @@ body {
 .stacked-form {
     display: grid;
     gap: 10px;
-    max-width: 480px;
+    max-width: 560px;
 }
 
-.stacked-form label {
+.stacked-form label:not(.blinders-checkbox-row) {
     display: grid;
     gap: 6px;
     font-size: 0.9rem;
     font-weight: 600;
 }
 
-.stacked-form input,
+.stacked-form label.blinders-checkbox-row {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.9rem;
+    font-weight: 600;
+}
+
+.stacked-form input:not([type="checkbox"]),
 .stacked-form select,
 .stacked-form textarea {
     min-height: 40px;
