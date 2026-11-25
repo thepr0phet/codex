@@ -3,10 +3,13 @@
 from flask import Blueprint, abort, redirect, render_template, request
 
 from codex.services.dashboards import (
+    DashboardError,
     DashboardNotFoundError,
     create_dashboard,
     delete_dashboard,
+    get_dashboard,
     list_dashboards,
+    rename_dashboard,
 )
 from codex.services.projects import list_projects
 from codex.services.todo_lists import ALL_TASKS_ID, list_lists, get_list
@@ -18,6 +21,18 @@ from codex.services.workspace import (
 
 
 dashboards_bp = Blueprint("dashboards", __name__)
+
+
+def _safe_return_to(default: str) -> str:
+    candidate = request.form.get("return_to", "").strip()
+    if (
+        not candidate
+        or not candidate.startswith("/")
+        or candidate.startswith("//")
+        or "\\" in candidate
+    ):
+        return default
+    return candidate
 
 
 @dashboards_bp.get("/dashboards")
@@ -74,7 +89,7 @@ def hide_dashboard(dashboard_id: str):
         item_id=dashboard_id,
         hidden=request.form.get("hidden", "true") == "true",
     )
-    return redirect(request.referrer or "/assets")
+    return redirect(_safe_return_to(request.referrer or "/assets"))
 
 
 @dashboards_bp.post("/dashboards/<dashboard_id>/delete")
@@ -87,7 +102,7 @@ def remove_dashboard(dashboard_id: str):
         delete_dashboard(data_dir, user_id, dashboard_id)
     except DashboardNotFoundError as error:
         abort(404, str(error))
-    return redirect("/assets")
+    return redirect(_safe_return_to("/assets"))
 
 
 @dashboards_bp.get("/dashboards/<dashboard_id>")
@@ -98,8 +113,53 @@ def dashboard_detail(dashboard_id: str):
     dashboard = next((item for item in dashboards if item["id"] == dashboard_id), None)
     if dashboard is None:
         abort(404)
+    visibility = get_profile_settings(data_dir, user_id)
     return render_template(
         "dashboard.html",
         dashboard_id=dashboard["id"],
         dashboard_name=dashboard["name"],
+        dashboard_hidden_in_nav=dashboard["id"] in visibility["hidden_dashboards"],
     )
+
+
+@dashboards_bp.get("/dashboards/<dashboard_id>/settings")
+def dashboard_settings_page(dashboard_id: str):
+    data_dir = request.environ["DATA_DIR"]
+    user_id = get_active_user_id(data_dir, request.remote_addr)
+    if user_id is None:
+        abort(404)
+    try:
+        dashboard = get_dashboard(data_dir, user_id, dashboard_id)
+    except DashboardNotFoundError as error:
+        abort(404, str(error))
+    visibility = get_profile_settings(data_dir, user_id)
+    return render_template(
+        "dashboard_settings.html",
+        dashboard=dashboard,
+        dashboard_hidden_in_nav=dashboard["id"] in visibility["hidden_dashboards"],
+        return_to=f"/dashboards/{dashboard['id']}/settings",
+        delete_return_to="/assets",
+    )
+
+
+@dashboards_bp.post("/dashboards/<dashboard_id>/settings")
+def update_dashboard_settings(dashboard_id: str):
+    data_dir = request.environ["DATA_DIR"]
+    user_id = get_active_user_id(data_dir, request.remote_addr)
+    if user_id is None:
+        abort(400, "No active user")
+    setting = request.form.get("setting", "")
+    if setting != "name":
+        abort(400, "Unknown dashboard setting")
+    try:
+        rename_dashboard(
+            data_dir,
+            user_id,
+            dashboard_id,
+            request.form.get("value", ""),
+        )
+    except DashboardNotFoundError as error:
+        abort(404, str(error))
+    except DashboardError as error:
+        abort(400, str(error))
+    return redirect(_safe_return_to(f"/dashboards/{dashboard_id}"))

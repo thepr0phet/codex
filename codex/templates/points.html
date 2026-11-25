@@ -149,6 +149,8 @@
         </section>
     </main>
     <script>
+        const LOG_SOUND_ENABLED = {{ 'true' if log_sound_enabled is not defined or log_sound_enabled else 'false' }};
+        const LOG_ANIMATION_DELAY_MS = {{ log_animation_delay_ms|default(750) }};
         const presetField = document.querySelector("#preset-id");
         const taskName = document.querySelector("#task-name");
         const entryControls = document.querySelector("#entry-controls");
@@ -311,10 +313,12 @@
 
         pointsForm.addEventListener("submit", async (event) => {
             event.preventDefault();
-            try {
-                await playLogTone();
-            } catch (error) {
-                console.error("Could not play log sound", error);
+            if (LOG_SOUND_ENABLED) {
+                try {
+                    await playLogTone();
+                } catch (error) {
+                    console.error("Could not play log sound", error);
+                }
             }
             HTMLFormElement.prototype.submit.call(pointsForm);
         });
@@ -328,7 +332,7 @@
                 }
                 loggedEntry.classList.add("slide-out");
                 window.setTimeout(() => loggedEntry.remove(), 450);
-            }, 750);
+            }, LOG_ANIMATION_DELAY_MS);
         }
     </script>
 </body>

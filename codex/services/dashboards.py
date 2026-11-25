@@ -28,6 +28,56 @@ def list_dashboards(data_dir: str | Path, user_id: str) -> list[dict[str, Any]]:
     return list(document.get("dashboards", []))
 
 
+def get_dashboard(
+    data_dir: str | Path,
+    user_id: str,
+    dashboard_id: str,
+) -> dict[str, Any]:
+    dashboard = next(
+        (
+            item
+            for item in list_dashboards(data_dir, user_id)
+            if item.get("id") == dashboard_id
+        ),
+        None,
+    )
+    if dashboard is None:
+        raise DashboardNotFoundError(f"Dashboard {dashboard_id!r} does not exist")
+    return dashboard
+
+
+def rename_dashboard(
+    data_dir: str | Path,
+    user_id: str,
+    dashboard_id: str,
+    name: str,
+) -> dict[str, Any]:
+    path = Path(data_dir) / "users" / user_id / "dashboards.json"
+    cleaned_name = _clean_name(name)
+    renamed: dict[str, Any] = {}
+
+    def update(document: dict[str, Any]) -> dict[str, Any]:
+        dashboards = document.get("dashboards", [])
+        dashboard = next(
+            (item for item in dashboards if item.get("id") == dashboard_id),
+            None,
+        )
+        if dashboard is None:
+            raise DashboardNotFoundError(f"Dashboard {dashboard_id!r} does not exist")
+        if any(
+            item.get("id") != dashboard_id
+            and item["name"].casefold() == cleaned_name.casefold()
+            for item in dashboards
+        ):
+            raise DashboardError(f"A dashboard named {cleaned_name!r} already exists")
+        dashboard["name"] = cleaned_name
+        renamed.update(dashboard)
+        return document
+
+    update_json(path, update)
+    return renamed
+
+
 def create_dashboard(
     data_dir: str | Path,
     user_id: str,

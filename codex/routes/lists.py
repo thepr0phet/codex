@@ -31,6 +31,7 @@ from codex.services.todo_lists import (
     delete_list,
     get_list,
     list_tasks,
+    rename_list,
     update_list_document,
     update_task,
     undo_clear_blinders,
@@ -38,6 +39,7 @@ from codex.services.todo_lists import (
 from codex.services.workspace import (
     get_active_user_id,
     get_blinders_settings,
+    get_instance_settings,
     get_profile_settings,
     is_blinders_enabled_for_task,
     set_all_tasks_view_setting,
@@ -87,6 +89,18 @@ def _all_tasks_return_location(
     return _all_tasks_location(data_dir, user_id, project_id)
 
 
+def _safe_return_to(default: str) -> str:
+    candidate = request.form.get("return_to", "").strip()
+    if (
+        not candidate
+        or not candidate.startswith("/")
+        or candidate.startswith("//")
+        or "\\" in candidate
+    ):
+        return default
+    return candidate
+
+
 def _display_task(
     task: dict[str, Any],
     list_document: dict[str, Any],
@@ -95,6 +109,7 @@ def _display_task(
     *,
     blinders_settings: dict[str, Any] | None = None,
     filter_project_id: str = "",
+    min_match_score: float | None = None,
 ) -> dict[str, Any]:
     mapped_preset = next(
         (preset for preset in presets if preset["id"] == task.get("preset_id")),
@@ -103,7 +118,11 @@ def _display_task(
     suggested_preset = (
         None
         if mapped_preset or task.get("preset_id")
-        else suggest_preset(task["task_name"], presets)
+        else (
+            suggest_preset(task["task_name"], presets)
+            if min_match_score is None
+            else suggest_preset(task["task_name"], presets, minimum_score=min_match_score)
+        )
     )
     blinders_allowed = (
         is_blinders_enabled_for_task(
@@ -186,7 +205,8 @@ def _create_task_for_list(
         if todo_list.get("mapping_enabled", True)
         else []
     )
-    suggested_preset = suggest_preset(task_name, presets)
+    min_score = get_instance_settings(data_dir)["matcher_min_score"]
+    suggested_preset = suggest_preset(task_name, presets, minimum_score=min_score)
     add_task(
         data_dir,
         user_id,
@@ -265,6 +285,7 @@ def update_task_status_route(list_id: str, task_id: str):
     if user_id is None:
         abort(400, "No active user")
     try:
+        undo_window_seconds = get_instance_settings(data_dir)["undo_window_seconds"]
         result = set_task_status(
             data_dir,
             user_id,
@@ -272,6 +293,7 @@ def update_task_status_route(list_id: str, task_id: str):
             task_id,
             request.form.get("status", ""),
             variant_id=request.form.get("variant_id", ""),
+            undo_window_seconds=undo_window_seconds,
         )
     except (TodoListNotFoundError, TaskNotFoundError) as error:
         abort(404, str(error))
@@ -354,13 +376,16 @@ def update_list_mapping_route(list_id: str):
         abort(400, "Mapping enabled must be true or false")
     mapping_enabled = value == "true"
     presets = list_presets(data_dir) if mapping_enabled else []
+    min_score = get_instance_settings(data_dir)["matcher_min_score"]
     try:
         todo_list = get_list(data_dir, user_id, list_id)
         if mapping_enabled:
             for task in todo_list["tasks"]:
                 if task.get("preset_id") or not task.get("mapping_enabled", True):
                     continue
-                suggested_preset = suggest_preset(task["task_name"], presets)
+                suggested_preset = suggest_preset(
+                    task["task_name"], presets, minimum_score=min_score
+                )
                 if suggested_preset:
                     update_task(
                         data_dir,
@@ -369,15 +394,23 @@ def update_list_mapping_route(list_id: str):
                         task["id"],
                         preset_id=suggested_preset["id"],
                     )
-        update_list_document(
-            data_dir,
-            user_id,
-            list_id,
-            lambda document: {**document, "mapping_enabled": mapping_enabled},
-        )
+        if list_id == ALL_TASKS_ID:
+            set_all_tasks_view_setting(
+                data_dir,
+                user_id,
+                setting="mapping_enabled",
+                enabled=mapping_enabled,
+            )
+        else:
+            update_list_document(
+                data_dir,
+                user_id,
+                list_id,
+                lambda document: {**document, "mapping_enabled": mapping_enabled},
+            )
     except TodoListNotFoundError as error:
         abort(404, str(error))
-    return redirect(f"/lists/{list_id}")
+    return redirect(_safe_return_to(f"/lists/{list_id}"))
 
 
 @lists_bp.post("/lists/<list_id>/settings")
@@ -387,6 +420,14 @@ def update_list_settings_route(list_id: str):
         abort(400, "No active user")
     setting = request.form.get("setting", "")
     raw_value = request.form.get("value", "").strip()
+    if setting == "name":
+        try:
+            rename_list(data_dir, user_id, list_id, raw_value)
+        except TodoListNotFoundError as error:
+            abort(404, str(error))
+        except TodoListError as error:
+            abort(400, str(error))
+        return redirect(_safe_return_to(f"/lists/{list_id}"))
     if setting == "default_project_id":
         if list_id == ALL_TASKS_ID:
             abort(400, "A default project can only be set on a saved List")
@@ -407,7 +448,7 @@ def update_list_settings_route(list_id: str):
             abort(404, str(error))
         except TodoListError as error:
             abort(400, str(error))
-        return redirect(f"/lists/{list_id}")
+        return redirect(_safe_return_to(f"/lists/{list_id}"))
 
     value = raw_value.lower()
     if setting == "blinders_enabled":
@@ -426,7 +467,9 @@ def update_list_settings_route(list_id: str):
                 enabled=value == "true",
             )
             return redirect(
-                _all_tasks_return_location(data_dir, user_id, return_project_id)
+                _safe_return_to(
+                    _all_tasks_return_location(data_dir, user_id, return_project_id)
+                )
             )
         if list_id != ALL_TASKS_ID:
             try:
@@ -440,10 +483,13 @@ def update_list_settings_route(list_id: str):
             enabled=value == "true",
         )
         if list_id == ALL_TASKS_ID:
-            return redirect(_all_tasks_return_location(data_dir, user_id, ""))
-        return redirect(f"/lists/{list_id}")
+            return redirect(
+                _safe_return_to(_all_tasks_return_location(data_dir, user_id, ""))
+            )
+        return redirect(_safe_return_to(f"/lists/{list_id}"))
 
     if setting not in {
+        "mapping_enabled",
         "status_buttons_enabled",
         "notes_enabled",
         "link_enabled",
@@ -455,8 +501,6 @@ def update_list_settings_route(list_id: str):
         abort(400, "List setting must be true or false")
     try:
         if list_id == ALL_TASKS_ID:
-            if setting not in {"tags_enabled", "attributes_enabled"}:
-                abort(400, "This setting is only available on a saved list")
             set_all_tasks_view_setting(
                 data_dir,
                 user_id,
@@ -476,13 +520,15 @@ def update_list_settings_route(list_id: str):
         abort(400, str(error))
     if list_id == ALL_TASKS_ID:
         return redirect(
-            _all_tasks_return_location(
-                data_dir,
-                user_id,
-                request.form.get("return_project_id", "").strip(),
+            _safe_return_to(
+                _all_tasks_return_location(
+                    data_dir,
+                    user_id,
+                    request.form.get("return_project_id", "").strip(),
+                )
             )
         )
-    return redirect(f"/lists/{list_id}")
+    return redirect(_safe_return_to(f"/lists/{list_id}"))
 
 
 @lists_bp.post("/lists/<list_id>/filter")
@@ -524,7 +570,7 @@ def update_list_filter_route(list_id: str):
         abort(404, str(error))
     except TodoListError as error:
         abort(400, str(error))
-    return redirect(f"/lists/{list_id}")
+    return redirect(_safe_return_to(f"/lists/{list_id}"))
 
 
 @lists_bp.post("/lists/<list_id>/tasks/<task_id>/mapping")
@@ -641,7 +687,7 @@ def hide_list(list_id: str):
         item_id=list_id,
         hidden=request.form.get("hidden", "true") == "true",
     )
-    return redirect(request.referrer or "/lists")
+    return redirect(_safe_return_to(request.referrer or "/lists"))
 
 
 @lists_bp.post("/lists/<list_id>/delete")
@@ -655,7 +701,7 @@ def remove_list(list_id: str):
         delete_list(data_dir, user_id, list_id)
     except TodoListNotFoundError as error:
         abort(404, str(error))
-    return redirect("/assets")
+    return redirect(_safe_return_to("/assets"))
 
 
 @lists_bp.post("/lists/all/hide")
@@ -669,7 +715,7 @@ def hide_all_tasks():
         user_id,
         hidden=request.form.get("hidden", "true") == "true",
     )
-    return redirect(request.referrer or "/lists")
+    return redirect(_safe_return_to(request.referrer or "/lists"))
 
 
 @lists_bp.post("/blinders/clear")
@@ -718,6 +764,8 @@ def blinders_view():
         "link_enabled": False,
     }
     presets = list_presets(data_dir)
+    instance_settings = get_instance_settings(data_dir)
+    min_score = instance_settings["matcher_min_score"]
     project_names = {project["id"]: project["name"] for project in projects}
     disabled_projects = set(blinders_settings["disabled_project_ids"])
     blinded_tasks = (
@@ -746,7 +794,13 @@ def blinders_view():
         is_project_view=False,
         tasks=[
             {
-                **_display_task(task, task_document, presets, project_names),
+                **_display_task(
+                    task,
+                    task_document,
+                    presets,
+                    project_names,
+                    min_match_score=min_score,
+                ),
                 "list_id": ALL_TASKS_ID,
             }
             for task in blinded_tasks
@@ -755,17 +809,21 @@ def blinders_view():
         selected_project_id="",
         tags_enabled=task_document.get("tags_enabled", False),
         attributes_enabled=task_document.get("attributes_enabled", False),
+        complete_sound_enabled=instance_settings["complete_sound_enabled"],
+        undo_window_seconds=instance_settings["undo_window_seconds"],
         presets=presets,
     )
 
 
-@lists_bp.get("/lists/all")
-def all_tasks():
-    data_dir, user_id = _context()
-    finalize_expired_completions(data_dir)
+def _all_tasks_view_context(
+    data_dir: str,
+    user_id: str | None,
+    filter_project_id: str,
+) -> dict[str, Any]:
     blinders_settings = get_blinders_settings(data_dir)
+    instance_settings = get_instance_settings(data_dir)
+    visibility = get_profile_settings(data_dir, user_id)
     projects = list_projects(data_dir, user_id) if user_id else []
-    filter_project_id = request.args.get("project_id", "").strip()
     selected_project_id = filter_project_id
     selected_project = None
     if filter_project_id:
@@ -775,7 +833,6 @@ def all_tasks():
             abort(404, str(error))
     elif user_id:
         selected_project_id = get_default_project_id(data_dir, user_id)
-    presets = list_presets(data_dir)
     task_document = get_list(data_dir, user_id, ALL_TASKS_ID) if user_id else {
         "id": ALL_TASKS_ID,
         "tasks": [],
@@ -784,41 +841,135 @@ def all_tasks():
         "status_buttons_enabled": True,
         "notes_enabled": False,
         "link_enabled": False,
+        "tags_enabled": False,
+        "attributes_enabled": False,
     }
-    project_names = {project["id"]: project["name"] for project in projects}
-    all_tasks = [
-        {
-            **_display_task(
-                task,
-                task_document,
-                presets,
-                project_names,
-                blinders_settings=blinders_settings,
-                filter_project_id=filter_project_id,
-            ),
-            "list_id": ALL_TASKS_ID,
-        }
-        for task in task_document["tasks"]
-        if not filter_project_id or task["project_id"] == filter_project_id
-    ]
     view_blinders_enabled = blinders_settings["enabled"] and (
         filter_project_id not in blinders_settings["disabled_project_ids"]
         if selected_project is not None
         else ALL_TASKS_ID not in blinders_settings["disabled_list_ids"]
     )
+    return {
+        "is_all_tasks": True,
+        "blinders_instance_enabled": blinders_settings["enabled"],
+        "view_blinders_enabled": view_blinders_enabled,
+        "list_id": ALL_TASKS_ID,
+        "list_name": selected_project["name"] if selected_project else "All Tasks",
+        "is_project_view": selected_project is not None,
+        "list_hidden_in_nav": visibility["hidden_all_tasks"],
+        "projects": projects,
+        "selected_project_id": selected_project_id,
+        "mapping_enabled": task_document.get("mapping_enabled", True),
+        "status_buttons_enabled": task_document.get("status_buttons_enabled", True),
+        "notes_enabled": task_document.get("notes_enabled", False),
+        "link_enabled": task_document.get("link_enabled", False),
+        "tags_enabled": task_document.get("tags_enabled", False),
+        "attributes_enabled": task_document.get("attributes_enabled", False),
+        "task_document": task_document,
+        "blinders_settings": blinders_settings,
+        "instance_settings": instance_settings,
+    }
+
+
+@lists_bp.get("/lists/all/settings")
+def all_tasks_settings_page():
+    data_dir, user_id = _context()
+    filter_project_id = request.args.get("project_id", "").strip()
+    ctx = _all_tasks_view_context(data_dir, user_id, filter_project_id)
+    back_url = (
+        f"/lists/all?project_id={filter_project_id}"
+        if ctx["is_project_view"]
+        else "/lists/all"
+    )
+    return_to = (
+        f"/lists/all/settings?project_id={filter_project_id}"
+        if ctx["is_project_view"]
+        else "/lists/all/settings"
+    )
     return render_template(
-        "list.html",
-        is_all_tasks=True,
+        "list_settings.html",
+        **ctx,
+        back_url=back_url,
+        return_to=return_to,
+    )
+
+
+@lists_bp.get("/lists/<list_id>/settings")
+def list_settings_page(list_id: str):
+    data_dir, user_id = _context()
+    if user_id is None:
+        abort(404)
+    blinders_settings = get_blinders_settings(data_dir)
+    visibility = get_profile_settings(data_dir, user_id)
+    try:
+        todo_list = get_list(data_dir, user_id, list_id)
+    except TodoListNotFoundError as error:
+        abort(404, str(error))
+    projects = list_projects(data_dir, user_id)
+    selected_project_id = todo_list.get("default_project_id") or (
+        todo_list.get("filter", {}).get("value", "")
+        if todo_list.get("filter", {}).get("field") == "project_id"
+        else get_default_project_id(data_dir, user_id)
+    )
+    return render_template(
+        "list_settings.html",
+        is_all_tasks=False,
+        is_project_view=False,
         blinders_instance_enabled=blinders_settings["enabled"],
-        view_blinders_enabled=view_blinders_enabled,
-        list_id=ALL_TASKS_ID,
-        list_name=selected_project["name"] if selected_project else "All Tasks",
-        is_project_view=selected_project is not None,
-        tasks=all_tasks,
+        view_blinders_enabled=(
+            blinders_settings["enabled"]
+            and list_id not in blinders_settings["disabled_list_ids"]
+        ),
+        list_name=todo_list["name"],
+        list_id=todo_list["id"],
+        list_hidden_in_nav=todo_list["id"] in visibility["hidden_lists"],
+        mapping_enabled=todo_list.get("mapping_enabled", True),
+        status_buttons_enabled=todo_list.get("status_buttons_enabled", True),
+        notes_enabled=todo_list.get("notes_enabled", False),
+        link_enabled=todo_list.get("link_enabled", False),
+        tags_enabled=todo_list.get("tags_enabled", False),
+        attributes_enabled=todo_list.get("attributes_enabled", False),
+        list_filter=todo_list.get("filter", {}),
         projects=projects,
         selected_project_id=selected_project_id,
-        tags_enabled=task_document.get("tags_enabled", False),
-        attributes_enabled=task_document.get("attributes_enabled", False),
+        back_url=f"/lists/{todo_list['id']}",
+        return_to=f"/lists/{todo_list['id']}/settings",
+        delete_return_to="/assets",
+    )
+
+
+@lists_bp.get("/lists/all")
+def all_tasks():
+    data_dir, user_id = _context()
+    finalize_expired_completions(data_dir)
+    filter_project_id = request.args.get("project_id", "").strip()
+    ctx = _all_tasks_view_context(data_dir, user_id, filter_project_id)
+    presets = list_presets(data_dir)
+    instance_settings = ctx["instance_settings"]
+    min_score = instance_settings["matcher_min_score"]
+    project_names = {project["id"]: project["name"] for project in ctx["projects"]}
+    all_tasks = [
+        {
+            **_display_task(
+                task,
+                ctx["task_document"],
+                presets,
+                project_names,
+                blinders_settings=ctx["blinders_settings"],
+                filter_project_id=filter_project_id,
+                min_match_score=min_score,
+            ),
+            "list_id": ALL_TASKS_ID,
+        }
+        for task in ctx["task_document"]["tasks"]
+        if not filter_project_id or task["project_id"] == filter_project_id
+    ]
+    return render_template(
+        "list.html",
+        **ctx,
+        tasks=all_tasks,
+        complete_sound_enabled=instance_settings["complete_sound_enabled"],
+        undo_window_seconds=instance_settings["undo_window_seconds"],
         presets=presets,
     )
 
@@ -830,11 +981,14 @@ def list_detail(list_id: str):
         abort(404)
     finalize_expired_completions(data_dir)
     blinders_settings = get_blinders_settings(data_dir)
+    visibility = get_profile_settings(data_dir, user_id)
     try:
         todo_list = get_list(data_dir, user_id, list_id)
     except TodoListNotFoundError as error:
         abort(404, str(error))
     presets = list_presets(data_dir)
+    instance_settings = get_instance_settings(data_dir)
+    min_score = instance_settings["matcher_min_score"]
     projects = list_projects(data_dir, user_id)
     project_names = {project["id"]: project["name"] for project in projects}
     selected_project_id = todo_list.get("default_project_id") or (
@@ -852,6 +1006,7 @@ def list_detail(list_id: str):
         ),
         list_name=todo_list["name"],
         list_id=todo_list["id"],
+        list_hidden_in_nav=todo_list["id"] in visibility["hidden_lists"],
         mapping_enabled=todo_list.get("mapping_enabled", True),
         status_buttons_enabled=todo_list.get("status_buttons_enabled", True),
         notes_enabled=todo_list.get("notes_enabled", False),
@@ -868,8 +1023,11 @@ def list_detail(list_id: str):
                 presets,
                 project_names,
                 blinders_settings=blinders_settings,
+                min_match_score=min_score,
             )
             for task in list_tasks(data_dir, user_id, list_id)
         ],
+        complete_sound_enabled=instance_settings["complete_sound_enabled"],
+        undo_window_seconds=instance_settings["undo_window_seconds"],
         presets=presets,
     )

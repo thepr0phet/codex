@@ -1,10 +1,16 @@
 """Per-user workspace navigation and visibility helpers."""
 
+import ipaddress
+import math
 from pathlib import Path
 from typing import Any
 
-from codex.services.users import list_users
+from codex.services.users import UserNotFoundError, list_users
 from codex.storage.json_store import read_json, update_json
+
+
+class InstanceSettingsError(ValueError):
+    """Raised when an instance-wide setting update is invalid."""
 
 
 def get_active_user_id(data_dir: str | Path, remote_addr: str | None = None) -> str | None:
@@ -23,6 +29,10 @@ def get_profile_settings(data_dir: str | Path, user_id: str | None) -> dict[str,
             "hidden_lists": [],
             "hidden_dashboards": [],
             "hidden_all_tasks": False,
+            "all_tasks_mapping_enabled": True,
+            "all_tasks_status_buttons_enabled": True,
+            "all_tasks_notes_enabled": False,
+            "all_tasks_link_enabled": False,
             "all_tasks_tags_enabled": False,
             "all_tasks_attributes_enabled": False,
         }
@@ -32,6 +42,18 @@ def get_profile_settings(data_dir: str | Path, user_id: str | None) -> dict[str,
         "hidden_lists": list(settings.get("hidden_lists", [])),
         "hidden_dashboards": list(settings.get("hidden_dashboards", [])),
         "hidden_all_tasks": bool(settings.get("hidden_all_tasks", False)),
+        "all_tasks_mapping_enabled": bool(
+            settings.get("all_tasks_mapping_enabled", True)
+        ),
+        "all_tasks_status_buttons_enabled": bool(
+            settings.get("all_tasks_status_buttons_enabled", True)
+        ),
+        "all_tasks_notes_enabled": bool(
+            settings.get("all_tasks_notes_enabled", False)
+        ),
+        "all_tasks_link_enabled": bool(
+            settings.get("all_tasks_link_enabled", False)
+        ),
         "all_tasks_tags_enabled": bool(settings.get("all_tasks_tags_enabled", False)),
         "all_tasks_attributes_enabled": bool(
             settings.get("all_tasks_attributes_enabled", False)
@@ -86,7 +108,14 @@ def set_all_tasks_view_setting(
     setting: str,
     enabled: bool,
 ) -> None:
-    if setting not in {"tags_enabled", "attributes_enabled"}:
+    if setting not in {
+        "mapping_enabled",
+        "status_buttons_enabled",
+        "notes_enabled",
+        "link_enabled",
+        "tags_enabled",
+        "attributes_enabled",
+    }:
         raise ValueError("Unsupported All Tasks setting")
     if type(enabled) is not bool:
         raise ValueError("All Tasks setting must be a boolean")
@@ -229,3 +258,228 @@ def is_blinders_enabled_for_task(
     if filter_project_id and filter_project_id in disabled_projects:
         return False
     return True
+
+
+def _normalize_sanity_check(raw: Any) -> dict[str, Any]:
+    if not isinstance(raw, dict):
+        return {"enabled": False, "threshold": 60, "name": "sanity check"}
+    threshold = raw.get("threshold", 60)
+    if type(threshold) not in (int, float) or not math.isfinite(threshold) or threshold < 0:
+        threshold = 60
+    name = raw.get("name", "sanity check")
+    if not isinstance(name, str) or not name.strip():
+        name = "sanity check"
+    return {
+        "enabled": bool(raw.get("enabled", False)),
+        "threshold": threshold,
+        "name": name.strip(),
+    }
+
+
+def get_instance_settings(data_dir: str | Path) -> dict[str, Any]:
+    """Return normalized instance-wide settings from data/settings.json."""
+    settings = read_json(Path(data_dir) / "settings.json")
+    undo_window = settings.get("undo_window_seconds", 3.0)
+    matcher_min_score = settings.get("matcher_min_score", 0.4)
+    log_delay = settings.get("log_animation_delay_ms", 750)
+    return {
+        "schema_version": settings.get("schema_version", 1),
+        "setup_complete": bool(settings.get("setup_complete", False)),
+        "access_mode": settings.get("access_mode", "host_only"),
+        "allowed_ips": list(settings.get("allowed_ips", [])),
+        "ip_users": dict(settings.get("ip_users", {})),
+        "sanity_check": _normalize_sanity_check(settings.get("sanity_check")),
+        "blinders": _normalize_blinders_settings(settings.get("blinders")),
+        "undo_window_seconds": float(undo_window)
+        if type(undo_window) in (int, float) and math.isfinite(undo_window)
+        else 3.0,
+        "matcher_min_score": float(matcher_min_score)
+        if type(matcher_min_score) in (int, float) and math.isfinite(matcher_min_score)
+        else 0.4,
+        "log_animation_delay_ms": int(log_delay)
+        if type(log_delay) is int
+        else 750,
+        "log_sound_enabled": bool(settings.get("log_sound_enabled", True)),
+        "complete_sound_enabled": bool(settings.get("complete_sound_enabled", True)),
+    }
+
+
+def update_access_settings(
+    data_dir: str | Path,
+    *,
+    access_mode: str,
+    allowed_ips: list[str],
+) -> dict[str, Any]:
+    """Validate and persist access_mode and allowed_ips."""
+    mode = access_mode.strip() if isinstance(access_mode, str) else ""
+    if mode not in {"host_only", "allow_list"}:
+        raise InstanceSettingsError("Access mode must be host_only or allow_list")
+
+    cleaned_ips: list[str] = []
+    seen: set[str] = set()
+    for raw_entry in allowed_ips:
+        if not isinstance(raw_entry, str):
+            raise InstanceSettingsError("IP allow list entries must be text")
+        entry = raw_entry.strip()
+        if not entry:
+            continue
+        try:
+            if "/" in entry:
+                ipaddress.ip_network(entry, strict=False)
+            else:
+                ipaddress.ip_address(entry)
+        except ValueError as error:
+            raise InstanceSettingsError(
+                f"Invalid IP address or CIDR range: {entry}"
+            ) from error
+        if entry not in seen:
+            cleaned_ips.append(entry)
+            seen.add(entry)
+
+    path = Path(data_dir) / "settings.json"
+
+    def apply(settings: dict[str, Any]) -> dict[str, Any]:
+        settings["access_mode"] = mode
+        settings["allowed_ips"] = cleaned_ips
+        return settings
+
+    update_json(path, apply, document_type="settings")
+    return get_instance_settings(data_dir)
+
+
+def update_sanity_check_settings(
+    data_dir: str | Path,
+    *,
+    enabled: bool,
+    threshold: float,
+    name: str,
+) -> dict[str, Any]:
+    """Validate and persist sanity check settings."""
+    if type(enabled) is not bool:
+        raise InstanceSettingsError("Sanity check enabled must be a boolean")
+    if isinstance(threshold, bool) or type(threshold) not in (int, float):
+        raise InstanceSettingsError("Sanity check threshold must be a number")
+    numeric_threshold = float(threshold)
+    if not math.isfinite(numeric_threshold) or numeric_threshold <= 0:
+        raise InstanceSettingsError("Sanity check threshold must be greater than 0")
+    cleaned_name = name.strip() if isinstance(name, str) else ""
+    if not cleaned_name:
+        raise InstanceSettingsError("Sanity check name must not be empty")
+    if len(cleaned_name) > 120:
+        raise InstanceSettingsError("Sanity check name cannot exceed 120 characters")
+
+    path = Path(data_dir) / "settings.json"
+
+    def apply(settings: dict[str, Any]) -> dict[str, Any]:
+        settings["sanity_check"] = {
+            "enabled": enabled,
+            "threshold": int(numeric_threshold)
+            if numeric_threshold.is_integer()
+            else round(numeric_threshold, 2),
+            "name": cleaned_name,
+        }
+        return settings
+
+    update_json(path, apply, document_type="settings")
+    return get_instance_settings(data_dir)
+
+
+def update_matching_feedback_settings(
+    data_dir: str | Path,
+    *,
+    undo_window_seconds: float,
+    matcher_min_score: float,
+    log_animation_delay_ms: int,
+    log_sound_enabled: bool,
+    complete_sound_enabled: bool,
+) -> dict[str, Any]:
+    """Validate and persist completion undo, matcher threshold, animation, and sound settings."""
+    if (
+        isinstance(undo_window_seconds, bool)
+        or type(undo_window_seconds) not in (int, float)
+        or not math.isfinite(undo_window_seconds)
+        or undo_window_seconds < 0
+        or undo_window_seconds > 60
+    ):
+        raise InstanceSettingsError("Undo window must be between 0 and 60 seconds")
+    if (
+        isinstance(matcher_min_score, bool)
+        or type(matcher_min_score) not in (int, float)
+        or not math.isfinite(matcher_min_score)
+        or matcher_min_score < 0
+        or matcher_min_score > 1
+    ):
+        raise InstanceSettingsError("Matcher minimum score must be between 0 and 1")
+    if (
+        type(log_animation_delay_ms) is not int
+        or log_animation_delay_ms < 0
+        or log_animation_delay_ms > 10000
+    ):
+        raise InstanceSettingsError(
+            "Log animation delay must be between 0 and 10000 milliseconds"
+        )
+    if type(log_sound_enabled) is not bool or type(complete_sound_enabled) is not bool:
+        raise InstanceSettingsError("Sound toggles must be booleans")
+
+    path = Path(data_dir) / "settings.json"
+
+    def apply(settings: dict[str, Any]) -> dict[str, Any]:
+        settings["undo_window_seconds"] = round(float(undo_window_seconds), 2)
+        settings["matcher_min_score"] = round(float(matcher_min_score), 3)
+        settings["log_animation_delay_ms"] = log_animation_delay_ms
+        settings["log_sound_enabled"] = log_sound_enabled
+        settings["complete_sound_enabled"] = complete_sound_enabled
+        return settings
+
+    update_json(path, apply, document_type="settings")
+    return get_instance_settings(data_dir)
+
+
+def update_setup_complete(data_dir: str | Path, complete: bool) -> bool:
+    """Persist the instance setup_complete flag."""
+    if type(complete) is not bool:
+        raise InstanceSettingsError("Setup complete flag must be a boolean")
+    path = Path(data_dir) / "settings.json"
+
+    def apply(settings: dict[str, Any]) -> dict[str, Any]:
+        settings["setup_complete"] = complete
+        return settings
+
+    update_json(path, apply, document_type="settings")
+    return complete
+
+
+def set_ip_user_mapping(
+    data_dir: str | Path,
+    address: str,
+    user_id: str | None = None,
+) -> dict[str, str]:
+    """Assign or remove an IP-to-user profile mapping in settings.json."""
+    cleaned_address = address.strip() if isinstance(address, str) else ""
+    if not cleaned_address:
+        raise InstanceSettingsError("IP address must not be empty")
+    try:
+        ipaddress.ip_address(cleaned_address)
+    except ValueError as error:
+        raise InstanceSettingsError(f"Invalid IP address: {cleaned_address}") from error
+
+    cleaned_user_id = user_id.strip() if isinstance(user_id, str) else ""
+    if cleaned_user_id:
+        if not any(user["id"] == cleaned_user_id for user in list_users(data_dir)):
+            raise UserNotFoundError(f"No user exists with ID {cleaned_user_id!r}")
+
+    path = Path(data_dir) / "settings.json"
+    updated_map: dict[str, str] = {}
+
+    def apply(settings: dict[str, Any]) -> dict[str, Any]:
+        ip_users = dict(settings.get("ip_users", {}))
+        if cleaned_user_id:
+            ip_users[cleaned_address] = cleaned_user_id
+        else:
+            ip_users.pop(cleaned_address, None)
+        settings["ip_users"] = ip_users
+        updated_map.update(ip_users)
+        return settings
+
+    update_json(path, apply, document_type="settings")
+    return updated_map

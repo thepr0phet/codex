@@ -43,7 +43,16 @@
                 <details class="list-actions">
                     <summary aria-label="{{ 'View settings' if is_all_tasks else 'List actions' }}" title="{{ 'View settings' if is_all_tasks else 'List actions' }}">&vellip;</summary>
                     <div class="list-actions-menu">
+                        <a class="menu-link" href="/lists/{{ list_id }}/settings{% if is_project_view %}?project_id={{ selected_project_id }}{% endif %}">
+                            {{ "View settings" if is_all_tasks else "List settings" }}
+                        </a>
                         {% if not is_all_tasks %}
+                        <form action="/lists/{{ list_id }}/settings" method="post" class="list-rename-form">
+                            <input type="hidden" name="setting" value="name">
+                            <label for="menu-rename-list">List name</label>
+                            <input id="menu-rename-list" type="text" name="value" required maxlength="120" value="{{ list_name }}">
+                            <button type="submit" class="text-button">Rename list</button>
+                        </form>
                         {% set filter_fields = ["tag", "task_name", "status", "urgency", "blinders", "notes", "link", "preset_id", "project_id"] %}
                         <details class="list-filter-editor">
                             <summary>Edit filter</summary>
@@ -96,7 +105,29 @@
                             <button type="submit" class="text-button">Save default project</button>
                         </form>
                         {% endif %}
+                        {% endif %}
+                        {% if not is_project_view %}
+                        <form action="{{ '/lists/all/hide' if is_all_tasks else '/lists/' ~ list_id ~ '/hide' }}" method="post">
+                            <input type="hidden" name="return_to" value="{{ '/lists/all' if is_all_tasks else '/lists/' ~ list_id }}">
+                            <input type="hidden" name="hidden" value="{{ 'false' if list_hidden_in_nav else 'true' }}">
+                            <button type="submit" class="text-button">
+                                {{ "Show in top bar" if list_hidden_in_nav else "Hide in top bar" }}
+                            </button>
+                        </form>
+                        {% endif %}
+                        <form action="/lists/{{ list_id }}/mapping" method="post">
+                            {% if is_project_view %}
+                            <input type="hidden" name="return_to" value="/lists/all?project_id={{ selected_project_id }}">
+                            {% endif %}
+                            <input type="hidden" name="mapping_enabled" value="{{ 'false' if mapping_enabled else 'true' }}">
+                            <button type="submit" class="text-button">
+                                {{ "Disable preset mapping" if mapping_enabled else "Enable preset mapping" }}
+                            </button>
+                        </form>
                         <form action="/lists/{{ list_id }}/settings" method="post">
+                            {% if is_project_view %}
+                            <input type="hidden" name="return_project_id" value="{{ selected_project_id }}">
+                            {% endif %}
                             <input type="hidden" name="setting" value="status_buttons_enabled">
                             <input type="hidden" name="value" value="{{ 'false' if status_buttons_enabled else 'true' }}">
                             <button type="submit" class="text-button">
@@ -104,6 +135,9 @@
                             </button>
                         </form>
                         <form action="/lists/{{ list_id }}/settings" method="post">
+                            {% if is_project_view %}
+                            <input type="hidden" name="return_project_id" value="{{ selected_project_id }}">
+                            {% endif %}
                             <input type="hidden" name="setting" value="notes_enabled">
                             <input type="hidden" name="value" value="{{ 'false' if notes_enabled else 'true' }}">
                             <button type="submit" class="text-button">
@@ -111,13 +145,15 @@
                             </button>
                         </form>
                         <form action="/lists/{{ list_id }}/settings" method="post">
+                            {% if is_project_view %}
+                            <input type="hidden" name="return_project_id" value="{{ selected_project_id }}">
+                            {% endif %}
                             <input type="hidden" name="setting" value="link_enabled">
                             <input type="hidden" name="value" value="{{ 'false' if link_enabled else 'true' }}">
                             <button type="submit" class="text-button">
                                 {{ "Disable link section" if link_enabled else "Enable link section" }}
                             </button>
                         </form>
-                        {% endif %}
                         {% if blinders_instance_enabled %}
                         <form action="/lists/{{ list_id }}/settings" method="post">
                             {% if is_project_view %}
@@ -420,6 +456,8 @@
         {% endif %}
     </main>
     <script>
+        const COMPLETE_SOUND_ENABLED = {{ 'true' if complete_sound_enabled is not defined or complete_sound_enabled else 'false' }};
+        const UNDO_WINDOW_LABEL = "{{ undo_window_seconds|int if undo_window_seconds is defined and undo_window_seconds == undo_window_seconds|int else undo_window_seconds|default(3) }}";
         const CompletionAudioContext =
             window.AudioContext || window.webkitAudioContext;
         let completionAudioContext;
@@ -550,11 +588,14 @@
             );
             completionRefreshTimer = window.setTimeout(async () => {
                 window.clearInterval(completionCountdownTimer);
-                if (pendingTasks.some(
-                    (task) =>
-                        task.dataset.playCompletionSound === "true" &&
-                        Number(task.dataset.completionExpires) <= Date.now()
-                )) {
+                if (
+                    COMPLETE_SOUND_ENABLED &&
+                    pendingTasks.some(
+                        (task) =>
+                            task.dataset.playCompletionSound === "true" &&
+                            Number(task.dataset.completionExpires) <= Date.now()
+                    )
+                ) {
                     try {
                         await playCompletionTone();
                     } catch (error) {
@@ -601,7 +642,7 @@
                 }
                 if (
                     statusControl.value === "rejected" &&
-                    !window.confirm("Reject this task? You can undo for 3 seconds.")
+                    !window.confirm(`Reject this task? You can undo for ${UNDO_WINDOW_LABEL} seconds.`)
                 ) {
                     event.preventDefault();
                     form.reset();

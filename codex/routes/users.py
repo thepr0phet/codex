@@ -7,6 +7,7 @@ from codex.services.users import (
     UserError,
     UserNotFoundError,
     create_user,
+    rename_user,
     set_ip_user,
 )
 
@@ -22,7 +23,9 @@ def _return_path() -> str:
 
 
 def _redirect_with_member_error(message: str):
-    return redirect(f"{_return_path()}?{urlencode({'member_error': message})}")
+    path = _return_path()
+    separator = "&" if "?" in path else "?"
+    return redirect(f"{path}{separator}{urlencode({'member_error': message})}")
 
 
 @users_bp.post("/users/create")
@@ -56,3 +59,15 @@ def select_user():
         else request.referrer or "/"
     )
     return redirect(return_path)
+
+
+@users_bp.post("/users/<user_id>/rename")
+def rename_user_route(user_id: str):
+    data_dir = request.environ["DATA_DIR"]
+    try:
+        rename_user(data_dir, user_id, request.form.get("display_name", ""))
+    except UserNotFoundError as error:
+        abort(404, str(error))
+    except UserError as error:
+        return _redirect_with_member_error(str(error))
+    return redirect(_return_path())

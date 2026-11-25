@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{{ list_name }} Settings - CODEX</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+</head>
+<body>
+    {% include "navigation.html" %}
+    <main class="page-shell">
+        <div class="page-heading">
+            <div>
+                <p class="eyebrow">List settings</p>
+                <h1>{{ list_name }}</h1>
+            </div>
+            <a class="secondary-button" href="{{ back_url }}">Back to {{ list_name }}</a>
+        </div>
+
+        {% include "_list_settings_fields.html" %}
+    </main>
+    <script>
+        document.querySelectorAll(".filter-field-select").forEach((select) => {
+            const form = select.closest("form");
+            const textValue = form.querySelector(".filter-text-value");
+            const projectValue = form.querySelector(".filter-project-value");
+            const updateFilterValue = () => {
+                const isProject = select.value === "project_id";
+                textValue.hidden = isProject;
+                projectValue.hidden = !isProject;
+                const textInput = textValue.querySelector("input");
+                if (textInput) textInput.required = !isProject;
+            };
+            select.addEventListener("change", updateFilterValue);
+            updateFilterValue();
+        });
+    </script>
+</body>
+</html>

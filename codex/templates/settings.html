@@ -9,318 +9,667 @@
 <body>
     {% include "navigation.html" %}
 
-    <main class="settings-page">
-        <div class="settings-heading">
-            <div>
-                <p class="eyebrow">Points setup</p>
-                <h1>Presets</h1>
+    <div class="settings-shell">
+        <aside class="settings-sidebar" aria-label="Settings categories">
+            <div class="settings-sidebar-header">
+                <p class="eyebrow">Settings</p>
+                <h2>Configuration</h2>
             </div>
-        </div>
 
-        {% if error %}
-        <p class="notice error" role="alert">{{ error }}</p>
-        {% endif %}
-        {% if success %}
-        <p class="notice success" role="status">{{ success }}</p>
-        {% endif %}
+            <div class="settings-sidebar-group">
+                <p class="settings-sidebar-label">Workspace</p>
+                <a class="settings-sidebar-link" href="/settings?section=general" {% if active_section == "general" %}aria-current="page"{% endif %}>General &amp; Profiles</a>
+                <a class="settings-sidebar-link" href="/settings?section=lists-dashboards" {% if active_section == "lists-dashboards" %}aria-current="page"{% endif %}>Lists and Dashboards</a>
+                <a class="settings-sidebar-link" href="/settings?section=blinders" {% if active_section == "blinders" %}aria-current="page"{% endif %}>Blinders</a>
+            </div>
 
-        <section class="backup-management" aria-labelledby="backup-management-heading">
-            <div>
-                <h2 id="backup-management-heading">Backups and data</h2>
-                <p>ZIP archives are not encrypted. Restore replaces data after validation, keeps a safety backup, and accepts up to 1 GiB.</p>
-            </div>
-            <div class="backup-actions">
-                <form action="/settings/backup" method="post">
-                    <button type="submit" class="secondary-button">Create backup</button>
-                </form>
-                <a class="secondary-button" href="/settings/export">Download export</a>
-            </div>
-            <form action="/settings/restore" method="post" enctype="multipart/form-data" class="restore-form">
-                <label>
-                    Restore from ZIP
-                    <input type="file" name="archive" accept=".zip,application/zip" required>
-                </label>
-                <button
-                    type="submit"
-                    class="text-button"
-                    onclick="return confirm('This replaces the current data after validation. A safety backup will be created first. Continue?')">
-                    Restore and replace data
-                </button>
-            </form>
-        </section>
+            <hr class="settings-sidebar-divider">
 
-        <section class="blinders-management" aria-labelledby="blinders-management-heading">
-            <div class="blinders-management-heading">
-                <div>
-                    <h2 id="blinders-management-heading">Blinders</h2>
-                    <p>Enable or disable Blinders across the instance, or uncheck lists and projects where Blinders should stay hidden.</p>
-                </div>
+            <div class="settings-sidebar-group">
+                <p class="settings-sidebar-label">Points &amp; Tracker</p>
+                <a class="settings-sidebar-link" href="/settings?section=presets" {% if active_section == "presets" %}aria-current="page"{% endif %}>Task Types &amp; Folders</a>
+                <a class="settings-sidebar-link" href="/settings?section=matching" {% if active_section == "matching" %}aria-current="page"{% endif %}>Matching &amp; Completion</a>
+                <a class="settings-sidebar-link" href="/settings?section=sanity-check" {% if active_section == "sanity-check" %}aria-current="page"{% endif %}>Sanity Check</a>
             </div>
-            <form action="/settings/blinders" method="post" class="blinders-settings-form">
-                <label class="blinders-checkbox-row blinders-instance-toggle">
-                    <input type="checkbox" name="enabled" value="true" {% if blinders_settings.enabled %}checked{% endif %}>
-                    Enable Blinders across instance
-                </label>
-                {% if has_active_user %}
-                <div class="blinders-scope-grid">
-                    <fieldset class="blinders-scope-group">
-                        <legend>Show Blinders on lists</legend>
-                        <label class="blinders-checkbox-row">
-                            <input type="checkbox" name="allowed_list_ids" value="all" {% if "all" not in blinders_settings.disabled_list_ids %}checked{% endif %}>
-                            All Tasks
-                        </label>
-                        {% for todo_list in user_lists %}
-                        <label class="blinders-checkbox-row">
-                            <input type="checkbox" name="allowed_list_ids" value="{{ todo_list.id }}" {% if todo_list.id not in blinders_settings.disabled_list_ids %}checked{% endif %}>
-                            {{ todo_list.name }}
-                        </label>
-                        {% endfor %}
-                    </fieldset>
-                    <fieldset class="blinders-scope-group">
-                        <legend>Show Blinders on projects</legend>
-                        {% for project in user_projects %}
-                        <label class="blinders-checkbox-row">
-                            <input type="checkbox" name="allowed_project_ids" value="{{ project.id }}" {% if project.id not in blinders_settings.disabled_project_ids %}checked{% endif %}>
-                            {{ project.name }}
-                        </label>
-                        {% endfor %}
-                    </fieldset>
-                </div>
-                {% endif %}
-                <button type="submit" class="secondary-button compact-button">Save Blinders settings</button>
-            </form>
-        </section>
 
-        <section class="folder-management" aria-labelledby="folder-management-heading">
-            <div class="folder-management-heading">
-                <div>
-                    <h2 id="folder-management-heading">Task folders</h2>
-                    <p>These folders organize the task buttons on Log Points.</p>
-                </div>
-                <form action="/settings/folders" method="post" class="inline-create">
-                    <input type="text" name="name" required maxlength="80" placeholder="New folder name">
-                    <button type="submit" class="primary-button compact-button">Add folder</button>
-                </form>
+            <hr class="settings-sidebar-divider">
+
+            <div class="settings-sidebar-group">
+                <p class="settings-sidebar-label">System</p>
+                <a class="settings-sidebar-link" href="/settings?section=access" {% if active_section == "access" %}aria-current="page"{% endif %}>Access &amp; Network</a>
+                <a class="settings-sidebar-link" href="/settings?section=backups" {% if active_section == "backups" %}aria-current="page"{% endif %}>Backups &amp; Data</a>
             </div>
-            <div class="folder-list">
-                {% for folder in folders %}
-                <div class="folder-row">
-                    <form action="/settings/folders/rename" method="post" class="folder-rename-form">
-                        <input type="hidden" name="folder_name" value="{{ folder }}">
-                        <input type="text" name="new_name" value="{{ folder }}" required maxlength="80" aria-label="Rename {{ folder }}">
-                        <button type="submit" class="secondary-button">Rename</button>
+        </aside>
+
+        <main class="settings-main">
+            {% if error %}
+            <p class="notice error" role="alert">{{ error }}</p>
+            {% endif %}
+            {% if success %}
+            <p class="notice success" role="status">{{ success }}</p>
+            {% endif %}
+
+            {% if active_section == "general" %}
+            <div class="settings-heading">
+                <p class="eyebrow">Workspace</p>
+                <h1>General &amp; Profiles</h1>
+            </div>
+
+            <div class="view-settings-stack">
+                <section class="settings-card">
+                    <h3>User profiles</h3>
+                    <p>Create profiles, switch the active profile for this browser, or rename existing users without breaking history.</p>
+                    <form action="/users/create" method="post" class="inline-create">
+                        <input type="hidden" name="return_to" value="/settings?section=general">
+                        <input type="text" name="display_name" required maxlength="80" placeholder="New user display name">
+                        <button type="submit" class="primary-button compact-button">Add user</button>
                     </form>
-                    <form action="/settings/folders/delete" method="post">
-                        <input type="hidden" name="folder_name" value="{{ folder }}">
-                        <button type="submit" class="text-button" {% if folder_counts[folder] %}disabled title="Move task types out of this folder first"{% endif %}>Delete{% if folder_counts[folder] %} ({{ folder_counts[folder] }}){% endif %}</button>
-                    </form>
-                </div>
-                {% endfor %}
-            </div>
-        </section>
-
-        <section class="settings-layout">
-            <form class="preset-form" action="/settings/presets" method="post">
-                <h2>Register a task type</h2>
-                <label>
-                    Task name
-                    <input type="text" name="name" required maxlength="120" placeholder="Dishes">
-                </label>
-                <label>
-                    Section
-                    <select name="section">
-                        {% if "General" not in folders %}
-                        <option value="General" selected>General</option>
-                        {% endif %}
-                        {% for folder in folders %}
-                        <option value="{{ folder }}" {% if folder == "General" %}selected{% endif %}>{{ folder }}</option>
-                        {% endfor %}
-                    </select>
-                </label>
-                <label>
-                    Points mode
-                    <select name="mode" id="preset-mode">
-                        <option value="formula">Formula</option>
-                        <option value="manual">Manual</option>
-                    </select>
-                </label>
-
-                <div id="formula-fields" class="mode-fields">
-                    <label>
-                        Usual task duration (minutes)
-                        <input type="number" name="usual_minutes" id="usual-minutes" min="0" step="0.25" value="1">
-                    </label>
-                    <label>
-                        Effort multiplier (points per minute)
-                        <input type="number" name="effort_multiplier" id="effort-multiplier" min="0" step="0.25" value="1">
-                    </label>
-                </div>
-
-                <label id="manual-fields" class="mode-fields" hidden>
-                    Manual points
-                    <input type="number" name="manual_points" id="manual-points" min="0" step="0.25" value="0">
-                </label>
-
-                <fieldset class="variants">
-                    <legend>Difficulty variants</legend>
-                    <div id="variant-rows">
-                        <div class="variant-row">
-                            <input type="text" name="variant_name" placeholder="Variant name">
-                            <input type="number" name="variant_multiplier" min="0" step="0.25" value="1" aria-label="Variant multiplier">
-                        </div>
-                    </div>
-                    <button type="button" class="secondary-button" id="add-variant">Add variant</button>
-                </fieldset>
-
-                <div class="points-preview" aria-live="polite">
-                    <span id="point-preview-label">Estimated points for usual duration</span>
-                    <strong id="point-preview">1</strong>
-                </div>
-                <button type="submit" class="primary-button">Save preset</button>
-            </form>
-
-            <section class="preset-list" aria-labelledby="preset-list-heading">
-                <h2 id="preset-list-heading">Registered task types</h2>
-                {% if presets %}
-                <div class="preset-cards">
-                    {% for preset in presets %}
-                    <article class="preset-card">
-                        <div>
-                            <h3>{{ preset.name }}</h3>
-                            <p>{{ preset.section }} · {{ preset.mode|title }} mode</p>
-                        </div>
-                        <strong>
-                            {% if preset.mode == "manual" %}
-                            {{ preset.manual_points }} pts
-                            {% else %}
-                            {{ preset.effort_multiplier }} pts/min · {{ preset.usual_minutes }} usual min · {{ preset.effort_multiplier * preset.usual_minutes }} estimated pts
-                            {% endif %}
-                        </strong>
-                        {% if preset.variants %}
-                        <ul>
-                            {% for variant in preset.variants %}
-                            <li>{{ variant.name }}: {{ variant.multiplier }}x</li>
-                            {% endfor %}
-                        </ul>
-                        {% endif %}
-                        <details class="preset-edit">
-                            <summary>Edit task type</summary>
-                            <form action="/settings/presets/{{ preset.id }}" method="post">
-                                <label>
-                                    Task name
-                                    <input type="text" name="name" value="{{ preset.name }}" required maxlength="120">
-                                </label>
-                                <label>
-                                    Folder
-                                    <select name="section">
-                                        {% if preset.section not in folders %}
-                                        <option value="{{ preset.section }}" selected>{{ preset.section }}</option>
-                                        {% endif %}
-                                        {% for folder in folders %}
-                                        <option value="{{ folder }}" {% if folder == preset.section %}selected{% endif %}>{{ folder }}</option>
-                                        {% endfor %}
-                                    </select>
-                                </label>
-                                <label>
-                                    Points mode
-                                    <select name="mode">
-                                        <option value="formula" {% if preset.mode == "formula" %}selected{% endif %}>Formula</option>
-                                        <option value="manual" {% if preset.mode == "manual" %}selected{% endif %}>Manual</option>
-                                    </select>
-                                </label>
-                                <label>Usual task duration (minutes)<input type="number" name="usual_minutes" min="0" step="0.25" value="{{ preset.usual_minutes }}"></label>
-                                <label>Effort multiplier (points per minute)<input type="number" name="effort_multiplier" min="0" step="0.25" value="{{ preset.effort_multiplier }}"></label>
-                                <label>Manual points<input type="number" name="manual_points" min="0" step="0.25" value="{{ preset.manual_points }}"></label>
-                                {% set variant_container = "edit-variants-" ~ preset.id %}
-                                <fieldset class="variants">
-                                    <legend>Difficulty variants</legend>
-                                    <div id="{{ variant_container }}">
-                                        {% for variant in preset.variants %}
-                                        <div class="variant-row">
-                                            <input type="hidden" name="variant_id" value="{{ variant.id }}">
-                                            <input type="text" name="variant_name" value="{{ variant.name }}" placeholder="Variant name">
-                                            <input type="number" name="variant_multiplier" min="0" step="0.25" value="{{ variant.multiplier }}" aria-label="Variant multiplier">
-                                            <button type="button" class="text-button remove-variant" aria-label="Remove {{ variant.name }}">Remove</button>
-                                        </div>
-                                        {% endfor %}
-                                    </div>
-                                    <button type="button" class="secondary-button add-edit-variant" data-target="{{ variant_container }}">Add variant</button>
-                                </fieldset>
-                                <button type="submit" class="primary-button">Save changes</button>
+                    {% if users %}
+                    <div class="settings-user-list">
+                        {% for user in users %}
+                        <div class="settings-user-row">
+                            <form action="/users/{{ user.id }}/rename" method="post" class="inline-create">
+                                <input type="hidden" name="return_to" value="/settings?section=general">
+                                <input type="text" name="display_name" required maxlength="80" value="{{ user.display_name }}" aria-label="Rename {{ user.display_name }}">
+                                <button type="submit" class="secondary-button compact-button">Rename</button>
                             </form>
-                        </details>
-                        <form action="/settings/presets/{{ preset.id }}/delete" method="post">
-                            <button type="submit" class="text-button">Remove</button>
+                            {% if user.id == active_user_id %}
+                            <span class="asset-current-label">Active</span>
+                            {% else %}
+                            <form action="/users/select" method="post">
+                                <input type="hidden" name="user_id" value="{{ user.id }}">
+                                <input type="hidden" name="return_to" value="/settings?section=general">
+                                <button type="submit" class="secondary-button compact-button">Use as</button>
+                            </form>
+                            {% endif %}
+                        </div>
+                        {% endfor %}
+                    </div>
+                    {% else %}
+                    <p class="empty-state">No user profiles created yet.</p>
+                    {% endif %}
+                </section>
+
+                <section class="settings-card">
+                    <h3>IP-to-user browser mappings</h3>
+                    <p>CODEX remembers which profile each client IP address last used. You can reassign or clear entries here.</p>
+                    {% if instance_settings.ip_users %}
+                    <div class="settings-user-list">
+                        {% for ip_addr, mapped_uid in instance_settings.ip_users.items() %}
+                        <div class="ip-mapping-row">
+                            <code>{{ ip_addr }}</code>
+                            <form action="/settings/general/ip-users" method="post" class="inline-create">
+                                <input type="hidden" name="ip_address" value="{{ ip_addr }}">
+                                <select name="user_id" aria-label="User for {{ ip_addr }}">
+                                    {% for user in users %}
+                                    <option value="{{ user.id }}" {% if user.id == mapped_uid %}selected{% endif %}>{{ user.display_name }}</option>
+                                    {% endfor %}
+                                </select>
+                                <button type="submit" class="secondary-button compact-button">Assign</button>
+                            </form>
+                            <form action="/settings/general/ip-users" method="post">
+                                <input type="hidden" name="ip_address" value="{{ ip_addr }}">
+                                <input type="hidden" name="user_id" value="">
+                                <button type="submit" class="text-button">Remove</button>
+                            </form>
+                        </div>
+                        {% endfor %}
+                    </div>
+                    {% else %}
+                    <p class="empty-state">No IP-to-user mappings recorded yet.</p>
+                    {% endif %}
+                    {% if users %}
+                    <form action="/settings/general/ip-users" method="post" class="inline-create">
+                        <input type="text" name="ip_address" required placeholder="Client IP (e.g. 192.168.1.25)">
+                        <select name="user_id" required aria-label="User profile">
+                            {% for user in users %}
+                            <option value="{{ user.id }}">{{ user.display_name }}</option>
+                            {% endfor %}
+                        </select>
+                        <button type="submit" class="secondary-button compact-button">Add mapping</button>
+                    </form>
+                    {% endif %}
+                </section>
+
+                <section class="settings-card">
+                    <h3>Setup &amp; instance info</h3>
+                    <form action="/settings/general/setup" method="post" class="stacked-form">
+                        <label class="blinders-checkbox-row">
+                            <input type="checkbox" name="setup_complete" value="true" {% if instance_settings.setup_complete %}checked{% endif %}>
+                            Mark initial setup as complete
+                        </label>
+                        <button type="submit" class="secondary-button compact-button">Save setup flag</button>
+                    </form>
+                    <dl class="instance-info-grid">
+                        <div><dt>Data directory</dt><dd><code>{{ data_dir_path }}</code></dd></div>
+                        <div><dt>Configured bind host</dt><dd><code>{{ bind_host }}</code></dd></div>
+                        <div><dt>Access mode</dt><dd><code>{{ instance_settings.access_mode }}</code></dd></div>
+                        <div><dt>Schema versions</dt><dd>settings v{{ instance_settings.schema_version }} · presets v{{ presets_schema_version }}</dd></div>
+                    </dl>
+                </section>
+            </div>
+
+            {% elif active_section == "lists-dashboards" %}
+            <div class="settings-heading">
+                <p class="eyebrow">Workspace</p>
+                <h1>Lists and Dashboards</h1>
+            </div>
+
+            {% if not has_active_user %}
+            <section class="settings-card">
+                <p class="empty-state">Create or select a user profile in General &amp; Profiles to configure lists and dashboards.</p>
+            </section>
+            {% else %}
+            <div class="view-settings-stack">
+                <section class="settings-card">
+                    <h3>Lists</h3>
+                    <p>All settings available in each list's &vellip; menu and dedicated list settings page.</p>
+                    {% for item in list_settings_items %}
+                    <details class="settings-item-panel">
+                        <summary>
+                            <div>
+                                <strong>{{ item.list_name }}</strong>
+                                <span>{{ item.subtitle }}</span>
+                            </div>
+                            <a class="secondary-button compact-button" href="{{ item.open_url }}">Open</a>
+                        </summary>
+                        <div class="settings-item-panel-body">
+                            {% set is_all_tasks = item.is_all_tasks %}
+                            {% set is_project_view = item.is_project_view %}
+                            {% set list_id = item.list_id %}
+                            {% set list_name = item.list_name %}
+                            {% set list_hidden_in_nav = item.list_hidden_in_nav %}
+                            {% set blinders_instance_enabled = item.blinders_instance_enabled %}
+                            {% set view_blinders_enabled = item.view_blinders_enabled %}
+                            {% set mapping_enabled = item.mapping_enabled %}
+                            {% set status_buttons_enabled = item.status_buttons_enabled %}
+                            {% set notes_enabled = item.notes_enabled %}
+                            {% set link_enabled = item.link_enabled %}
+                            {% set tags_enabled = item.tags_enabled %}
+                            {% set attributes_enabled = item.attributes_enabled %}
+                            {% set list_filter = item.list_filter %}
+                            {% set selected_project_id = item.selected_project_id %}
+                            {% set return_to = "/settings?section=lists-dashboards" %}
+                            {% set delete_return_to = "/settings?section=lists-dashboards" %}
+                            {% include "_list_settings_fields.html" %}
+                        </div>
+                    </details>
+                    {% endfor %}
+                </section>
+
+                <section class="settings-card">
+                    <h3>Dashboards</h3>
+                    <p>All settings available in each dashboard's &vellip; menu and dedicated dashboard settings page.</p>
+                    {% if dashboard_settings_items %}
+                    {% for item in dashboard_settings_items %}
+                    <details class="settings-item-panel">
+                        <summary>
+                            <div>
+                                <strong>{{ item.dashboard.name }}</strong>
+                                <span>Dashboard</span>
+                            </div>
+                            <a class="secondary-button compact-button" href="/dashboards/{{ item.dashboard.id }}">Open</a>
+                        </summary>
+                        <div class="settings-item-panel-body">
+                            {% set dashboard = item.dashboard %}
+                            {% set dashboard_hidden_in_nav = item.dashboard_hidden_in_nav %}
+                            {% set return_to = "/settings?section=lists-dashboards" %}
+                            {% set delete_return_to = "/settings?section=lists-dashboards" %}
+                            {% include "_dashboard_settings_fields.html" %}
+                        </div>
+                    </details>
+                    {% endfor %}
+                    {% else %}
+                    <p class="empty-state">No dashboards created yet.</p>
+                    {% endif %}
+                </section>
+            </div>
+            {% endif %}
+
+            {% elif active_section == "blinders" %}
+            <div class="settings-heading">
+                <p class="eyebrow">Workspace</p>
+                <h1>Blinders</h1>
+            </div>
+
+            <section class="blinders-management" aria-labelledby="blinders-management-heading">
+                <div class="blinders-management-heading">
+                    <div>
+                        <h2 id="blinders-management-heading">Instance &amp; scope availability</h2>
+                        <p>Enable or disable Blinders across the instance (hides the top-bar tab when off), or uncheck lists and projects where Blinders should stay hidden.</p>
+                    </div>
+                </div>
+                <form action="/settings/blinders" method="post" class="blinders-settings-form">
+                    <label class="blinders-checkbox-row blinders-instance-toggle">
+                        <input type="checkbox" name="enabled" value="true" {% if blinders_settings.enabled %}checked{% endif %}>
+                        Enable Blinders across instance
+                    </label>
+                    {% if has_active_user %}
+                    <div class="blinders-scope-grid">
+                        <fieldset class="blinders-scope-group">
+                            <legend>Show Blinders on lists</legend>
+                            <label class="blinders-checkbox-row">
+                                <input type="checkbox" name="allowed_list_ids" value="all" {% if "all" not in blinders_settings.disabled_list_ids %}checked{% endif %}>
+                                All Tasks
+                            </label>
+                            {% for todo_list in user_lists %}
+                            <label class="blinders-checkbox-row">
+                                <input type="checkbox" name="allowed_list_ids" value="{{ todo_list.id }}" {% if todo_list.id not in blinders_settings.disabled_list_ids %}checked{% endif %}>
+                                {{ todo_list.name }}
+                            </label>
+                            {% endfor %}
+                        </fieldset>
+                        <fieldset class="blinders-scope-group">
+                            <legend>Show Blinders on projects</legend>
+                            {% for project in user_projects %}
+                            <label class="blinders-checkbox-row">
+                                <input type="checkbox" name="allowed_project_ids" value="{{ project.id }}" {% if project.id not in blinders_settings.disabled_project_ids %}checked{% endif %}>
+                                {{ project.name }}
+                            </label>
+                            {% endfor %}
+                        </fieldset>
+                    </div>
+                    {% endif %}
+                    <button type="submit" class="secondary-button compact-button">Save Blinders settings</button>
+                </form>
+            </section>
+
+            {% elif active_section == "presets" %}
+            <div class="settings-heading">
+                <p class="eyebrow">Points &amp; Tracker</p>
+                <h1>Task Types &amp; Folders</h1>
+            </div>
+
+            <section class="folder-management" aria-labelledby="folder-management-heading">
+                <div class="folder-management-heading">
+                    <div>
+                        <h2 id="folder-management-heading">Task folders</h2>
+                        <p>These folders organize the task buttons on Log Points.</p>
+                    </div>
+                    <form action="/settings/folders" method="post" class="inline-create">
+                        <input type="text" name="name" required maxlength="80" placeholder="New folder name">
+                        <button type="submit" class="primary-button compact-button">Add folder</button>
+                    </form>
+                </div>
+                <div class="folder-list">
+                    {% for folder in folders %}
+                    <div class="folder-row">
+                        <form action="/settings/folders/rename" method="post" class="folder-rename-form">
+                            <input type="hidden" name="folder_name" value="{{ folder }}">
+                            <input type="text" name="new_name" value="{{ folder }}" required maxlength="80" aria-label="Rename {{ folder }}">
+                            <button type="submit" class="secondary-button">Rename</button>
                         </form>
-                    </article>
+                        <form action="/settings/folders/delete" method="post">
+                            <input type="hidden" name="folder_name" value="{{ folder }}">
+                            <button type="submit" class="text-button" {% if folder_counts[folder] %}disabled title="Move task types out of this folder first"{% endif %}>Delete{% if folder_counts[folder] %} ({{ folder_counts[folder] }}){% endif %}</button>
+                        </form>
+                    </div>
                     {% endfor %}
                 </div>
-                {% else %}
-                <p class="empty-state">No task types registered yet.</p>
-                {% endif %}
             </section>
-        </section>
-    </main>
+
+            <section class="settings-layout">
+                <form class="preset-form" action="/settings/presets" method="post">
+                    <h2>Register a task type</h2>
+                    <label>
+                        Task name
+                        <input type="text" name="name" required maxlength="120" placeholder="Dishes">
+                    </label>
+                    <label>
+                        Section
+                        <select name="section">
+                            {% if "General" not in folders %}
+                            <option value="General" selected>General</option>
+                            {% endif %}
+                            {% for folder in folders %}
+                            <option value="{{ folder }}" {% if folder == "General" %}selected{% endif %}>{{ folder }}</option>
+                            {% endfor %}
+                        </select>
+                    </label>
+                    <label>
+                        Points mode
+                        <select name="mode" id="preset-mode">
+                            <option value="formula">Formula</option>
+                            <option value="manual">Manual</option>
+                        </select>
+                    </label>
+
+                    <div id="formula-fields" class="mode-fields">
+                        <label>
+                            Usual task duration (minutes)
+                            <input type="number" name="usual_minutes" id="usual-minutes" min="0" step="0.25" value="1">
+                        </label>
+                        <label>
+                            Effort multiplier (points per minute)
+                            <input type="number" name="effort_multiplier" id="effort-multiplier" min="0" step="0.25" value="1">
+                        </label>
+                    </div>
+
+                    <label id="manual-fields" class="mode-fields" hidden>
+                        Manual points
+                        <input type="number" name="manual_points" id="manual-points" min="0" step="0.25" value="0">
+                    </label>
+
+                    <fieldset class="variants">
+                        <legend>Difficulty variants</legend>
+                        <div id="variant-rows">
+                            <div class="variant-row">
+                                <input type="text" name="variant_name" placeholder="Variant name">
+                                <input type="number" name="variant_multiplier" min="0" step="0.25" value="1" aria-label="Variant multiplier">
+                            </div>
+                        </div>
+                        <button type="button" class="secondary-button" id="add-variant">Add variant</button>
+                    </fieldset>
+
+                    <div class="points-preview" aria-live="polite">
+                        <span id="point-preview-label">Estimated points for usual duration</span>
+                        <strong id="point-preview">1</strong>
+                    </div>
+                    <button type="submit" class="primary-button">Save preset</button>
+                </form>
+
+                <section class="preset-list" aria-labelledby="preset-list-heading">
+                    <h2 id="preset-list-heading">Registered task types</h2>
+                    {% if presets %}
+                    <div class="preset-cards">
+                        {% for preset in presets %}
+                        <article class="preset-card">
+                            <div>
+                                <h3>{{ preset.name }}</h3>
+                                <p>{{ preset.section }} · {{ preset.mode|title }} mode</p>
+                            </div>
+                            <strong>
+                                {% if preset.mode == "manual" %}
+                                {{ preset.manual_points }} pts
+                                {% else %}
+                                {{ preset.effort_multiplier }} pts/min · {{ preset.usual_minutes }} usual min · {{ preset.effort_multiplier * preset.usual_minutes }} estimated pts
+                                {% endif %}
+                            </strong>
+                            {% if preset.variants %}
+                            <ul>
+                                {% for variant in preset.variants %}
+                                <li>{{ variant.name }}: {{ variant.multiplier }}x</li>
+                                {% endfor %}
+                            </ul>
+                            {% endif %}
+                            <details class="preset-edit">
+                                <summary>Edit task type</summary>
+                                <form action="/settings/presets/{{ preset.id }}" method="post">
+                                    <label>
+                                        Task name
+                                        <input type="text" name="name" value="{{ preset.name }}" required maxlength="120">
+                                    </label>
+                                    <label>
+                                        Folder
+                                        <select name="section">
+                                            {% if preset.section not in folders %}
+                                            <option value="{{ preset.section }}" selected>{{ preset.section }}</option>
+                                            {% endif %}
+                                            {% for folder in folders %}
+                                            <option value="{{ folder }}" {% if folder == preset.section %}selected{% endif %}>{{ folder }}</option>
+                                            {% endfor %}
+                                        </select>
+                                    </label>
+                                    <label>
+                                        Points mode
+                                        <select name="mode">
+                                            <option value="formula" {% if preset.mode == "formula" %}selected{% endif %}>Formula</option>
+                                            <option value="manual" {% if preset.mode == "manual" %}selected{% endif %}>Manual</option>
+                                        </select>
+                                    </label>
+                                    <label>Usual task duration (minutes)<input type="number" name="usual_minutes" min="0" step="0.25" value="{{ preset.usual_minutes }}"></label>
+                                    <label>Effort multiplier (points per minute)<input type="number" name="effort_multiplier" min="0" step="0.25" value="{{ preset.effort_multiplier }}"></label>
+                                    <label>Manual points<input type="number" name="manual_points" min="0" step="0.25" value="{{ preset.manual_points }}"></label>
+                                    {% set variant_container = "edit-variants-" ~ preset.id %}
+                                    <fieldset class="variants">
+                                        <legend>Difficulty variants</legend>
+                                        <div id="{{ variant_container }}">
+                                            {% for variant in preset.variants %}
+                                            <div class="variant-row">
+                                                <input type="hidden" name="variant_id" value="{{ variant.id }}">
+                                                <input type="text" name="variant_name" value="{{ variant.name }}" placeholder="Variant name">
+                                                <input type="number" name="variant_multiplier" min="0" step="0.25" value="{{ variant.multiplier }}" aria-label="Variant multiplier">
+                                                <button type="button" class="text-button remove-variant" aria-label="Remove {{ variant.name }}">Remove</button>
+                                            </div>
+                                            {% endfor %}
+                                        </div>
+                                        <button type="button" class="secondary-button add-edit-variant" data-target="{{ variant_container }}">Add variant</button>
+                                    </fieldset>
+                                    <button type="submit" class="primary-button">Save changes</button>
+                                </form>
+                            </details>
+                            <form action="/settings/presets/{{ preset.id }}/delete" method="post">
+                                <button type="submit" class="text-button">Remove</button>
+                            </form>
+                        </article>
+                        {% endfor %}
+                    </div>
+                    {% else %}
+                    <p class="empty-state">No task types registered yet.</p>
+                    {% endif %}
+                </section>
+            </section>
+
+            {% elif active_section == "matching" %}
+            <div class="settings-heading">
+                <p class="eyebrow">Points &amp; Tracker</p>
+                <h1>Matching &amp; Completion</h1>
+            </div>
+
+            <section class="settings-card">
+                <h3>Completion, matching &amp; sound behavior</h3>
+                <p>Configure server-owned undo hold timing, automatic preset matching sensitivity, and logging feedback.</p>
+                <form action="/settings/matching" method="post" class="stacked-form">
+                    <label>
+                        Completion &amp; rejection undo window (seconds)
+                        <input type="number" name="undo_window_seconds" min="0" max="60" step="0.5" required value="{{ instance_settings.undo_window_seconds }}">
+                    </label>
+                    <label>
+                        Auto-matcher minimum similarity score (0.0 to 1.0)
+                        <input type="number" name="matcher_min_score" min="0" max="1" step="0.05" required value="{{ instance_settings.matcher_min_score }}">
+                    </label>
+                    <label>
+                        Log Points slide animation delay (milliseconds)
+                        <input type="number" name="log_animation_delay_ms" min="0" max="10000" step="50" required value="{{ instance_settings.log_animation_delay_ms }}">
+                    </label>
+                    <div class="sound-toggle-row">
+                        <label class="blinders-checkbox-row">
+                            <input type="checkbox" name="log_sound_enabled" value="true" {% if instance_settings.log_sound_enabled %}checked{% endif %}>
+                            Play sound when logging points
+                        </label>
+                        <button type="button" class="secondary-button compact-button" id="preview-log-sound">Preview log sound</button>
+                    </div>
+                    <div class="sound-toggle-row">
+                        <label class="blinders-checkbox-row">
+                            <input type="checkbox" name="complete_sound_enabled" value="true" {% if instance_settings.complete_sound_enabled %}checked{% endif %}>
+                            Play sound when a task completion finishes
+                        </label>
+                        <button type="button" class="secondary-button compact-button" id="preview-complete-sound">Preview complete sound</button>
+                    </div>
+                    <button type="submit" class="primary-button compact-button">Save matching &amp; completion settings</button>
+                </form>
+            </section>
+
+            {% elif active_section == "sanity-check" %}
+            <div class="settings-heading">
+                <p class="eyebrow">Points &amp; Tracker</p>
+                <h1>Sanity Check</h1>
+            </div>
+
+            <section class="settings-card">
+                <h3>Break reminder settings</h3>
+                <p>These preferences are saved in <code>settings.json</code>. The live break banner and point tracking will be wired in Phase 10.</p>
+                <form action="/settings/sanity-check" method="post" class="stacked-form">
+                    <label class="blinders-checkbox-row">
+                        <input type="checkbox" name="enabled" value="true" {% if instance_settings.sanity_check.enabled %}checked{% endif %}>
+                        Enable sanity check break reminder
+                    </label>
+                    <label>
+                        Points threshold
+                        <input type="number" name="threshold" min="1" step="1" required value="{{ instance_settings.sanity_check.threshold }}">
+                    </label>
+                    <label>
+                        Reminder name
+                        <input type="text" name="name" required maxlength="120" value="{{ instance_settings.sanity_check.name }}">
+                    </label>
+                    <button type="submit" class="primary-button compact-button">Save sanity check settings</button>
+                </form>
+            </section>
+
+            {% elif active_section == "access" %}
+            <div class="settings-heading">
+                <p class="eyebrow">System</p>
+                <h1>Access &amp; Network</h1>
+            </div>
+
+            <section class="settings-card">
+                <h3>Access mode &amp; IP allow list</h3>
+                <p>Control which client addresses can reach this CODEX instance. Request checks update immediately; changing bind host (<code>127.0.0.1</code> vs <code>0.0.0.0</code>) takes effect after restarting the server.</p>
+                <form action="/settings/access" method="post" class="stacked-form">
+                    <label>
+                        Access mode
+                        <select name="access_mode">
+                            <option value="host_only" {% if instance_settings.access_mode == "host_only" %}selected{% endif %}>Host only (127.0.0.1)</option>
+                            <option value="allow_list" {% if instance_settings.access_mode == "allow_list" %}selected{% endif %}>IP allow list (0.0.0.0)</option>
+                        </select>
+                    </label>
+                    <label>
+                        Allowed IPs and CIDR ranges (one per line)
+                        <textarea name="allowed_ips" rows="5" placeholder="127.0.0.1&#10;192.168.1.0/24">{{ allowed_ips_text }}</textarea>
+                    </label>
+                    <button type="submit" class="primary-button compact-button">Save access settings</button>
+                </form>
+            </section>
+
+            {% elif active_section == "backups" %}
+            <div class="settings-heading">
+                <p class="eyebrow">System</p>
+                <h1>Backups &amp; Data</h1>
+            </div>
+
+            <section class="backup-management" aria-labelledby="backup-management-heading">
+                <div>
+                    <h2 id="backup-management-heading">Backups and data</h2>
+                    <p>ZIP archives are not encrypted. Restore replaces data after validation, keeps a safety backup, and accepts up to 1 GiB.</p>
+                </div>
+                <div class="backup-actions">
+                    <form action="/settings/backup" method="post">
+                        <button type="submit" class="secondary-button">Create backup</button>
+                    </form>
+                    <a class="secondary-button" href="/settings/export">Download export</a>
+                </div>
+                <form action="/settings/restore" method="post" enctype="multipart/form-data" class="restore-form">
+                    <label>
+                        Restore from ZIP
+                        <input type="file" name="archive" accept=".zip,application/zip" required>
+                    </label>
+                    <button
+                        type="submit"
+                        class="text-button"
+                        onclick="return confirm('This replaces the current data after validation. A safety backup will be created first. Continue?')">
+                        Restore and replace data
+                    </button>
+                </form>
+            </section>
+            {% endif %}
+        </main>
+    </div>
 
     <script>
         const mode = document.querySelector("#preset-mode");
-        const formulaFields = document.querySelector("#formula-fields");
-        const manualFields = document.querySelector("#manual-fields");
-        const preview = document.querySelector("#point-preview");
-        const previewLabel = document.querySelector("#point-preview-label");
-        const form = document.querySelector(".preset-form");
+        if (mode) {
+            const formulaFields = document.querySelector("#formula-fields");
+            const manualFields = document.querySelector("#manual-fields");
+            const preview = document.querySelector("#point-preview");
+            const previewLabel = document.querySelector("#point-preview-label");
+            const form = document.querySelector(".preset-form");
 
-        function updatePreview() {
-            let points = 0;
-            if (mode.value === "manual") {
-                points = Number(document.querySelector("#manual-points").value || 0);
-                previewLabel.textContent = "Manual points";
-            } else {
-                points =
-                    Number(document.querySelector("#usual-minutes").value || 0) *
-                    Number(document.querySelector("#effort-multiplier").value || 0);
-                previewLabel.textContent = "Estimated points for usual duration";
+            function updatePreview() {
+                let points = 0;
+                if (mode.value === "manual") {
+                    points = Number(document.querySelector("#manual-points").value || 0);
+                    previewLabel.textContent = "Manual points";
+                } else {
+                    points =
+                        Number(document.querySelector("#usual-minutes").value || 0) *
+                        Number(document.querySelector("#effort-multiplier").value || 0);
+                    previewLabel.textContent = "Estimated points for usual duration";
+                }
+                preview.textContent = new Intl.NumberFormat(undefined, {
+                    maximumFractionDigits: 2,
+                }).format(points);
             }
-            preview.textContent = new Intl.NumberFormat(undefined, {
-                maximumFractionDigits: 2,
-            }).format(points);
-        }
 
-        mode.addEventListener("change", () => {
-            const manual = mode.value === "manual";
-            formulaFields.hidden = manual;
-            manualFields.hidden = !manual;
-            updatePreview();
-        });
+            mode.addEventListener("change", () => {
+                const manual = mode.value === "manual";
+                formulaFields.hidden = manual;
+                manualFields.hidden = !manual;
+                updatePreview();
+            });
 
-        form.addEventListener("input", updatePreview);
+            form.addEventListener("input", updatePreview);
 
-        document.querySelector("#add-variant").addEventListener("click", () => {
-            const row = document.createElement("div");
-            row.className = "variant-row";
-            row.innerHTML =
-                '<input type="text" name="variant_name" placeholder="Variant name">' +
-                '<input type="number" name="variant_multiplier" min="0" step="0.25" value="1" aria-label="Variant multiplier">';
-            document.querySelector("#variant-rows").append(row);
-        });
-
-        document.querySelectorAll(".add-edit-variant").forEach((button) => {
-            button.addEventListener("click", () => {
+            document.querySelector("#add-variant").addEventListener("click", () => {
                 const row = document.createElement("div");
                 row.className = "variant-row";
                 row.innerHTML =
-                    '<input type="hidden" name="variant_id" value="">' +
                     '<input type="text" name="variant_name" placeholder="Variant name">' +
-                    '<input type="number" name="variant_multiplier" min="0" step="0.25" value="1" aria-label="Variant multiplier">' +
-                    '<button type="button" class="text-button remove-variant" aria-label="Remove variant">Remove</button>';
-                document.getElementById(button.dataset.target).append(row);
-                row.querySelector(".remove-variant").addEventListener("click", () => row.remove());
+                    '<input type="number" name="variant_multiplier" min="0" step="0.25" value="1" aria-label="Variant multiplier">';
+                document.querySelector("#variant-rows").append(row);
             });
+
+            document.querySelectorAll(".add-edit-variant").forEach((button) => {
+                button.addEventListener("click", () => {
+                    const row = document.createElement("div");
+                    row.className = "variant-row";
+                    row.innerHTML =
+                        '<input type="hidden" name="variant_id" value="">' +
+                        '<input type="text" name="variant_name" placeholder="Variant name">' +
+                        '<input type="number" name="variant_multiplier" min="0" step="0.25" value="1" aria-label="Variant multiplier">' +
+                        '<button type="button" class="text-button remove-variant" aria-label="Remove variant">Remove</button>';
+                    document.getElementById(button.dataset.target).append(row);
+                    row.querySelector(".remove-variant").addEventListener("click", () => row.remove());
+                });
+            });
+
+            document.querySelectorAll(".remove-variant").forEach((button) => {
+                button.addEventListener("click", () => button.closest(".variant-row").remove());
+            });
+        }
+
+        document.querySelectorAll(".filter-field-select").forEach((select) => {
+            const form = select.closest("form");
+            const textValue = form.querySelector(".filter-text-value");
+            const projectValue = form.querySelector(".filter-project-value");
+            const updateFilterValue = () => {
+                const isProject = select.value === "project_id";
+                textValue.hidden = isProject;
+                projectValue.hidden = !isProject;
+                const textInput = textValue.querySelector("input");
+                if (textInput) textInput.required = !isProject;
+            };
+            select.addEventListener("change", updateFilterValue);
+            updateFilterValue();
         });
 
-        document.querySelectorAll(".remove-variant").forEach((button) => {
-            button.addEventListener("click", () => button.closest(".variant-row").remove());
-        });
+        function playPreviewTone(frequency) {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (!AudioCtx) return;
+            const ctx = new AudioCtx();
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            const now = ctx.currentTime;
+            osc.frequency.value = frequency;
+            gain.gain.setValueAtTime(0.08, now);
+            gain.gain.linearRampToValueAtTime(0, now + 0.18);
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start(now);
+            osc.stop(now + 0.2);
+        }
+
+        document.querySelector("#preview-log-sound")?.addEventListener("click", () => playPreviewTone(880));
+        document.querySelector("#preview-complete-sound")?.addEventListener("click", () => playPreviewTone(660));
     </script>
 </body>
 </html>

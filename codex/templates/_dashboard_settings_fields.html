@@ -1,0 +1,45 @@
+<div class="view-settings-stack">
+    <section class="settings-card">
+        <h3>Dashboard identity</h3>
+        <form action="/dashboards/{{ dashboard.id }}/settings" method="post" class="stacked-form">
+            <input type="hidden" name="return_to" value="{{ return_to }}">
+            <input type="hidden" name="setting" value="name">
+            <label>
+                Dashboard name
+                <input type="text" name="value" required maxlength="120" value="{{ dashboard.name }}">
+            </label>
+            <button type="submit" class="secondary-button compact-button">Rename dashboard</button>
+        </form>
+    </section>
+
+    <section class="settings-card">
+        <h3>Navigation &amp; visibility</h3>
+        <div class="toggle-setting-row">
+            <div>
+                <strong>Top bar visibility</strong>
+                <p>{{ "Hidden from top bar" if dashboard_hidden_in_nav else "Visible in top bar" }}</p>
+            </div>
+            <form action="/dashboards/{{ dashboard.id }}/hide" method="post">
+                <input type="hidden" name="return_to" value="{{ return_to }}">
+                <input type="hidden" name="hidden" value="{{ 'false' if dashboard_hidden_in_nav else 'true' }}">
+                <button type="submit" class="secondary-button compact-button">
+                    {{ "Show in top bar" if dashboard_hidden_in_nav else "Hide in top bar" }}
+                </button>
+            </form>
+        </div>
+    </section>
+
+    <section class="settings-card settings-card-danger">
+        <h3>Delete dashboard</h3>
+        <p>Permanently removes this dashboard and its layout.</p>
+        <form action="/dashboards/{{ dashboard.id }}/delete" method="post">
+            <input type="hidden" name="return_to" value="{{ delete_return_to|default('/assets') }}">
+            <button
+                type="submit"
+                class="text-button danger-button"
+                onclick="return confirm('Delete this dashboard? This cannot be undone.')">
+                Delete dashboard
+            </button>
+        </form>
+    </section>
+</div>

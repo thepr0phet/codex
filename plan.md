@@ -2,7 +2,7 @@
 
 Project plan. A self-hosted to-do list and points tracker. Completing tasks earns points, and common tasks can be logged in one tap. Points feed rechargeable dashboards. Two independent instances run: a Docker instance at home and a script instance at work (Windows). Multiple users per instance, no login, IP allow list for access control.
 
-Status: **Draft v0.31, named CODEX (Configurable Organizer for Daily Execution)**
+Status: **Draft v0.32, named CODEX (Configurable Organizer for Daily Execution)**
 
 **Approval gate:** the CSV column structure (5.8) is approved. The folder structure (Section 14) is approved.
 
@@ -104,7 +104,7 @@ This behaves the same on a fresh Mac checkout from GitHub, the Docker volume, an
 
 - Multiple users per instance. Each log entry and task belongs to a user.
 - Each user has an immutable **UUIDv4 ID**. The display name is stored separately and must be case-insensitively unique, so renaming a user never breaks history. Logs and lists reference the user ID, never the name.
-- The initial user backend supports creating, listing, and renaming users. Deleting users is deferred so existing references are not broken.
+- The initial user backend supports creating, listing, and renaming users (renaming is exposed in Settings). Deleting users is deferred so existing references are not broken.
 - No login. The user picks their name in the UI. Anyone who can reach the server can switch users, so the allow list is the real security boundary.
 - Each user has their own lists, settings, and dashboards.
 - Each user has projects. Every task belongs to one project, defaulting to **Default**.
@@ -165,7 +165,7 @@ When logging, the user picks the preset, then chooses a variant if the preset de
 
 ### 5.5 Automatic matching
 
-- A flexible matcher (fuzzy or token-based) proposes a preset when a task is named.
+- A flexible matcher (fuzzy or token-based) proposes a preset when a task is named, using a configurable minimum similarity threshold (`matcher_min_score`, default `0.4`).
 - On each task row, an inline searchable preset-mapping dropdown (matching the width of the new-task project selector, positioned directly to the left of the status buttons/dropdown) displays the task's current mapping (`Unmapped` when unmapped) and saves changes immediately; suggested-preset text hints are not shown inline on the task row.
 - When mapping an unmapped task, the preset dropdown includes a search field for task types.
 - Completing a mapped task logs points automatically after the undo window expires.
@@ -239,7 +239,7 @@ A widget-based system, similar in spirit to Splunk dashboards but without querie
 - **User side:** users pick from available widgets, place them on a grid, set a time range, and choose which tasks or task types to include through simple filters.
 - The app does not provide any Today-specific view or preset time range.
 - Dashboards are per user and saved in JSON.
-- Users can create, hide, and delete their dashboards from the dashboard directory. Deletion requires confirmation.
+- Users can create, hide, rename, and delete their dashboards from the dashboard directory, from each dashboard's `⋮` menu and dedicated settings page, or from **Settings → Lists and Dashboards**. Deletion requires confirmation.
 - The widget library is extensible: adding a new widget should not require changes to the dashboard engine.
 
 ### 6.2 Data source
@@ -306,9 +306,9 @@ Users can add, remove, and rename columns and options. Column types: text, numbe
 ### 7.5 Multiple lists
 
 - Unlimited saved Lists filter the canonical All Tasks collection by project, tags, task fields, statuses, or custom attributes.
-- Each saved List can choose the project assigned to new tasks created from that view.
-- Each list can enable or disable point mapping.
-- Tags and custom attributes are optional per-view settings and are off by default.
+- Each saved List can be renamed, choose the project assigned to new tasks created from that view, enable or disable point mapping, configure status controls/notes/link/tags/attributes, toggle top-bar visibility, and toggle Blinders.
+- All Tasks supports per-view toggles (top-bar visibility, Blinders, preset mapping, status control style, notes, link, tags, and custom attributes) stored in the user's `settings.json`, without overriding individual saved Lists.
+- Every List (including All Tasks) and Dashboard has its own dedicated settings page, a synced `⋮` menu, and can also be configured from **Settings → Lists and Dashboards**.
 - Users can create and manage Projects, Dashboards, and Lists together on the Assets page. Overview is removed.
 - Deleting a saved List removes only the filter, not its tasks. All Tasks cannot be deleted.
 - The Default project cannot be renamed or deleted. Deleting another project moves its tasks and project-filter Lists to Default.
@@ -351,19 +351,20 @@ Stored in `settings.json`.
 - The top bar contains CODEX, the user's visible dashboards and Lists, a flexible divider, Assets, Log Points, Settings, and the profile control.
 - Assets combines Projects, Users, Dashboards, and Lists, in that order. The root route opens Assets; Overview is removed.
 - The Log Points navigation link is immediately left of Settings.
-- Feedback: log and complete sounds, animation delay (default 0.75 s), log animation style (slide or bullet, default slide), undo window (default 3 s)
-- Sanity check: enabled (default off), threshold (default 60 points), name (default "sanity check")
-- Blinders availability: instance-wide enabled/disabled toggle and per-list/per-project disablement (`blinders` in `settings.json`)
-- Access mode and IP allow list
+- Feedback: log and complete sound toggles (`log_sound_enabled`, `complete_sound_enabled`), animation delay (`log_animation_delay_ms`, default 750 ms / 0.75 s), undo window (`undo_window_seconds`, default 3 s), and auto-matcher minimum score (`matcher_min_score`, default 0.4). (Custom WAV uploads and bullet-mode log animation are deferred to Phase 11.)
+- Sanity check: enabled (default off), threshold (default 60 points), name (default "sanity check") — configurable in Settings; the break banner and live point tracking are deferred to Phase 10.
+- Blinders availability: instance-wide enabled/disabled toggle and per-list/per-project disablement (`blinders` in `settings.json`); when disabled instance-wide, Blinders is hidden from the top bar.
+- Access mode, IP allow list, IP-to-user browser mappings, user rename, and setup completion flag.
 
 ### 9.1 Settings page
 
-A dedicated settings page in the web app that exposes every setting listed above.
+A dedicated settings page in the web app organized with a large left navigation bar divided into labeled sections and horizontal dividers:
 
-- Settings are grouped by topic (appearance, feedback, sanity check, access, users).
-- Visual settings (theme, fonts, density, background) show a live preview where possible. Sounds and animation have preview buttons.
-- Each group can be reset to its defaults.
-- Per-list overrides are reachable from each list as well as from the settings page.
+- **Workspace:** *General & Profiles* (users create/switch/rename, IP-to-user mappings, setup flag, instance info), *Lists and Dashboards* (configure every existing List, All Tasks, and Dashboard using the exact same settings as their `⋮` menus and dedicated settings pages), and *Blinders*.
+- **Points & Tracker:** *Task Types & Folders*, *Matching & Completion* (undo window, matcher threshold, animation delay, sound toggles & previews), and *Sanity Check*.
+- **System:** *Access & Network* (host-only vs allow-list mode, IP/CIDR allow list) and *Backups & Data* (backup, export, restore).
+- Per-list and per-dashboard settings are reachable from each view's `⋮` menu, its own settings page, and **Settings → Lists and Dashboards**.
+- Themes, custom fonts, density, background images, and per-section reset remain deferred to Phase 11.
 - It works well on a phone.
 
 ### 9.2 Setup wizard
@@ -495,8 +496,12 @@ codex/
 │   │   ├── assets.html         # Projects, Dashboards, and Lists
 │   │   ├── navigation.html     # shared top bar
 │   │   ├── list.html           # individual and All Tasks views
+│   │   ├── list_settings.html  # per-list / All Tasks settings page
+│   │   ├── _list_settings_fields.html
 │   │   ├── lists.html          # list directory and visibility
 │   │   ├── dashboard.html      # individual dashboard
+│   │   ├── dashboard_settings.html # per-dashboard settings page
+│   │   ├── _dashboard_settings_fields.html
 │   │   ├── dashboards.html     # dashboard directory and visibility
 │   │   ├── points.html         # points logging and history
 │   │   └── settings.html       # preset registration and settings

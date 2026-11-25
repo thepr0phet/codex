@@ -10,11 +10,60 @@
     <main class="page-shell">
         <div class="page-heading">
             <div><p class="eyebrow">Dashboard</p><h1>{{ dashboard_name }}</h1></div>
+            <div class="list-heading-actions">
+                <details class="list-actions">
+                    <summary aria-label="Dashboard actions" title="Dashboard actions">&vellip;</summary>
+                    <div class="list-actions-menu">
+                        <a class="menu-link" href="/dashboards/{{ dashboard_id }}/settings">Dashboard settings</a>
+                        <form action="/dashboards/{{ dashboard_id }}/settings" method="post" class="list-rename-form">
+                            <input type="hidden" name="setting" value="name">
+                            <label for="menu-rename-dashboard">Dashboard name</label>
+                            <input id="menu-rename-dashboard" type="text" name="value" required maxlength="120" value="{{ dashboard_name }}">
+                            <button type="submit" class="text-button">Rename dashboard</button>
+                        </form>
+                        <form action="/dashboards/{{ dashboard_id }}/hide" method="post">
+                            <input type="hidden" name="return_to" value="/dashboards/{{ dashboard_id }}">
+                            <input type="hidden" name="hidden" value="{{ 'false' if dashboard_hidden_in_nav else 'true' }}">
+                            <button type="submit" class="text-button">
+                                {{ "Show in top bar" if dashboard_hidden_in_nav else "Hide in top bar" }}
+                            </button>
+                        </form>
+                        <form action="/dashboards/{{ dashboard_id }}/delete" method="post">
+                            <button
+                                type="submit"
+                                class="text-button"
+                                onclick="return confirm('Delete this dashboard? This cannot be undone.')">
+                                Delete dashboard
+                            </button>
+                        </form>
+                    </div>
+                </details>
+            </div>
         </div>
         <section class="dashboard-grid">
             <article class="widget-card"><h2>Points</h2><strong>0</strong></article>
             <article class="widget-card"><h2>Recent activity</h2><p>No entries yet</p></article>
         </section>
     </main>
+    <script>
+        const actionMenus = document.querySelectorAll(".list-actions");
+        document.addEventListener("click", (event) => {
+            actionMenus.forEach((menu) => {
+                if (menu.open && !menu.contains(event.target)) {
+                    menu.open = false;
+                }
+            });
+        });
+        document.addEventListener("keydown", (event) => {
+            if (event.key !== "Escape") return;
+            const openMenus = [...actionMenus].filter((menu) => menu.open);
+            if (!openMenus.length) return;
+            event.preventDefault();
+            openMenus.forEach((menu) => {
+                menu.open = false;
+            });
+            openMenus[openMenus.length - 1].querySelector("summary").focus();
+        });
+    </script>
 </body>
 </html>

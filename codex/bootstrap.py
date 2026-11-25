@@ -2,6 +2,7 @@
 
 import ipaddress
 import json
+import math
 import uuid
 from pathlib import Path
 from typing import Any
@@ -37,6 +38,11 @@ SETTINGS_DEFAULTS: dict[str, Any] = {
         "disabled_list_ids": [],
         "disabled_project_ids": [],
     },
+    "undo_window_seconds": 3.0,
+    "matcher_min_score": 0.4,
+    "log_animation_delay_ms": 750,
+    "log_sound_enabled": True,
+    "complete_sound_enabled": True,
 }
 USERS_DEFAULTS: dict[str, Any] = {"schema_version": 1, "users": []}
 PRESETS_DEFAULTS: dict[str, Any] = {
@@ -103,6 +109,28 @@ def _validate_settings(settings: dict[str, Any], path: Path) -> None:
                 isinstance(item, str) for item in items
             ):
                 raise BootstrapError(f"Invalid blinders.{key} value in {path}")
+    undo_window = settings.get("undo_window_seconds", 3.0)
+    if (
+        type(undo_window) not in (int, float)
+        or not math.isfinite(undo_window)
+        or undo_window < 0
+        or undo_window > 60
+    ):
+        raise BootstrapError(f"Invalid undo_window_seconds value in {path}")
+    matcher_min_score = settings.get("matcher_min_score", 0.4)
+    if (
+        type(matcher_min_score) not in (int, float)
+        or not math.isfinite(matcher_min_score)
+        or matcher_min_score < 0
+        or matcher_min_score > 1
+    ):
+        raise BootstrapError(f"Invalid matcher_min_score value in {path}")
+    log_delay = settings.get("log_animation_delay_ms", 750)
+    if type(log_delay) is not int or log_delay < 0 or log_delay > 10000:
+        raise BootstrapError(f"Invalid log_animation_delay_ms value in {path}")
+    for sound_key in ("log_sound_enabled", "complete_sound_enabled"):
+        if type(settings.get(sound_key, True)) is not bool:
+            raise BootstrapError(f"Invalid {sound_key} value in {path}")
 
 
 def _validate_collection(data: dict[str, Any], key: str, path: Path) -> None:

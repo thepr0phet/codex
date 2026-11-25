@@ -1,6 +1,7 @@
 """Server-owned task completion windows and outcome logging."""
 
 import logging
+import math
 from pathlib import Path
 from threading import Event
 from time import time
@@ -83,6 +84,13 @@ def set_task_status(
     normalized = status.strip().lower() if isinstance(status, str) else ""
     if normalized not in STATUS_VALUES:
         raise TodoListError(f"Status must be one of {', '.join(STATUS_VALUES)}")
+    if (
+        isinstance(undo_window_seconds, bool)
+        or type(undo_window_seconds) not in (int, float)
+        or not math.isfinite(undo_window_seconds)
+        or undo_window_seconds < 0
+    ):
+        raise CompletionError("Undo window must be a non-negative number")
     current_time = time() if now is None else now
     root = Path(data_dir)
     view = get_list(root, user_id, list_id)

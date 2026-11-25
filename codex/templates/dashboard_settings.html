@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{{ dashboard.name }} Settings - CODEX</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+</head>
+<body>
+    {% include "navigation.html" %}
+    <main class="page-shell">
+        <div class="page-heading">
+            <div>
+                <p class="eyebrow">Dashboard settings</p>
+                <h1>{{ dashboard.name }}</h1>
+            </div>
+            <a class="secondary-button" href="/dashboards/{{ dashboard.id }}">Back to {{ dashboard.name }}</a>
+        </div>
+
+        {% include "_dashboard_settings_fields.html" %}
+    </main>
+</body>
+</html>

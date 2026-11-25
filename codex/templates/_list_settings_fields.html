@@ -1,0 +1,208 @@
+<div class="view-settings-stack">
+    {% if not is_all_tasks %}
+    <section class="settings-card">
+        <h3>List identity</h3>
+        <form action="/lists/{{ list_id }}/settings" method="post" class="stacked-form">
+            <input type="hidden" name="return_to" value="{{ return_to }}">
+            <input type="hidden" name="setting" value="name">
+            <label>
+                List name
+                <input type="text" name="value" required maxlength="120" value="{{ list_name }}">
+            </label>
+            <button type="submit" class="secondary-button compact-button">Rename list</button>
+        </form>
+    </section>
+    {% endif %}
+
+    {% if not is_project_view %}
+    <section class="settings-card">
+        <h3>Navigation &amp; visibility</h3>
+        <div class="toggle-setting-row">
+            <div>
+                <strong>Top bar visibility</strong>
+                <p>{{ "Hidden from top bar" if list_hidden_in_nav else "Visible in top bar" }}</p>
+            </div>
+            <form action="{{ '/lists/all/hide' if is_all_tasks else '/lists/' ~ list_id ~ '/hide' }}" method="post">
+                <input type="hidden" name="return_to" value="{{ return_to }}">
+                <input type="hidden" name="hidden" value="{{ 'false' if list_hidden_in_nav else 'true' }}">
+                <button type="submit" class="secondary-button compact-button">
+                    {{ "Show in top bar" if list_hidden_in_nav else "Hide in top bar" }}
+                </button>
+            </form>
+        </div>
+
+        <div class="toggle-setting-row">
+            <div>
+                <strong>Blinders on this {{ "project" if is_project_view else "view" }}</strong>
+                <p>
+                    {% if not blinders_instance_enabled %}
+                    Blinders is disabled across the instance. Per-view preference is preserved.
+                    {% elif view_blinders_enabled %}
+                    Blinders checkboxes are shown on tasks in this view.
+                    {% else %}
+                    Blinders checkboxes are hidden on this view.
+                    {% endif %}
+                </p>
+            </div>
+            <form action="/lists/{{ list_id }}/settings" method="post">
+                <input type="hidden" name="return_to" value="{{ return_to }}">
+                {% if is_project_view %}
+                <input type="hidden" name="return_project_id" value="{{ selected_project_id }}">
+                {% endif %}
+                <input type="hidden" name="setting" value="blinders_enabled">
+                <input type="hidden" name="value" value="{{ 'false' if view_blinders_enabled else 'true' }}">
+                <button type="submit" class="secondary-button compact-button">
+                    {{ "Disable Blinders" if view_blinders_enabled else "Enable Blinders" }}
+                </button>
+            </form>
+        </div>
+    </section>
+    {% else %}
+    <section class="settings-card">
+        <h3>Blinders</h3>
+        <div class="toggle-setting-row">
+            <div>
+                <strong>Blinders on this project</strong>
+                <p>{{ "Enabled" if view_blinders_enabled else "Disabled" }}</p>
+            </div>
+            <form action="/lists/{{ list_id }}/settings" method="post">
+                <input type="hidden" name="return_to" value="{{ return_to }}">
+                <input type="hidden" name="return_project_id" value="{{ selected_project_id }}">
+                <input type="hidden" name="setting" value="blinders_enabled">
+                <input type="hidden" name="value" value="{{ 'false' if view_blinders_enabled else 'true' }}">
+                <button type="submit" class="secondary-button compact-button">
+                    {{ "Disable Blinders" if view_blinders_enabled else "Enable Blinders" }}
+                </button>
+            </form>
+        </div>
+    </section>
+    {% endif %}
+
+    {% if not is_all_tasks %}
+    {% set filter_fields = ["tag", "task_name", "status", "urgency", "blinders", "notes", "link", "preset_id", "project_id"] %}
+    <section class="settings-card">
+        <h3>Filter &amp; new tasks</h3>
+        <form action="/lists/{{ list_id }}/filter" method="post" class="stacked-form list-filter-settings-form">
+            <input type="hidden" name="return_to" value="{{ return_to }}">
+            <label>
+                Match field
+                <select name="filter_field" class="filter-field-select">
+                    <option value="tag" {% if list_filter.field == "tag" %}selected{% endif %}>Tag</option>
+                    <option value="task_name" {% if list_filter.field == "task_name" %}selected{% endif %}>Task name</option>
+                    <option value="attribute" {% if list_filter.field not in filter_fields %}selected{% endif %}>Custom attribute</option>
+                    <option value="project_id" {% if list_filter.field == "project_id" %}selected{% endif %}>Project</option>
+                    <option value="status" {% if list_filter.field == "status" %}selected{% endif %}>Status</option>
+                    <option value="urgency" {% if list_filter.field == "urgency" %}selected{% endif %}>Urgency</option>
+                    <option value="blinders" {% if list_filter.field == "blinders" %}selected{% endif %}>Blinders</option>
+                    <option value="notes" {% if list_filter.field == "notes" %}selected{% endif %}>Notes</option>
+                    <option value="link" {% if list_filter.field == "link" %}selected{% endif %}>Link</option>
+                    <option value="preset_id" {% if list_filter.field == "preset_id" %}selected{% endif %}>Task type</option>
+                </select>
+            </label>
+            <label>
+                Custom attribute name
+                <input type="text" name="filter_attribute" maxlength="80" placeholder="Attribute name" value="{{ list_filter.field[10:] if list_filter.field.startswith('attribute:') else list_filter.field if list_filter.field not in filter_fields else '' }}">
+            </label>
+            <label>
+                Match operator
+                <select name="filter_operator" aria-label="Filter matching">
+                    <option value="contains" {% if list_filter.operator == "contains" %}selected{% endif %}>Contains</option>
+                    <option value="equals" {% if list_filter.operator == "equals" %}selected{% endif %}>Equals</option>
+                </select>
+            </label>
+            <div class="filter-text-value" {% if list_filter.field == "project_id" %}hidden{% endif %}>
+                <label>
+                    Match value
+                    <input type="text" name="filter_value" maxlength="200" required value="{{ list_filter.value }}">
+                </label>
+            </div>
+            <div class="filter-project-value" {% if list_filter.field != "project_id" %}hidden{% endif %}>
+                <label>
+                    Project
+                    <select name="filter_project">
+                        {% for project in projects %}
+                        <option value="{{ project.id }}" {% if project.id == list_filter.value %}selected{% endif %}>{{ project.name }}</option>
+                        {% endfor %}
+                    </select>
+                </label>
+            </div>
+            <button type="submit" class="secondary-button compact-button">Save filter</button>
+        </form>
+
+        {% if list_filter.field != "project_id" %}
+        <form action="/lists/{{ list_id }}/settings" method="post" class="stacked-form">
+            <input type="hidden" name="return_to" value="{{ return_to }}">
+            <input type="hidden" name="setting" value="default_project_id">
+            <label>
+                Default project for new tasks
+                <select name="value" required>
+                    {% for project in projects %}
+                    <option value="{{ project.id }}" {% if project.id == selected_project_id %}selected{% endif %}>{{ project.name }}</option>
+                    {% endfor %}
+                </select>
+            </label>
+            <button type="submit" class="secondary-button compact-button">Save default project</button>
+        </form>
+        {% endif %}
+    </section>
+    {% endif %}
+
+    <section class="settings-card">
+        <h3>Task display &amp; mapping</h3>
+        <div class="toggle-setting-row">
+            <div>
+                <strong>Preset mapping</strong>
+                <p>{{ "Tasks auto-suggest and show preset mapping dropdowns" if mapping_enabled else "Preset mapping hidden for this view" }}</p>
+            </div>
+            <form action="/lists/{{ list_id }}/mapping" method="post">
+                <input type="hidden" name="return_to" value="{{ return_to }}">
+                <input type="hidden" name="mapping_enabled" value="{{ 'false' if mapping_enabled else 'true' }}">
+                <button type="submit" class="secondary-button compact-button">
+                    {{ "Disable mapping" if mapping_enabled else "Enable mapping" }}
+                </button>
+            </form>
+        </div>
+
+        {% for setting, enabled, title, description in [
+            ("status_buttons_enabled", status_buttons_enabled, "Colored status buttons", "Use quick colored buttons instead of a dropdown for task status."),
+            ("notes_enabled", notes_enabled, "Notes section", "Show an inline notes editor on each task row."),
+            ("link_enabled", link_enabled, "Link section", "Show an inline URL link editor on each task row."),
+            ("tags_enabled", tags_enabled, "Tags", "Show and edit comma-separated tags on tasks in this view."),
+            ("attributes_enabled", attributes_enabled, "Custom attributes", "Show and edit key=value attributes on tasks in this view.")
+        ] %}
+        <div class="toggle-setting-row">
+            <div>
+                <strong>{{ title }}</strong>
+                <p>{{ description }}</p>
+            </div>
+            <form action="/lists/{{ list_id }}/settings" method="post">
+                <input type="hidden" name="return_to" value="{{ return_to }}">
+                {% if is_project_view %}
+                <input type="hidden" name="return_project_id" value="{{ selected_project_id }}">
+                {% endif %}
+                <input type="hidden" name="setting" value="{{ setting }}">
+                <input type="hidden" name="value" value="{{ 'false' if enabled else 'true' }}">
+                <button type="submit" class="secondary-button compact-button">
+                    {{ "Disable" if enabled else "Enable" }}
+                </button>
+            </form>
+        </div>
+        {% endfor %}
+    </section>
+
+    {% if not is_all_tasks %}
+    <section class="settings-card settings-card-danger">
+        <h3>Delete list</h3>
+        <p>Removes this saved filter only. Tasks remain in All Tasks.</p>
+        <form action="/lists/{{ list_id }}/delete" method="post">
+            <input type="hidden" name="return_to" value="{{ delete_return_to|default('/assets') }}">
+            <button
+                type="submit"
+                class="text-button danger-button"
+                onclick="return confirm('Delete this saved filter? Tasks will remain in All Tasks.')">
+                Delete filter
+            </button>
+        </form>
+    </section>
+    {% endif %}
+</div>

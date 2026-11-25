@@ -14,7 +14,7 @@ from codex.services.presets import (
     calculate_preset_points,
     list_presets,
 )
-from codex.services.workspace import get_active_user_id
+from codex.services.workspace import get_active_user_id, get_instance_settings
 
 
 points_bp = Blueprint("points", __name__)
@@ -30,6 +30,7 @@ def _user_id():
 
 def _render_points(error: str | None = None, status: int = 200):
     user_id = _user_id()
+    instance_settings = get_instance_settings(_data())
     entries = [
         row
         for row in list_points_entries(_data())
@@ -39,6 +40,8 @@ def _render_points(error: str | None = None, status: int = 200):
         "points.html",
         presets=list_presets(_data()),
         entries=entries,
+        log_sound_enabled=instance_settings["log_sound_enabled"],
+        log_animation_delay_ms=instance_settings["log_animation_delay_ms"],
         error=error,
     ), status
 

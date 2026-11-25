@@ -699,10 +699,10 @@ def get_list(data_dir: str | Path, user_id: str, list_id: str) -> dict[str, Any]
             "schema_version": 1,
             "id": ALL_TASKS_ID,
             "name": "All Tasks",
-            "mapping_enabled": True,
-            "status_buttons_enabled": True,
-            "notes_enabled": False,
-            "link_enabled": False,
+            "mapping_enabled": settings["all_tasks_mapping_enabled"],
+            "status_buttons_enabled": settings["all_tasks_status_buttons_enabled"],
+            "notes_enabled": settings["all_tasks_notes_enabled"],
+            "link_enabled": settings["all_tasks_link_enabled"],
             "tags_enabled": settings["all_tasks_tags_enabled"],
             "attributes_enabled": settings["all_tasks_attributes_enabled"],
         }
@@ -713,6 +713,41 @@ def get_list(data_dir: str | Path, user_id: str, list_id: str) -> dict[str, Any]
     lists_dir = _user_lists_dir(root, user_id)
     document = _read_list(lists_dir / f"{list_id}.json", list_id)
     return _task_view(document, _read_tasks_document(root, user_id), list_id)
+
+
+def rename_list(
+    data_dir: str | Path,
+    user_id: str,
+    list_id: str,
+    name: str,
+) -> dict[str, Any]:
+    """Rename a saved list without modifying tasks or list ID."""
+    if list_id == ALL_TASKS_ID:
+        raise TodoListError("All Tasks cannot be renamed")
+    if not _is_uuid4(list_id):
+        raise TodoListNotFoundError(f"No list exists with ID {list_id!r}")
+    root = Path(data_dir)
+    _ensure_task_model(root, user_id)
+    cleaned_name = _clean_text(name, "List name")
+    lists_dir = _user_lists_dir(root, user_id)
+    updated: dict[str, Any] = {}
+
+    with file_lock(lists_dir):
+        for path in list_json_files(lists_dir):
+            existing = _read_list(path, path.stem)
+            if (
+                existing["id"] != list_id
+                and existing["name"].casefold() == cleaned_name.casefold()
+            ):
+                raise TodoListError(f"A list named {cleaned_name!r} already exists")
+
+        def apply(document: dict[str, Any]) -> dict[str, Any]:
+            document["name"] = cleaned_name
+            return document
+
+        document = update_list_document(root, user_id, list_id, apply)
+        updated.update(_task_view(document, _read_tasks_document(root, user_id), list_id))
+    return updated
 
 
 def delete_list(data_dir: str | Path, user_id: str, list_id: str) -> None:

@@ -61,10 +61,20 @@ class AppTestCase(unittest.TestCase):
         response = self.client.get("/settings")
 
         self.assertEqual(response.status_code, 200)
-        self.assertIn(b"Register a task type", response.data)
-        self.assertIn(b"Estimated points for usual duration", response.data)
-        self.assertIn(b"Download export", response.data)
-        self.assertIn(b"Restore and replace data", response.data)
+        self.assertIn(b"General &amp; Profiles", response.data)
+        self.assertIn(b"Lists and Dashboards", response.data)
+        self.assertIn(b"Task Types &amp; Folders", response.data)
+        self.assertIn(b"Access &amp; Network", response.data)
+
+        presets_response = self.client.get("/settings?section=presets")
+        self.assertEqual(presets_response.status_code, 200)
+        self.assertIn(b"Register a task type", presets_response.data)
+        self.assertIn(b"Estimated points for usual duration", presets_response.data)
+
+        backups_response = self.client.get("/settings?section=backups")
+        self.assertEqual(backups_response.status_code, 200)
+        self.assertIn(b"Download export", backups_response.data)
+        self.assertIn(b"Restore and replace data", backups_response.data)
 
     def test_assets_page_combines_projects_dashboards_and_lists(self):
         response = self.client.get("/assets")
@@ -101,7 +111,7 @@ class AppTestCase(unittest.TestCase):
         )
 
         self.assertEqual(create_response.status_code, 302)
-        settings_response = self.client.get("/settings")
+        settings_response = self.client.get("/settings?section=presets")
         self.assertIn(b"Dishes", settings_response.data)
         self.assertIn(b"Quick", settings_response.data)
 
@@ -112,7 +122,7 @@ class AppTestCase(unittest.TestCase):
             f"/settings/presets/{preset_id}/delete"
         )
         self.assertEqual(delete_response.status_code, 302)
-        after_delete = self.client.get("/settings").data
+        after_delete = self.client.get("/settings?section=presets").data
         self.assertIn(b"No task types registered yet.", after_delete)
         self.assertNotIn(b'class="preset-card"', after_delete)
 
@@ -1132,6 +1142,412 @@ class AppTestCase(unittest.TestCase):
         }
         self.assertTrue(stored_tasks[house_task["id"]]["blinders"])
         self.assertTrue(stored_tasks[work_task["id"]]["blinders"])
+
+    def test_instance_settings_services_and_validation(self):
+        from codex.bootstrap import BootstrapError, bootstrap_data
+        from codex.services.users import create_user
+        from codex.services.workspace import (
+            InstanceSettingsError,
+            get_instance_settings,
+            set_ip_user_mapping,
+            update_access_settings,
+            update_matching_feedback_settings,
+            update_sanity_check_settings,
+            update_setup_complete,
+        )
+        from codex.storage.json_store import update_json
+
+        user = create_user(self.app.config["DATA_DIR"], "Eli")
+        defaults = get_instance_settings(self.app.config["DATA_DIR"])
+        self.assertEqual(defaults["access_mode"], "host_only")
+        self.assertEqual(defaults["undo_window_seconds"], 3.0)
+        self.assertEqual(defaults["matcher_min_score"], 0.4)
+        self.assertEqual(defaults["log_animation_delay_ms"], 750)
+        self.assertTrue(defaults["log_sound_enabled"])
+        self.assertTrue(defaults["complete_sound_enabled"])
+
+        update_access_settings(
+            self.app.config["DATA_DIR"],
+            access_mode="allow_list",
+            allowed_ips=["192.168.1.10", "10.0.0.0/8", "192.168.1.10"],
+        )
+        update_sanity_check_settings(
+            self.app.config["DATA_DIR"],
+            enabled=True,
+            threshold=45,
+            name="Water break",
+        )
+        update_matching_feedback_settings(
+            self.app.config["DATA_DIR"],
+            undo_window_seconds=5.5,
+            matcher_min_score=0.65,
+            log_animation_delay_ms=500,
+            log_sound_enabled=False,
+            complete_sound_enabled=True,
+        )
+        update_setup_complete(self.app.config["DATA_DIR"], True)
+        set_ip_user_mapping(self.app.config["DATA_DIR"], "192.168.1.10", user["id"])
+
+        updated = get_instance_settings(self.app.config["DATA_DIR"])
+        self.assertEqual(updated["access_mode"], "allow_list")
+        self.assertEqual(updated["allowed_ips"], ["192.168.1.10", "10.0.0.0/8"])
+        self.assertEqual(
+            updated["sanity_check"],
+            {"enabled": True, "threshold": 45, "name": "Water break"},
+        )
+        self.assertEqual(updated["undo_window_seconds"], 5.5)
+        self.assertEqual(updated["matcher_min_score"], 0.65)
+        self.assertEqual(updated["log_animation_delay_ms"], 500)
+        self.assertFalse(updated["log_sound_enabled"])
+        self.assertTrue(updated["complete_sound_enabled"])
+        self.assertTrue(updated["setup_complete"])
+        self.assertEqual(updated["ip_users"]["192.168.1.10"], user["id"])
+
+        set_ip_user_mapping(self.app.config["DATA_DIR"], "192.168.1.10", None)
+        self.assertNotIn(
+            "192.168.1.10",
+            get_instance_settings(self.app.config["DATA_DIR"])["ip_users"],
+        )
+
+        with self.assertRaises(InstanceSettingsError):
+            update_access_settings(
+                self.app.config["DATA_DIR"],
+                access_mode="allow_list",
+                allowed_ips=["not-an-ip"],
+            )
+        with self.assertRaises(InstanceSettingsError):
+            update_matching_feedback_settings(
+                self.app.config["DATA_DIR"],
+                undo_window_seconds=3.0,
+                matcher_min_score=1.5,
+                log_animation_delay_ms=750,
+                log_sound_enabled=True,
+                complete_sound_enabled=True,
+            )
+
+        update_json(
+            Path(self.app.config["DATA_DIR"]) / "settings.json",
+            lambda doc: {**doc, "matcher_min_score": 2.0},
+        )
+        with self.assertRaises(BootstrapError):
+            bootstrap_data(self.app.config["DATA_DIR"])
+
+    def test_rename_user_list_dashboard_and_isolated_all_tasks_settings(self):
+        from codex.services.dashboards import (
+            DashboardError,
+            create_dashboard,
+            get_dashboard,
+            rename_dashboard,
+        )
+        from codex.services.presets import create_preset
+        from codex.services.todo_lists import (
+            TodoListError,
+            create_list,
+            get_list,
+            rename_list,
+        )
+        from codex.services.users import create_user, list_users
+        from codex.services.workspace import update_matching_feedback_settings
+
+        user = create_user(self.app.config["DATA_DIR"], "Eli")
+        create_user(self.app.config["DATA_DIR"], "Sam")
+        rename_resp = self.client.post(
+            f"/users/{user['id']}/rename",
+            data={"display_name": "Eleanor", "return_to": "/assets"},
+        )
+        self.assertEqual(rename_resp.status_code, 302)
+        self.assertEqual(rename_resp.headers["Location"], "/assets")
+        self.assertEqual(list_users(self.app.config["DATA_DIR"])[0]["display_name"], "Eleanor")
+
+        dup_resp = self.client.post(
+            f"/users/{user['id']}/rename",
+            data={"display_name": "sam", "return_to": "/assets"},
+        )
+        self.assertEqual(dup_resp.status_code, 302)
+        self.assertIn("member_error=", dup_resp.headers["Location"])
+
+        house = create_list(self.app.config["DATA_DIR"], user["id"], "House")
+        renamed_list = rename_list(
+            self.app.config["DATA_DIR"], user["id"], house["id"], "Home"
+        )
+        self.assertEqual(renamed_list["name"], "Home")
+        with self.assertRaises(TodoListError):
+            rename_list(self.app.config["DATA_DIR"], user["id"], "all", "Everything")
+
+        dash = create_dashboard(self.app.config["DATA_DIR"], user["id"], "Daily")
+        rename_dashboard(self.app.config["DATA_DIR"], user["id"], dash["id"], "Weekly")
+        self.assertEqual(
+            get_dashboard(self.app.config["DATA_DIR"], user["id"], dash["id"])["name"],
+            "Weekly",
+        )
+        with self.assertRaises(DashboardError):
+            rename_dashboard(self.app.config["DATA_DIR"], user["id"], dash["id"], " ")
+
+        # Enabling notes/link/status/mapping on All Tasks stays isolated from saved lists.
+        self.client.post(
+            "/lists/all/settings",
+            data={"setting": "notes_enabled", "value": "true", "return_to": "/lists/all"},
+        )
+        all_view = get_list(self.app.config["DATA_DIR"], user["id"], "all")
+        house_view = get_list(self.app.config["DATA_DIR"], user["id"], house["id"])
+        self.assertTrue(all_view["notes_enabled"])
+        self.assertFalse(house_view["notes_enabled"])
+
+        # Configured undo window and matcher threshold are honored by list routes.
+        create_preset(self.app.config["DATA_DIR"], "Dishes")
+        update_matching_feedback_settings(
+            self.app.config["DATA_DIR"],
+            undo_window_seconds=10.0,
+            matcher_min_score=0.95,
+            log_animation_delay_ms=750,
+            log_sound_enabled=True,
+            complete_sound_enabled=True,
+        )
+        self.client.post(
+            f"/lists/{house['id']}/tasks",
+            data={"task_name": "Wash dishes"},
+        )
+        task = get_list(self.app.config["DATA_DIR"], user["id"], house["id"])["tasks"][0]
+        self.assertEqual(task["preset_id"], "")
+        from time import time as now_seconds
+        before_complete = now_seconds()
+        status_resp = self.client.post(
+            f"/lists/{house['id']}/tasks/{task['id']}/status",
+            data={"status": "completed"},
+            headers={"X-Requested-With": "XMLHttpRequest"},
+        )
+        self.assertEqual(status_resp.status_code, 200)
+        pending = status_resp.json["pending_completion"]
+        self.assertGreaterEqual(pending["expires_at"] - before_complete, 9.0)
+
+    def test_list_and_dashboard_settings_pages_sync_with_three_dot_menus(self):
+        from codex.services.dashboards import create_dashboard, get_dashboard
+        from codex.services.todo_lists import create_list, get_list
+        from codex.services.users import create_user
+        from codex.services.workspace import (
+            get_profile_settings,
+            update_matching_feedback_settings,
+        )
+
+        user = create_user(self.app.config["DATA_DIR"], "Eli")
+        todo_list = create_list(self.app.config["DATA_DIR"], user["id"], "Errands")
+        dashboard = create_dashboard(self.app.config["DATA_DIR"], user["id"], "Overview")
+
+        # List 3-dot menu links to dedicated settings page and exposes synced actions.
+        list_page = self.client.get(f"/lists/{todo_list['id']}").get_data(as_text=True)
+        self.assertIn(f'href="/lists/{todo_list["id"]}/settings"', list_page)
+        self.assertIn('class="list-rename-form"', list_page)
+        self.assertIn("Hide in top bar", list_page)
+
+        # Dedicated list settings page updates name, top-bar visibility, and notes, keeping return_to.
+        settings_page = self.client.get(
+            f"/lists/{todo_list['id']}/settings"
+        ).get_data(as_text=True)
+        self.assertIn("List settings", settings_page)
+        self.assertIn("Rename list", settings_page)
+        self.assertIn("Notes section", settings_page)
+        self.assertIn("Delete filter", settings_page)
+
+        rename_resp = self.client.post(
+            f"/lists/{todo_list['id']}/settings",
+            data={
+                "setting": "name",
+                "value": "Weekend Errands",
+                "return_to": f"/lists/{todo_list['id']}/settings",
+            },
+        )
+        self.assertEqual(rename_resp.status_code, 302)
+        self.assertEqual(
+            rename_resp.headers["Location"], f"/lists/{todo_list['id']}/settings"
+        )
+        self.assertEqual(
+            get_list(self.app.config["DATA_DIR"], user["id"], todo_list["id"])["name"],
+            "Weekend Errands",
+        )
+
+        hide_resp = self.client.post(
+            f"/lists/{todo_list['id']}/hide",
+            data={"hidden": "true", "return_to": f"/lists/{todo_list['id']}/settings"},
+        )
+        self.assertEqual(hide_resp.status_code, 302)
+        self.assertEqual(
+            hide_resp.headers["Location"], f"/lists/{todo_list['id']}/settings"
+        )
+        self.assertIn(
+            todo_list["id"],
+            get_profile_settings(self.app.config["DATA_DIR"], user["id"])["hidden_lists"],
+        )
+
+        # All Tasks dedicated settings page and 3-dot parity.
+        all_settings = self.client.get("/lists/all/settings").get_data(as_text=True)
+        self.assertIn("All Tasks", all_settings)
+        self.assertIn("Notes section", all_settings)
+        self.assertNotIn("Delete filter", all_settings)
+
+        # Dashboard 3-dot menu and dedicated settings page.
+        dash_page = self.client.get(f"/dashboards/{dashboard['id']}").get_data(as_text=True)
+        self.assertIn(f'href="/dashboards/{dashboard["id"]}/settings"', dash_page)
+        self.assertIn("Rename dashboard", dash_page)
+        self.assertIn("Hide in top bar", dash_page)
+        self.assertIn("Delete dashboard", dash_page)
+
+        dash_settings = self.client.get(
+            f"/dashboards/{dashboard['id']}/settings"
+        ).get_data(as_text=True)
+        self.assertIn("Dashboard settings", dash_settings)
+        dash_rename = self.client.post(
+            f"/dashboards/{dashboard['id']}/settings",
+            data={
+                "setting": "name",
+                "value": "Weekly Points",
+                "return_to": f"/dashboards/{dashboard['id']}/settings",
+            },
+        )
+        self.assertEqual(dash_rename.status_code, 302)
+        self.assertEqual(
+            dash_rename.headers["Location"],
+            f"/dashboards/{dashboard['id']}/settings",
+        )
+        self.assertEqual(
+            get_dashboard(self.app.config["DATA_DIR"], user["id"], dashboard["id"])["name"],
+            "Weekly Points",
+        )
+
+        # Sound & animation settings flow into rendered list and points templates.
+        update_matching_feedback_settings(
+            self.app.config["DATA_DIR"],
+            undo_window_seconds=7.0,
+            matcher_min_score=0.4,
+            log_animation_delay_ms=1200,
+            log_sound_enabled=False,
+            complete_sound_enabled=False,
+        )
+        updated_list_page = self.client.get(f"/lists/{todo_list['id']}").get_data(as_text=True)
+        self.assertIn("const COMPLETE_SOUND_ENABLED = false;", updated_list_page)
+        self.assertIn('const UNDO_WINDOW_LABEL = "7";', updated_list_page)
+        updated_points_page = self.client.get("/points").get_data(as_text=True)
+        self.assertIn("const LOG_SOUND_ENABLED = false;", updated_points_page)
+        self.assertIn("const LOG_ANIMATION_DELAY_MS = 1200;", updated_points_page)
+
+    def test_revamped_settings_sidebar_sections_and_lists_dashboards_hub(self):
+        from codex.services.dashboards import create_dashboard, get_dashboard
+        from codex.services.todo_lists import create_list, get_list
+        from codex.services.users import create_user, list_users
+        from codex.services.workspace import get_instance_settings
+
+        user = create_user(self.app.config["DATA_DIR"], "Eli")
+        todo_list = create_list(self.app.config["DATA_DIR"], user["id"], "Chores")
+        dashboard = create_dashboard(self.app.config["DATA_DIR"], user["id"], "Stats")
+
+        general_page = self.client.get("/settings?section=general").get_data(as_text=True)
+        self.assertIn('class="settings-sidebar"', general_page)
+        self.assertIn('class="settings-sidebar-divider"', general_page)
+        self.assertIn("Workspace", general_page)
+        self.assertIn("Points &amp; Tracker", general_page)
+        self.assertIn("System", general_page)
+        self.assertIn('href="/settings?section=lists-dashboards"', general_page)
+
+        # General & Profiles: rename user, set IP mapping, mark setup complete.
+        self.client.post(
+            f"/users/{user['id']}/rename",
+            data={"display_name": "Eli W", "return_to": "/settings?section=general"},
+        )
+        self.assertEqual(list_users(self.app.config["DATA_DIR"])[0]["display_name"], "Eli W")
+        self.client.post(
+            "/settings/general/ip-users",
+            data={"ip_address": "10.0.0.5", "user_id": user["id"]},
+        )
+        self.client.post(
+            "/settings/general/setup",
+            data={"setup_complete": "true"},
+        )
+        instance = get_instance_settings(self.app.config["DATA_DIR"])
+        self.assertEqual(instance["ip_users"]["10.0.0.5"], user["id"])
+        self.assertTrue(instance["setup_complete"])
+
+        # Lists and Dashboards hub configures list and dashboard with matching settings.
+        hub_page = self.client.get("/settings?section=lists-dashboards").get_data(
+            as_text=True
+        )
+        self.assertIn("All Tasks", hub_page)
+        self.assertIn("Chores", hub_page)
+        self.assertIn("Stats", hub_page)
+        self.assertIn("Notes section", hub_page)
+        self.assertIn("Rename dashboard", hub_page)
+
+        hub_list_save = self.client.post(
+            f"/lists/{todo_list['id']}/settings",
+            data={
+                "setting": "notes_enabled",
+                "value": "true",
+                "return_to": "/settings?section=lists-dashboards",
+            },
+        )
+        self.assertEqual(hub_list_save.status_code, 302)
+        self.assertEqual(
+            hub_list_save.headers["Location"], "/settings?section=lists-dashboards"
+        )
+        self.assertTrue(
+            get_list(self.app.config["DATA_DIR"], user["id"], todo_list["id"])["notes_enabled"]
+        )
+
+        hub_dash_save = self.client.post(
+            f"/dashboards/{dashboard['id']}/settings",
+            data={
+                "setting": "name",
+                "value": "Daily Stats",
+                "return_to": "/settings?section=lists-dashboards",
+            },
+        )
+        self.assertEqual(hub_dash_save.status_code, 302)
+        self.assertEqual(
+            hub_dash_save.headers["Location"], "/settings?section=lists-dashboards"
+        )
+        self.assertEqual(
+            get_dashboard(self.app.config["DATA_DIR"], user["id"], dashboard["id"])["name"],
+            "Daily Stats",
+        )
+
+        # Matching, Sanity Check, and Access settings forms persist cleanly.
+        self.client.post(
+            "/settings/matching",
+            data={
+                "undo_window_seconds": "4.5",
+                "matcher_min_score": "0.55",
+                "log_animation_delay_ms": "900",
+                "complete_sound_enabled": "true",
+            },
+        )
+        self.client.post(
+            "/settings/sanity-check",
+            data={"enabled": "true", "threshold": "90", "name": "Stretch"},
+        )
+        bad_access = self.client.post(
+            "/settings/access",
+            data={"access_mode": "allow_list", "allowed_ips": "bad-ip"},
+        )
+        self.assertEqual(bad_access.status_code, 400)
+        self.client.post(
+            "/settings/access",
+            data={
+                "access_mode": "allow_list",
+                "allowed_ips": "127.0.0.1\n192.168.1.0/24",
+            },
+        )
+        updated = get_instance_settings(self.app.config["DATA_DIR"])
+        self.assertEqual(updated["undo_window_seconds"], 4.5)
+        self.assertEqual(updated["matcher_min_score"], 0.55)
+        self.assertEqual(updated["log_animation_delay_ms"], 900)
+        self.assertFalse(updated["log_sound_enabled"])
+        self.assertTrue(updated["complete_sound_enabled"])
+        self.assertEqual(
+            updated["sanity_check"],
+            {"enabled": True, "threshold": 90, "name": "Stretch"},
+        )
+        self.assertEqual(updated["access_mode"], "allow_list")
+        self.assertEqual(updated["allowed_ips"], ["127.0.0.1", "192.168.1.0/24"])
+        self.assertEqual(self.app.config["ACCESS_MODE"], "allow_list")
+        self.assertEqual(self.app.config["BIND_HOST"], "0.0.0.0")
 
 
 if __name__ == "__main__":
