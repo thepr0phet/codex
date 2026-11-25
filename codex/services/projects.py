@@ -209,12 +209,14 @@ def delete_project(data_dir: str | Path, user_id: str, project_id: str) -> None:
     if project.get("is_default"):
         raise ProjectError("The Default project cannot be deleted")
     default_project_id = get_default_project_id(data_dir, user_id)
+    from codex.services.presets import reassign_project_presets
     from codex.services.todo_lists import (
         list_lists,
         reassign_project_tasks,
         update_list_document,
     )
 
+    reassign_project_presets(data_dir, project_id, "")
     reassign_project_tasks(
         data_dir,
         user_id,

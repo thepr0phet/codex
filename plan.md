@@ -2,7 +2,7 @@
 
 Project plan. A self-hosted to-do list and points tracker. Completing tasks earns points, and common tasks can be logged in one tap. Points feed rechargeable dashboards. Two independent instances run: a Docker instance at home and a script instance at work (Windows). Multiple users per instance, no login, IP allow list for access control.
 
-Status: **Draft v0.32, named CODEX (Configurable Organizer for Daily Execution)**
+Status: **Draft v0.33, named CODEX (Configurable Organizer for Daily Execution)**
 
 **Approval gate:** the CSV column structure (5.8) is approved. The folder structure (Section 14) is approved.
 
@@ -156,12 +156,12 @@ When logging, the user picks the preset, then chooses a variant if the preset de
 ### 5.4 Predefined tasks (presets)
 
 - One-tap logging for common tasks.
-- Each preset belongs to a named section (default `"General"`); the Log Points task wall groups buttons by section.
-- Task folders are managed in Settings and are the same groups used on the Log Points wall. Folders can be renamed; a folder can only be deleted when it is empty.
-- Existing presets migrate to schema version 4, with folders created from their task-wall sections and the old base value reinterpreted as usual minutes.
+- Each preset belongs to a **Project** (defaulting to **Default**); the Log Points task wall groups buttons by Project.
+- Projects are created, renamed, and deleted on **Assets**. Deleting a non-default Project moves its presets back to **Default** (alongside its tasks and project-filter Lists).
+- Existing presets migrate to schema version 5, dropping legacy task folders and `section` in favor of `project_id` (defaulting migrated presets to **Default**).
 - Settings can edit existing presets without changing their IDs.
 - Edit or remove any time. Past log entries keep their recorded points.
-- Presets are shared by all users on the instance.
+- Presets are shared by all users on the instance (if a preset references a project ID not present in the active user's Projects, it falls back under **Default**).
 
 ### 5.5 Automatic matching
 
@@ -361,7 +361,7 @@ Stored in `settings.json`.
 A dedicated settings page in the web app organized with a large left navigation bar divided into labeled sections and horizontal dividers:
 
 - **Workspace:** *General & Profiles* (users create/switch/rename, IP-to-user mappings, setup flag, instance info), *Lists and Dashboards* (configure every existing List, All Tasks, and Dashboard using the exact same settings as their `⋮` menus and dedicated settings pages), and *Blinders*.
-- **Points & Tracker:** *Task Types & Folders*, *Matching & Completion* (undo window, matcher threshold, animation delay, sound toggles & previews), and *Sanity Check*.
+- **Points & Tracker:** *Task Types*, *Matching & Completion* (undo window, matcher threshold, animation delay, sound toggles & previews), and *Sanity Check*.
 - **System:** *Access & Network* (host-only vs allow-list mode, IP/CIDR allow list) and *Backups & Data* (backup, export, restore).
 - Per-list and per-dashboard settings are reachable from each view's `⋮` menu, its own settings page, and **Settings → Lists and Dashboards**.
 - Themes, custom fonts, density, background images, and per-section reset remain deferred to Phase 11.
@@ -513,7 +513,7 @@ codex/
 ├── data/                       # runtime data, never in git; created by bootstrap; the Docker volume
 │   ├── settings.json           # access mode, allow list, global defaults
 │   ├── users.json              # user IDs and display names
-│   ├── presets.json            # shared presets and task folders (schema version 4)
+│   ├── presets.json            # shared presets (schema version 5)
 │   ├── points-log.csv
 │   ├── task-outcomes.csv
 │   ├── users/

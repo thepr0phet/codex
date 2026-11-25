@@ -3,6 +3,8 @@ import unittest
 from pathlib import Path
 
 from codex import create_app
+from codex.bootstrap import bootstrap_data
+from codex.services.presets import create_preset, list_presets
 from codex.services.projects import (
     DEFAULT_PROJECT_NAME,
     ProjectError,
@@ -57,12 +59,24 @@ class ProjectTestCase(unittest.TestCase):
             "Tidy kitchen",
             project_id=project["id"],
         )
+        bootstrap_data(self.data_dir)
+        preset = create_preset(
+            self.data_dir,
+            "Sweep floors",
+            project_id=project["id"],
+        )
 
         delete_project(self.data_dir, self.user["id"], project["id"])
 
         self.assertEqual(
             get_list(self.data_dir, self.user["id"], "all")["tasks"][0]["project_id"],
             default_id,
+        )
+        self.assertEqual(
+            next(item for item in list_presets(self.data_dir) if item["id"] == preset["id"])[
+                "project_id"
+            ],
+            "",
         )
         saved_view = get_list(self.data_dir, self.user["id"], project_view["id"])
         self.assertEqual(saved_view["filter"]["value"], default_id)

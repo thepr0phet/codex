@@ -120,6 +120,20 @@ def _migrate_presets_v3_to_v4(document: dict[str, Any]) -> dict[str, Any]:
     return document
 
 
+def _migrate_presets_v4_to_v5(document: dict[str, Any]) -> dict[str, Any]:
+    """Replace legacy preset folders/sections with per-preset Project IDs."""
+    document.pop("folders", None)
+    presets = document.get("presets")
+    if isinstance(presets, list):
+        for preset in presets:
+            if isinstance(preset, dict):
+                preset.pop("section", None)
+                project_id = preset.get("project_id")
+                preset["project_id"] = project_id if isinstance(project_id, str) else ""
+    return document
+
+
 register_migration("presets", 1, _migrate_presets_v1_to_v2)
 register_migration("presets", 2, _migrate_presets_v2_to_v3)
 register_migration("presets", 3, _migrate_presets_v3_to_v4)
+register_migration("presets", 4, _migrate_presets_v4_to_v5)

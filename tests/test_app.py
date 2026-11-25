@@ -63,13 +63,15 @@ class AppTestCase(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn(b"General &amp; Profiles", response.data)
         self.assertIn(b"Lists and Dashboards", response.data)
-        self.assertIn(b"Task Types &amp; Folders", response.data)
+        self.assertIn(b"Task Types", response.data)
+        self.assertNotIn(b"Task Types &amp; Folders", response.data)
         self.assertIn(b"Access &amp; Network", response.data)
 
         presets_response = self.client.get("/settings?section=presets")
         self.assertEqual(presets_response.status_code, 200)
         self.assertIn(b"Register a task type", presets_response.data)
         self.assertIn(b"Estimated points for usual duration", presets_response.data)
+        self.assertNotIn(b"Task folders", presets_response.data)
 
         backups_response = self.client.get("/settings?section=backups")
         self.assertEqual(backups_response.status_code, 200)
@@ -126,15 +128,19 @@ class AppTestCase(unittest.TestCase):
         self.assertIn(b"No task types registered yet.", after_delete)
         self.assertNotIn(b'class="preset-card"', after_delete)
 
-    def test_settings_gui_edits_presets_and_manages_task_folders(self):
-        from codex.services.presets import create_preset, list_folders, list_presets
+    def test_settings_gui_assigns_presets_to_projects_and_removes_folder_routes(self):
+        from codex.services.presets import create_preset, list_presets
+        from codex.services.projects import create_project, delete_project, rename_project
+        from codex.services.users import create_user
 
+        user = create_user(self.app.config["DATA_DIR"], "Eli")
+        chores = create_project(self.app.config["DATA_DIR"], user["id"], "Chores")
         preset = create_preset(self.app.config["DATA_DIR"], "Dishes")
-        folder_response = self.client.post(
-            "/settings/folders",
-            data={"name": "Chores"},
+
+        self.assertEqual(
+            self.client.post("/settings/folders", data={"name": "Legacy"}).status_code,
+            404,
         )
-        self.assertEqual(folder_response.status_code, 302)
 
         edit_response = self.client.post(
             f"/settings/presets/{preset['id']}",
@@ -144,22 +150,25 @@ class AppTestCase(unittest.TestCase):
                 "usual_minutes": "2",
                 "effort_multiplier": "1.5",
                 "manual_points": "0",
-                "section": "Chores",
+                "project_id": chores["id"],
             },
         )
         self.assertEqual(edit_response.status_code, 302)
         updated = list_presets(self.app.config["DATA_DIR"])[0]
         self.assertEqual(updated["id"], preset["id"])
         self.assertEqual(updated["name"], "Wash dishes")
-        self.assertEqual(updated["section"], "Chores")
+        self.assertEqual(updated["project_id"], chores["id"])
 
-        rename_response = self.client.post(
-            "/settings/folders/rename",
-            data={"folder_name": "Chores", "new_name": "Home"},
-        )
-        self.assertEqual(rename_response.status_code, 302)
-        self.assertEqual(list_presets(self.app.config["DATA_DIR"])[0]["section"], "Home")
-        self.assertIn("Home", list_folders(self.app.config["DATA_DIR"]))
+        rename_project(self.app.config["DATA_DIR"], user["id"], chores["id"], "Home")
+        settings_markup = self.client.get("/settings?section=presets").get_data(as_text=True)
+        self.assertIn("Home · Formula mode", settings_markup)
+        points_markup = self.client.get("/points").get_data(as_text=True)
+        self.assertIn(">Home</h2>", points_markup)
+
+        delete_project(self.app.config["DATA_DIR"], user["id"], chores["id"])
+        self.assertEqual(list_presets(self.app.config["DATA_DIR"])[0]["project_id"], "")
+        points_after_delete = self.client.get("/points").get_data(as_text=True)
+        self.assertIn(">Default</h2>", points_after_delete)
 
     def test_log_points_link_is_immediately_before_settings(self):
         markup = self.client.get("/points").get_data(as_text=True)
@@ -880,18 +889,19 @@ class AppTestCase(unittest.TestCase):
         self.assertEqual(dashboard_response.headers["Location"], "/assets")
 
     def test_points_gui_logs_formula_entry(self):
-        from codex.services.presets import create_folder, create_preset
+        from codex.services.presets import create_preset
+        from codex.services.projects import create_project
         from codex.services.users import create_user
         from codex.services.points import list_points_entries
 
-        create_user(self.app.config["DATA_DIR"], "Eli")
-        create_folder(self.app.config["DATA_DIR"], "Chores")
+        user = create_user(self.app.config["DATA_DIR"], "Eli")
+        chores = create_project(self.app.config["DATA_DIR"], user["id"], "Chores")
         preset = create_preset(
             self.app.config["DATA_DIR"],
             "Dishes",
             usual_minutes=2,
             effort_multiplier=2,
-            section="Chores",
+            project_id=chores["id"],
         )
         response = self.client.post(
             "/points",

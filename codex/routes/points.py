@@ -12,8 +12,10 @@ from codex.services.points import (
 from codex.services.presets import (
     PresetError,
     calculate_preset_points,
+    group_presets_by_project,
     list_presets,
 )
+from codex.services.projects import list_projects
 from codex.services.workspace import get_active_user_id, get_instance_settings
 
 
@@ -31,6 +33,8 @@ def _user_id():
 def _render_points(error: str | None = None, status: int = 200):
     user_id = _user_id()
     instance_settings = get_instance_settings(_data())
+    presets = list_presets(_data())
+    projects = list_projects(_data(), user_id) if user_id else []
     entries = [
         row
         for row in list_points_entries(_data())
@@ -38,7 +42,8 @@ def _render_points(error: str | None = None, status: int = 200):
     ] if user_id else []
     return render_template(
         "points.html",
-        presets=list_presets(_data()),
+        presets=presets,
+        preset_groups=group_presets_by_project(presets, projects),
         entries=entries,
         log_sound_enabled=instance_settings["log_sound_enabled"],
         log_animation_delay_ms=instance_settings["log_animation_delay_ms"],

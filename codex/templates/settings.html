@@ -27,7 +27,7 @@
 
             <div class="settings-sidebar-group">
                 <p class="settings-sidebar-label">Points &amp; Tracker</p>
-                <a class="settings-sidebar-link" href="/settings?section=presets" {% if active_section == "presets" %}aria-current="page"{% endif %}>Task Types &amp; Folders</a>
+                <a class="settings-sidebar-link" href="/settings?section=presets" {% if active_section == "presets" %}aria-current="page"{% endif %}>Task Types</a>
                 <a class="settings-sidebar-link" href="/settings?section=matching" {% if active_section == "matching" %}aria-current="page"{% endif %}>Matching &amp; Completion</a>
                 <a class="settings-sidebar-link" href="/settings?section=sanity-check" {% if active_section == "sanity-check" %}aria-current="page"{% endif %}>Sanity Check</a>
             </div>
@@ -277,36 +277,8 @@
             {% elif active_section == "presets" %}
             <div class="settings-heading">
                 <p class="eyebrow">Points &amp; Tracker</p>
-                <h1>Task Types &amp; Folders</h1>
+                <h1>Task Types</h1>
             </div>
-
-            <section class="folder-management" aria-labelledby="folder-management-heading">
-                <div class="folder-management-heading">
-                    <div>
-                        <h2 id="folder-management-heading">Task folders</h2>
-                        <p>These folders organize the task buttons on Log Points.</p>
-                    </div>
-                    <form action="/settings/folders" method="post" class="inline-create">
-                        <input type="text" name="name" required maxlength="80" placeholder="New folder name">
-                        <button type="submit" class="primary-button compact-button">Add folder</button>
-                    </form>
-                </div>
-                <div class="folder-list">
-                    {% for folder in folders %}
-                    <div class="folder-row">
-                        <form action="/settings/folders/rename" method="post" class="folder-rename-form">
-                            <input type="hidden" name="folder_name" value="{{ folder }}">
-                            <input type="text" name="new_name" value="{{ folder }}" required maxlength="80" aria-label="Rename {{ folder }}">
-                            <button type="submit" class="secondary-button">Rename</button>
-                        </form>
-                        <form action="/settings/folders/delete" method="post">
-                            <input type="hidden" name="folder_name" value="{{ folder }}">
-                            <button type="submit" class="text-button" {% if folder_counts[folder] %}disabled title="Move task types out of this folder first"{% endif %}>Delete{% if folder_counts[folder] %} ({{ folder_counts[folder] }}){% endif %}</button>
-                        </form>
-                    </div>
-                    {% endfor %}
-                </div>
-            </section>
 
             <section class="settings-layout">
                 <form class="preset-form" action="/settings/presets" method="post">
@@ -316,13 +288,13 @@
                         <input type="text" name="name" required maxlength="120" placeholder="Dishes">
                     </label>
                     <label>
-                        Section
-                        <select name="section">
-                            {% if "General" not in folders %}
-                            <option value="General" selected>General</option>
-                            {% endif %}
-                            {% for folder in folders %}
-                            <option value="{{ folder }}" {% if folder == "General" %}selected{% endif %}>{{ folder }}</option>
+                        Project
+                        <select name="project_id">
+                            <option value="" selected>Default</option>
+                            {% for project in projects %}
+                                {% if not project.is_default %}
+                                <option value="{{ project.id }}">{{ project.name }}</option>
+                                {% endif %}
                             {% endfor %}
                         </select>
                     </label>
@@ -376,7 +348,7 @@
                         <article class="preset-card">
                             <div>
                                 <h3>{{ preset.name }}</h3>
-                                <p>{{ preset.section }} · {{ preset.mode|title }} mode</p>
+                                <p>{{ preset_project_names[preset.id] }} · {{ preset.mode|title }} mode</p>
                             </div>
                             <strong>
                                 {% if preset.mode == "manual" %}
@@ -400,13 +372,14 @@
                                         <input type="text" name="name" value="{{ preset.name }}" required maxlength="120">
                                     </label>
                                     <label>
-                                        Folder
-                                        <select name="section">
-                                            {% if preset.section not in folders %}
-                                            <option value="{{ preset.section }}" selected>{{ preset.section }}</option>
-                                            {% endif %}
-                                            {% for folder in folders %}
-                                            <option value="{{ folder }}" {% if folder == preset.section %}selected{% endif %}>{{ folder }}</option>
+                                        Project
+                                        <select name="project_id">
+                                            {% set is_default_selected = not preset.project_id or preset.project_id == default_project_id or preset.project_id not in project_ids %}
+                                            <option value="" {% if is_default_selected %}selected{% endif %}>Default</option>
+                                            {% for project in projects %}
+                                                {% if not project.is_default %}
+                                                <option value="{{ project.id }}" {% if preset.project_id == project.id %}selected{% endif %}>{{ project.name }}</option>
+                                                {% endif %}
                                             {% endfor %}
                                         </select>
                                     </label>

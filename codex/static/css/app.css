@@ -595,7 +595,6 @@ body {
     max-width: 100%;
 }
 
-.folder-management,
 .blinders-management {
     margin-bottom: 24px;
     border: 1px solid #d9e0e7;
@@ -662,53 +661,6 @@ body {
 
 .blinders-instance-toggle {
     font-weight: 700;
-}
-
-.folder-management-heading {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 16px;
-}
-
-.folder-management-heading h2,
-.folder-management-heading p {
-    margin: 0 0 6px;
-}
-
-.folder-management-heading p {
-    color: #697789;
-    font-size: 0.9rem;
-}
-
-.folder-list {
-    display: grid;
-    gap: 8px;
-    margin-top: 16px;
-}
-
-.folder-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    border-top: 1px solid #e8edf2;
-    padding-top: 10px;
-}
-
-.folder-rename-form {
-    display: flex;
-    flex: 1;
-    align-items: center;
-    gap: 8px;
-}
-
-.folder-rename-form input {
-    min-height: 40px;
-    max-width: 280px;
-    border: 1px solid #bac5d0;
-    border-radius: 8px;
-    padding: 8px 10px;
 }
 
 .preset-edit {
@@ -2409,10 +2361,8 @@ body {
     }
 
     .asset-card-actions form,
-    .folder-management-heading,
     .backup-management,
-    .restore-form,
-    .folder-row {
+    .restore-form {
         align-items: stretch;
         flex-direction: column;
     }
@@ -2423,15 +2373,6 @@ body {
 
     .backup-actions {
         flex-wrap: wrap;
-    }
-
-    .folder-rename-form {
-        width: 100%;
-    }
-
-    .folder-rename-form input {
-        min-width: 0;
-        flex: 1;
     }
 
     .preset-edit form {

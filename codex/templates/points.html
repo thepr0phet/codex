@@ -24,10 +24,10 @@
                         <button type="button" class="text-button" id="clear-task-search">Clear</button>
                     </div>
                 </div>
-                {% if presets %}
-                    {% for section_name, section_presets in presets|groupby("section") %}
+                {% if preset_groups %}
+                    {% for project_name, section_presets in preset_groups %}
                     <section class="task-section" aria-labelledby="section-{{ loop.index }}">
-                        <h2 id="section-{{ loop.index }}">{{ section_name }}</h2>
+                        <h2 id="section-{{ loop.index }}">{{ project_name }}</h2>
                         <div class="task-button-grid">
                             {% for preset in section_presets %}
                             <button

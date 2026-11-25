@@ -18,16 +18,18 @@ from codex.services.dashboards import list_dashboards
 from codex.services.presets import (
     PresetError,
     PresetNotFoundError,
-    create_folder,
     create_preset,
-    delete_folder,
-    list_folders,
     list_presets,
     remove_preset,
-    rename_folder,
+    resolve_preset_project_name,
     update_preset,
 )
-from codex.services.projects import get_default_project_id, list_projects
+from codex.services.projects import (
+    ProjectError,
+    get_default_project_id,
+    get_project,
+    list_projects,
+)
 from codex.services.todo_lists import ALL_TASKS_ID, get_list, list_lists
 from codex.services.users import UserNotFoundError, list_users
 from codex.services.workspace import (
@@ -144,13 +146,13 @@ def _list_settings_items(
 
 def _settings_context(data_dir: str, *, active_section: str = "general") -> dict:
     presets = list_presets(data_dir)
-    folders = list_folders(data_dir)
     user_id = get_active_user_id(data_dir, request.remote_addr)
     instance_settings = get_instance_settings(data_dir)
     blinders_settings = instance_settings["blinders"]
     visibility = get_profile_settings(data_dir, user_id)
     user_lists = list_lists(data_dir, user_id) if user_id else []
     user_projects = list_projects(data_dir, user_id) if user_id else []
+    default_project_id = get_default_project_id(data_dir, user_id) if user_id else ""
     user_dashboards = list_dashboards(data_dir, user_id) if user_id else []
     users = list_users(data_dir)
     users_by_id = {user["id"]: user["display_name"] for user in users}
@@ -171,11 +173,12 @@ def _settings_context(data_dir: str, *, active_section: str = "general") -> dict
     return {
         "active_section": active_section,
         "presets": presets,
-        "folders": folders,
-        "folder_counts": {
-            folder: sum(preset["section"] == folder for preset in presets)
-            for folder in folders
+        "preset_project_names": {
+            preset["id"]: resolve_preset_project_name(preset, user_projects)
+            for preset in presets
         },
+        "default_project_id": default_project_id,
+        "project_ids": {project["id"] for project in user_projects},
         "blinders_settings": blinders_settings,
         "instance_settings": instance_settings,
         "allowed_ips_text": "\n".join(instance_settings["allowed_ips"]),
@@ -189,7 +192,7 @@ def _settings_context(data_dir: str, *, active_section: str = "general") -> dict
         "data_dir_path": str(data_dir),
         "bind_host": current_app.config.get("BIND_HOST", "127.0.0.1"),
         "presets_schema_version": read_json(f"{data_dir}/presets.json").get(
-            "schema_version", 4
+            "schema_version", 5
         ),
     }
 
@@ -424,10 +427,24 @@ def _form_variants(*, include_ids: bool = False):
     return variants
 
 
+def _validated_preset_project_id(data_dir: str, raw_project_id: str) -> str:
+    cleaned = raw_project_id.strip()
+    if not cleaned:
+        return ""
+    user_id = get_active_user_id(data_dir, request.remote_addr)
+    if user_id is None:
+        raise PresetError("Create a user before assigning a non-default project")
+    get_project(data_dir, user_id, cleaned)
+    return cleaned
+
+
 @settings_bp.post("/settings/presets")
 def add_preset():
     data_dir = request.environ["DATA_DIR"]
     try:
+        project_id = _validated_preset_project_id(
+            data_dir, request.form.get("project_id", "")
+        )
         create_preset(
             data_dir,
             request.form.get("name", ""),
@@ -435,10 +452,10 @@ def add_preset():
             usual_minutes=float(request.form.get("usual_minutes", 1)),
             effort_multiplier=float(request.form.get("effort_multiplier", 1)),
             manual_points=float(request.form.get("manual_points", 0)),
-            section=request.form.get("section", "General"),
+            project_id=project_id,
             variants=_form_variants(),
         )
-    except (PresetError, ValueError) as error:
+    except (PresetError, ProjectError, ValueError) as error:
         return _render_settings_error(data_dir, str(error), section="presets")
     return settings_page_redirect()
 
@@ -447,6 +464,9 @@ def add_preset():
 def edit_preset(preset_id: str):
     data_dir = request.environ["DATA_DIR"]
     try:
+        project_id = _validated_preset_project_id(
+            data_dir, request.form.get("project_id", "")
+        )
         update_preset(
             data_dir,
             preset_id,
@@ -455,44 +475,10 @@ def edit_preset(preset_id: str):
             usual_minutes=float(request.form.get("usual_minutes", 1)),
             effort_multiplier=float(request.form.get("effort_multiplier", 1)),
             manual_points=float(request.form.get("manual_points", 0)),
-            section=request.form.get("section", "General"),
+            project_id=project_id,
             variants=_form_variants(include_ids=True),
         )
-    except (PresetError, ValueError) as error:
-        return _render_settings_error(data_dir, str(error), section="presets")
-    return settings_page_redirect()
-
-
-@settings_bp.post("/settings/folders")
-def add_folder():
-    data_dir = request.environ["DATA_DIR"]
-    try:
-        create_folder(data_dir, request.form.get("name", ""))
-    except PresetError as error:
-        return _render_settings_error(data_dir, str(error), section="presets")
-    return settings_page_redirect()
-
-
-@settings_bp.post("/settings/folders/rename")
-def edit_folder():
-    data_dir = request.environ["DATA_DIR"]
-    try:
-        rename_folder(
-            data_dir,
-            request.form.get("folder_name", ""),
-            request.form.get("new_name", ""),
-        )
-    except PresetError as error:
-        return _render_settings_error(data_dir, str(error), section="presets")
-    return settings_page_redirect()
-
-
-@settings_bp.post("/settings/folders/delete")
-def remove_folder():
-    data_dir = request.environ["DATA_DIR"]
-    try:
-        delete_folder(data_dir, request.form.get("folder_name", ""))
-    except PresetError as error:
+    except (PresetError, ProjectError, ValueError) as error:
         return _render_settings_error(data_dir, str(error), section="presets")
     return settings_page_redirect()
 

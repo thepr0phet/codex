@@ -1,7 +1,7 @@
-"""Shared preset storage and point preview calculations."""
+"""Shared preset storage, project grouping, and point preview calculations."""
 
-from pathlib import Path
 import math
+from pathlib import Path
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -10,6 +10,7 @@ from codex.storage.locking import ensure_directory
 
 
 PRESET_MODES = ("formula", "manual")
+DEFAULT_PROJECT_LABEL = "Default"
 
 
 class PresetError(ValueError):
@@ -48,18 +49,24 @@ def _is_uuid4(value: Any) -> bool:
     return parsed.version == 4 and str(parsed) == value
 
 
+def _normalize_project_id(project_id: Any) -> str:
+    """Validate an optional Project UUIDv4 (empty string means Default)."""
+    if project_id is None:
+        return ""
+    if not isinstance(project_id, str):
+        raise PresetError("Project ID must be a UUID")
+    cleaned = project_id.strip()
+    if not cleaned:
+        return ""
+    if not _is_uuid4(cleaned):
+        raise PresetError("Project ID must be a UUID")
+    return cleaned
+
+
 def _validate_presets(document: dict[str, Any], path: Path) -> None:
     presets = document.get("presets")
     if not isinstance(presets, list):
         raise PresetError(f"Invalid presets collection in {path}")
-    folders = document.get("folders")
-    if not isinstance(folders, list) or not all(
-        isinstance(folder, str) and folder.strip() for folder in folders
-    ):
-        raise PresetError(f"Invalid folders collection in {path}")
-    normalized_folders = [folder.strip().casefold() for folder in folders]
-    if len(set(normalized_folders)) != len(normalized_folders):
-        raise PresetError(f"Duplicate folder name in {path}")
 
     ids: set[str] = set()
     names: set[str] = set()
@@ -69,14 +76,15 @@ def _validate_presets(document: dict[str, Any], path: Path) -> None:
         preset_id = preset.get("id")
         name = preset.get("name")
         mode = preset.get("mode")
+        project_id = preset.get("project_id", "")
         if not _is_uuid4(preset_id) or preset_id in ids:
             raise PresetError(f"Invalid or duplicate preset ID in {path}")
         if not isinstance(name, str) or not name.strip():
             raise PresetError(f"Invalid preset name in {path}")
-        if not isinstance(preset.get("section"), str) or not preset["section"].strip():
-            raise PresetError(f"Invalid preset section in {path}")
-        if preset["section"].strip().casefold() not in normalized_folders:
-            raise PresetError(f"Preset refers to an unknown folder in {path}")
+        if not isinstance(project_id, str) or (
+            project_id != "" and not _is_uuid4(project_id)
+        ):
+            raise PresetError(f"Invalid preset project ID in {path}")
         normalized_name = name.strip().casefold()
         if normalized_name in names:
             raise PresetError(f"Duplicate preset name in {path}")
@@ -119,94 +127,58 @@ def _read_presets(data_dir: Path) -> dict[str, Any]:
 
 
 def list_presets(data_dir: str | Path) -> list[dict[str, Any]]:
+    """Return all registered presets after running any pending schema migrations."""
     root = Path(data_dir)
     ensure_directory(root)
     return _read_presets(root)["presets"]
 
 
-def list_folders(data_dir: str | Path) -> list[str]:
-    root = Path(data_dir)
-    ensure_directory(root)
-    return list(_read_presets(root)["folders"])
+def resolve_preset_project_name(
+    preset: dict[str, Any],
+    projects: list[dict[str, Any]],
+) -> str:
+    """Return the display Project name for a preset, falling back to Default."""
+    project_id = preset.get("project_id", "")
+    if not project_id:
+        return DEFAULT_PROJECT_LABEL
+    project = next(
+        (item for item in projects if item["id"] == project_id),
+        None,
+    )
+    return project["name"] if project is not None else DEFAULT_PROJECT_LABEL
 
 
-def create_folder(data_dir: str | Path, name: str) -> str:
-    root = Path(data_dir)
-    ensure_directory(root)
-    cleaned_name = _clean_text(name, "Folder name")
-    created: dict[str, str] = {}
+def group_presets_by_project(
+    presets: list[dict[str, Any]],
+    projects: list[dict[str, Any]],
+) -> list[tuple[str, list[dict[str, Any]]]]:
+    """Group presets by Project in project order (Default first, then alphabetical)."""
+    projects_by_id = {project["id"]: project for project in projects}
+    default_presets: list[dict[str, Any]] = []
+    grouped_non_default: dict[str, list[dict[str, Any]]] = {
+        project["id"]: []
+        for project in projects
+        if not project.get("is_default", False)
+    }
 
-    def updater(document: dict[str, Any]) -> dict[str, Any]:
-        folders = document.setdefault("folders", [])
-        if any(folder.casefold() == cleaned_name.casefold() for folder in folders):
-            raise PresetError(f"A folder named {cleaned_name!r} already exists")
-        folders.append(cleaned_name)
-        folders.sort(key=str.casefold)
-        created["name"] = cleaned_name
-        return document
+    for preset in presets:
+        project_id = preset.get("project_id", "")
+        project = projects_by_id.get(project_id)
+        if project is None or project.get("is_default", False):
+            default_presets.append(preset)
+        else:
+            grouped_non_default[project["id"]].append(preset)
 
-    update_json(root / "presets.json", updater, document_type="presets")
-    return created["name"]
-
-
-def rename_folder(data_dir: str | Path, name: str, new_name: str) -> str:
-    root = Path(data_dir)
-    old_name = _clean_text(name, "Folder name")
-    cleaned_name = _clean_text(new_name, "Folder name")
-    renamed: dict[str, str] = {}
-
-    def updater(document: dict[str, Any]) -> dict[str, Any]:
-        folders = document["folders"]
-        current = next(
-            (folder for folder in folders if folder.casefold() == old_name.casefold()),
-            None,
-        )
-        if current is None:
-            raise PresetNotFoundError(f"No folder named {old_name!r} exists")
-        if any(
-            folder.casefold() == cleaned_name.casefold() and folder != current
-            for folder in folders
-        ):
-            raise PresetError(f"A folder named {cleaned_name!r} already exists")
-        document["folders"] = sorted(
-            [cleaned_name if folder == current else folder for folder in folders],
-            key=str.casefold,
-        )
-        for preset in document["presets"]:
-            if preset["section"].casefold() == current.casefold():
-                preset["section"] = cleaned_name
-        renamed["name"] = cleaned_name
-        return document
-
-    update_json(root / "presets.json", updater, document_type="presets")
-    return renamed["name"]
-
-
-def delete_folder(data_dir: str | Path, name: str) -> str:
-    root = Path(data_dir)
-    cleaned_name = _clean_text(name, "Folder name")
-    deleted: dict[str, str] = {}
-
-    def updater(document: dict[str, Any]) -> dict[str, Any]:
-        folder = next(
-            (item for item in document["folders"] if item.casefold() == cleaned_name.casefold()),
-            None,
-        )
-        if folder is None:
-            raise PresetNotFoundError(f"No folder named {cleaned_name!r} exists")
-        if any(
-            preset["section"].casefold() == folder.casefold()
-            for preset in document["presets"]
-        ):
-            raise PresetError("Move all task types out of a folder before deleting it")
-        document["folders"] = [
-            item for item in document["folders"] if item != folder
-        ]
-        deleted["name"] = folder
-        return document
-
-    update_json(root / "presets.json", updater, document_type="presets")
-    return deleted["name"]
+    groups: list[tuple[str, list[dict[str, Any]]]] = []
+    if default_presets:
+        groups.append((DEFAULT_PROJECT_LABEL, default_presets))
+    for project in projects:
+        if project.get("is_default", False):
+            continue
+        items = grouped_non_default.get(project["id"], [])
+        if items:
+            groups.append((project["name"], items))
+    return groups
 
 
 def _normalized_variants(
@@ -248,13 +220,14 @@ def create_preset(
     usual_minutes: int | float = 1,
     effort_multiplier: int | float = 1,
     manual_points: int | float = 0,
-    section: str = "General",
+    project_id: str = "",
     variants: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
+    """Create and persist a shared preset assigned to a Project (Default if empty)."""
     root = Path(data_dir)
     ensure_directory(root)
     cleaned_name = _clean_text(name, "Preset name")
-    cleaned_section = _clean_text(section, "Section name")
+    cleaned_project_id = _normalize_project_id(project_id)
     normalized_mode = mode.strip().lower() if isinstance(mode, str) else ""
     if normalized_mode not in PRESET_MODES:
         raise PresetError("Mode must be formula or manual")
@@ -269,26 +242,13 @@ def create_preset(
 
     def updater(document: dict[str, Any]) -> dict[str, Any]:
         presets = document["presets"]
-        folders = document.setdefault("folders", [])
-        if cleaned_section.casefold() not in {
-            folder.casefold() for folder in folders
-        }:
-            if cleaned_section.casefold() == "general":
-                folders.append("General")
-            else:
-                raise PresetError(f"No folder named {cleaned_section!r} exists")
-        folder_name = next(
-            folder
-            for folder in folders
-            if folder.casefold() == cleaned_section.casefold()
-        )
         if any(preset["name"].casefold() == cleaned_name.casefold() for preset in presets):
             raise PresetError(f"A preset named {cleaned_name!r} already exists")
         preset = {
             "schema_version": 1,
             "id": str(uuid4()),
             "name": cleaned_name,
-            "section": folder_name,
+            "project_id": cleaned_project_id,
             "mode": normalized_mode,
             "usual_minutes": normalized_minutes,
             "effort_multiplier": normalized_effort,
@@ -312,12 +272,13 @@ def update_preset(
     usual_minutes: int | float,
     effort_multiplier: int | float,
     manual_points: int | float,
-    section: str,
+    project_id: str = "",
     variants: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
+    """Update an existing preset's fields and Project assignment without changing its ID."""
     root = Path(data_dir)
     cleaned_name = _clean_text(name, "Preset name")
-    cleaned_section = _clean_text(section, "Folder name")
+    cleaned_project_id = _normalize_project_id(project_id)
     normalized_mode = mode.strip().lower() if isinstance(mode, str) else ""
     if normalized_mode not in PRESET_MODES:
         raise PresetError("Mode must be formula or manual")
@@ -338,16 +299,10 @@ def update_preset(
             for item in document["presets"]
         ):
             raise PresetError(f"A preset named {cleaned_name!r} already exists")
-        folder = next(
-            (item for item in document["folders"] if item.casefold() == cleaned_section.casefold()),
-            None,
-        )
-        if folder is None:
-            raise PresetError(f"No folder named {cleaned_section!r} exists")
         existing_ids = {variant["id"] for variant in preset["variants"]}
         preset.update({
             "name": cleaned_name,
-            "section": folder,
+            "project_id": cleaned_project_id,
             "mode": normalized_mode,
             "usual_minutes": normalized_minutes,
             "effort_multiplier": normalized_effort,
@@ -359,6 +314,29 @@ def update_preset(
 
     update_json(root / "presets.json", updater, document_type="presets")
     return updated
+
+
+def reassign_project_presets(
+    data_dir: str | Path,
+    source_project_id: str,
+    destination_project_id: str = "",
+) -> None:
+    """Move presets referencing a deleted Project back to Default (or another Project)."""
+    source_id = _normalize_project_id(source_project_id)
+    destination_id = _normalize_project_id(destination_project_id)
+    if not source_id:
+        raise PresetError("Source project ID must not be empty")
+    path = Path(data_dir) / "presets.json"
+    if not path.exists():
+        return
+
+    def updater(document: dict[str, Any]) -> dict[str, Any]:
+        for preset in document.get("presets", []):
+            if preset.get("project_id") == source_id:
+                preset["project_id"] = destination_id
+        return document
+
+    update_json(path, updater, document_type="presets")
 
 
 def remove_preset(data_dir: str | Path, preset_id: str) -> dict[str, Any]:
