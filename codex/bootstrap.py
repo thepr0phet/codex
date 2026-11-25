@@ -7,6 +7,11 @@ import uuid
 from pathlib import Path
 from typing import Any
 
+from codex.services.criticality import (
+    CriticalityError,
+    default_criticality_levels,
+    normalize_criticality_levels,
+)
 from codex.storage.json_store import create_json_if_absent, read_json
 from codex.storage.csv_store import (
     POINTS_LOG_COLUMNS,
@@ -37,6 +42,17 @@ SETTINGS_DEFAULTS: dict[str, Any] = {
         "enabled": True,
         "disabled_list_ids": [],
         "disabled_project_ids": [],
+    },
+    "task_assignment": {
+        "enabled": False,
+        "disabled_list_ids": [],
+        "disabled_project_ids": [],
+    },
+    "task_criticality": {
+        "enabled": False,
+        "disabled_list_ids": [],
+        "disabled_project_ids": [],
+        "levels": default_criticality_levels(),
     },
     "undo_window_seconds": 3.0,
     "matcher_min_score": 0.4,
@@ -96,18 +112,26 @@ def _validate_settings(settings: dict[str, Any], path: Path) -> None:
         for address, user_id in ip_users.items()
     ):
         raise BootstrapError(f"Invalid ip_users settings in {path}")
-    blinders = settings.get("blinders")
-    if blinders is not None:
-        if not isinstance(blinders, dict):
-            raise BootstrapError(f"Invalid blinders value in {path}")
-        if type(blinders.get("enabled", True)) is not bool:
-            raise BootstrapError(f"Invalid blinders.enabled value in {path}")
-        for key in ("disabled_list_ids", "disabled_project_ids"):
-            items = blinders.get(key, [])
-            if not isinstance(items, list) or not all(
-                isinstance(item, str) for item in items
-            ):
-                raise BootstrapError(f"Invalid blinders.{key} value in {path}")
+    for feature_key in ("blinders", "task_assignment", "task_criticality"):
+        feature = settings.get(feature_key)
+        if feature is not None:
+            if not isinstance(feature, dict):
+                raise BootstrapError(f"Invalid {feature_key} value in {path}")
+            if type(feature.get("enabled", True)) is not bool:
+                raise BootstrapError(f"Invalid {feature_key}.enabled value in {path}")
+            for key in ("disabled_list_ids", "disabled_project_ids"):
+                items = feature.get(key, [])
+                if not isinstance(items, list) or not all(
+                    isinstance(item, str) for item in items
+                ):
+                    raise BootstrapError(f"Invalid {feature_key}.{key} value in {path}")
+            if feature_key == "task_criticality" and "levels" in feature:
+                try:
+                    normalize_criticality_levels(feature["levels"])
+                except CriticalityError as error:
+                    raise BootstrapError(
+                        f"Invalid task_criticality.levels value in {path}: {error}"
+                    ) from error
     undo_window = settings.get("undo_window_seconds", 3.0)
     if (
         type(undo_window) not in (int, float)

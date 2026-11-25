@@ -31,55 +31,64 @@
             </form>
         </div>
 
+        {% for setting, inst_enabled, view_enabled, title, slug, on_desc, off_desc, btn_label in [
+            ("blinders_enabled", blinders_instance_enabled, view_blinders_enabled, "Blinders", "blinders", "Blinders checkboxes are shown on tasks in this view.", "Blinders checkboxes are hidden on this view.", "Blinders"),
+            ("task_assignment_enabled", assignment_instance_enabled, view_assignment_enabled, "User assignment", "task-assignment", "Inline user assignment selectors are shown on tasks in this view.", "User assignment is hidden on this view.", "user assignment"),
+            ("task_criticality_enabled", criticality_instance_enabled, view_criticality_enabled, "Task criticality", "task-criticality", "Inline task criticality selectors are shown on tasks in this view.", "Task criticality is hidden on this view.", "task criticality")
+        ] %}
         <div class="toggle-setting-row">
             <div>
-                <strong>Blinders on this {{ "project" if is_project_view else "view" }}</strong>
+                <strong>{{ title }} on this view</strong>
                 <p>
-                    {% if not blinders_instance_enabled %}
-                    Blinders is disabled across the instance. Per-view preference is preserved.
-                    {% elif view_blinders_enabled %}
-                    Blinders checkboxes are shown on tasks in this view.
+                    {% if not inst_enabled %}
+                    {{ title }} is disabled across the instance (<a href="/settings?section={{ slug }}">enable in Settings</a>). Per-view preference is preserved.
+                    {% elif view_enabled %}
+                    {{ on_desc }}
                     {% else %}
-                    Blinders checkboxes are hidden on this view.
+                    {{ off_desc }}
                     {% endif %}
                 </p>
             </div>
             <form action="/lists/{{ list_id }}/settings" method="post">
                 <input type="hidden" name="return_to" value="{{ return_to }}">
-                {% if is_project_view %}
-                <input type="hidden" name="return_project_id" value="{{ selected_project_id }}">
-                {% endif %}
-                <input type="hidden" name="setting" value="blinders_enabled">
-                <input type="hidden" name="value" value="{{ 'false' if view_blinders_enabled else 'true' }}">
+                <input type="hidden" name="setting" value="{{ setting }}">
+                <input type="hidden" name="value" value="{{ 'false' if view_enabled else 'true' }}">
                 <button type="submit" class="secondary-button compact-button">
-                    {{ "Disable Blinders" if view_blinders_enabled else "Enable Blinders" }}
+                    {{ "Disable " if view_enabled else "Enable " }}{{ btn_label }}
                 </button>
             </form>
         </div>
+        {% endfor %}
     </section>
     {% else %}
     <section class="settings-card">
-        <h3>Blinders</h3>
+        <h3>Task row features</h3>
+        {% for setting, inst_enabled, view_enabled, title, btn_label in [
+            ("blinders_enabled", blinders_instance_enabled, view_blinders_enabled, "Blinders", "Blinders"),
+            ("task_assignment_enabled", assignment_instance_enabled, view_assignment_enabled, "User assignment", "user assignment"),
+            ("task_criticality_enabled", criticality_instance_enabled, view_criticality_enabled, "Task criticality", "task criticality")
+        ] %}
         <div class="toggle-setting-row">
             <div>
-                <strong>Blinders on this project</strong>
-                <p>{{ "Enabled" if view_blinders_enabled else "Disabled" }}</p>
+                <strong>{{ title }} on this project</strong>
+                <p>{{ "Disabled across instance" if not inst_enabled else ("Enabled" if view_enabled else "Disabled") }}</p>
             </div>
             <form action="/lists/{{ list_id }}/settings" method="post">
                 <input type="hidden" name="return_to" value="{{ return_to }}">
                 <input type="hidden" name="return_project_id" value="{{ selected_project_id }}">
-                <input type="hidden" name="setting" value="blinders_enabled">
-                <input type="hidden" name="value" value="{{ 'false' if view_blinders_enabled else 'true' }}">
+                <input type="hidden" name="setting" value="{{ setting }}">
+                <input type="hidden" name="value" value="{{ 'false' if view_enabled else 'true' }}">
                 <button type="submit" class="secondary-button compact-button">
-                    {{ "Disable Blinders" if view_blinders_enabled else "Enable Blinders" }}
+                    {{ "Disable " if view_enabled else "Enable " }}{{ btn_label }}
                 </button>
             </form>
         </div>
+        {% endfor %}
     </section>
     {% endif %}
 
     {% if not is_all_tasks %}
-    {% set filter_fields = ["tag", "task_name", "status", "urgency", "blinders", "notes", "link", "preset_id", "project_id"] %}
+    {% set filter_fields = ["tag", "task_name", "status", "urgency", "blinders", "notes", "link", "preset_id", "project_id", "assigned_user_id"] %}
     <section class="settings-card">
         <h3>Filter &amp; new tasks</h3>
         <form action="/lists/{{ list_id }}/filter" method="post" class="stacked-form list-filter-settings-form">
@@ -91,8 +100,9 @@
                     <option value="task_name" {% if list_filter.field == "task_name" %}selected{% endif %}>Task name</option>
                     <option value="attribute" {% if list_filter.field not in filter_fields %}selected{% endif %}>Custom attribute</option>
                     <option value="project_id" {% if list_filter.field == "project_id" %}selected{% endif %}>Project</option>
+                    <option value="assigned_user_id" {% if list_filter.field == "assigned_user_id" %}selected{% endif %}>Assigned user</option>
+                    <option value="urgency" {% if list_filter.field == "urgency" %}selected{% endif %}>Criticality</option>
                     <option value="status" {% if list_filter.field == "status" %}selected{% endif %}>Status</option>
-                    <option value="urgency" {% if list_filter.field == "urgency" %}selected{% endif %}>Urgency</option>
                     <option value="blinders" {% if list_filter.field == "blinders" %}selected{% endif %}>Blinders</option>
                     <option value="notes" {% if list_filter.field == "notes" %}selected{% endif %}>Notes</option>
                     <option value="link" {% if list_filter.field == "link" %}selected{% endif %}>Link</option>
@@ -110,7 +120,7 @@
                     <option value="equals" {% if list_filter.operator == "equals" %}selected{% endif %}>Equals</option>
                 </select>
             </label>
-            <div class="filter-text-value" {% if list_filter.field == "project_id" %}hidden{% endif %}>
+            <div class="filter-text-value" {% if list_filter.field in ["project_id", "assigned_user_id", "urgency"] %}hidden{% endif %}>
                 <label>
                     Match value
                     <input type="text" name="filter_value" maxlength="200" required value="{{ list_filter.value }}">
@@ -122,6 +132,26 @@
                     <select name="filter_project">
                         {% for project in projects %}
                         <option value="{{ project.id }}" {% if project.id == list_filter.value %}selected{% endif %}>{{ project.name }}</option>
+                        {% endfor %}
+                    </select>
+                </label>
+            </div>
+            <div class="filter-assigned-user-value" {% if list_filter.field != "assigned_user_id" %}hidden{% endif %}>
+                <label>
+                    Assigned user
+                    <select name="filter_assigned_user">
+                        {% for user in users %}
+                        <option value="{{ user.id }}" {% if user.id == list_filter.value %}selected{% endif %}>{{ user.display_name }}</option>
+                        {% endfor %}
+                    </select>
+                </label>
+            </div>
+            <div class="filter-urgency-value" {% if list_filter.field != "urgency" %}hidden{% endif %}>
+                <label>
+                    Criticality
+                    <select name="filter_urgency">
+                        {% for value, label in [("low", "Low"), ("medium", "Medium"), ("high", "High"), ("critical", "Critical")] %}
+                        <option value="{{ value }}" {% if value == list_filter.value %}selected{% endif %}>{{ label }}</option>
                         {% endfor %}
                     </select>
                 </label>

@@ -21,6 +21,8 @@
                 <a class="settings-sidebar-link" href="/settings?section=general" {% if active_section == "general" %}aria-current="page"{% endif %}>General &amp; Profiles</a>
                 <a class="settings-sidebar-link" href="/settings?section=lists-dashboards" {% if active_section == "lists-dashboards" %}aria-current="page"{% endif %}>Lists and Dashboards</a>
                 <a class="settings-sidebar-link" href="/settings?section=blinders" {% if active_section == "blinders" %}aria-current="page"{% endif %}>Blinders</a>
+                <a class="settings-sidebar-link" href="/settings?section=task-assignment" {% if active_section == "task-assignment" %}aria-current="page"{% endif %}>User Assignment</a>
+                <a class="settings-sidebar-link" href="/settings?section=task-criticality" {% if active_section == "task-criticality" %}aria-current="page"{% endif %}>Task Criticality</a>
             </div>
 
             <hr class="settings-sidebar-divider">
@@ -181,6 +183,10 @@
                             {% set list_hidden_in_nav = item.list_hidden_in_nav %}
                             {% set blinders_instance_enabled = item.blinders_instance_enabled %}
                             {% set view_blinders_enabled = item.view_blinders_enabled %}
+                            {% set assignment_instance_enabled = item.assignment_instance_enabled %}
+                            {% set view_assignment_enabled = item.view_assignment_enabled %}
+                            {% set criticality_instance_enabled = item.criticality_instance_enabled %}
+                            {% set view_criticality_enabled = item.view_criticality_enabled %}
                             {% set mapping_enabled = item.mapping_enabled %}
                             {% set status_buttons_enabled = item.status_buttons_enabled %}
                             {% set notes_enabled = item.notes_enabled %}
@@ -226,51 +232,51 @@
             </div>
             {% endif %}
 
-            {% elif active_section == "blinders" %}
+            {% elif scoped_feature_meta %}
             <div class="settings-heading">
                 <p class="eyebrow">Workspace</p>
-                <h1>Blinders</h1>
+                <h1>{{ scoped_feature_meta.title }}</h1>
             </div>
 
-            <section class="blinders-management" aria-labelledby="blinders-management-heading">
+            <section class="blinders-management" aria-labelledby="scoped-feature-heading">
                 <div class="blinders-management-heading">
                     <div>
-                        <h2 id="blinders-management-heading">Instance &amp; scope availability</h2>
-                        <p>Enable or disable Blinders across the instance (hides the top-bar tab when off), or uncheck lists and projects where Blinders should stay hidden.</p>
+                        <h2 id="scoped-feature-heading">{{ scoped_feature_meta.heading }}</h2>
+                        <p>{{ scoped_feature_meta.description }}</p>
                     </div>
                 </div>
-                <form action="/settings/blinders" method="post" class="blinders-settings-form">
+                <form action="{{ scoped_feature_meta.action }}" method="post" class="blinders-settings-form">
                     <label class="blinders-checkbox-row blinders-instance-toggle">
-                        <input type="checkbox" name="enabled" value="true" {% if blinders_settings.enabled %}checked{% endif %}>
-                        Enable Blinders across instance
+                        <input type="checkbox" name="enabled" value="true" {% if scoped_feature_settings.enabled %}checked{% endif %}>
+                        {{ scoped_feature_meta.instance_label }}
                     </label>
                     {% if has_active_user %}
                     <div class="blinders-scope-grid">
                         <fieldset class="blinders-scope-group">
-                            <legend>Show Blinders on lists</legend>
+                            <legend>{{ scoped_feature_meta.lists_legend }}</legend>
                             <label class="blinders-checkbox-row">
-                                <input type="checkbox" name="allowed_list_ids" value="all" {% if "all" not in blinders_settings.disabled_list_ids %}checked{% endif %}>
+                                <input type="checkbox" name="allowed_list_ids" value="all" {% if "all" not in scoped_feature_settings.disabled_list_ids %}checked{% endif %}>
                                 All Tasks
                             </label>
                             {% for todo_list in user_lists %}
                             <label class="blinders-checkbox-row">
-                                <input type="checkbox" name="allowed_list_ids" value="{{ todo_list.id }}" {% if todo_list.id not in blinders_settings.disabled_list_ids %}checked{% endif %}>
+                                <input type="checkbox" name="allowed_list_ids" value="{{ todo_list.id }}" {% if todo_list.id not in scoped_feature_settings.disabled_list_ids %}checked{% endif %}>
                                 {{ todo_list.name }}
                             </label>
                             {% endfor %}
                         </fieldset>
                         <fieldset class="blinders-scope-group">
-                            <legend>Show Blinders on projects</legend>
+                            <legend>{{ scoped_feature_meta.projects_legend }}</legend>
                             {% for project in user_projects %}
                             <label class="blinders-checkbox-row">
-                                <input type="checkbox" name="allowed_project_ids" value="{{ project.id }}" {% if project.id not in blinders_settings.disabled_project_ids %}checked{% endif %}>
+                                <input type="checkbox" name="allowed_project_ids" value="{{ project.id }}" {% if project.id not in scoped_feature_settings.disabled_project_ids %}checked{% endif %}>
                                 {{ project.name }}
                             </label>
                             {% endfor %}
                         </fieldset>
                     </div>
                     {% endif %}
-                    <button type="submit" class="secondary-button compact-button">Save Blinders settings</button>
+                    <button type="submit" class="secondary-button compact-button">{{ scoped_feature_meta.button_label }}</button>
                 </form>
             </section>
 
@@ -613,13 +619,19 @@
         document.querySelectorAll(".filter-field-select").forEach((select) => {
             const form = select.closest("form");
             const textValue = form.querySelector(".filter-text-value");
-            const projectValue = form.querySelector(".filter-project-value");
+            const valueGroups = {
+                project_id: form.querySelector(".filter-project-value"),
+                assigned_user_id: form.querySelector(".filter-assigned-user-value"),
+                urgency: form.querySelector(".filter-urgency-value"),
+            };
             const updateFilterValue = () => {
-                const isProject = select.value === "project_id";
-                textValue.hidden = isProject;
-                projectValue.hidden = !isProject;
+                const activeGroup = valueGroups[select.value];
+                textValue.hidden = Boolean(activeGroup);
                 const textInput = textValue.querySelector("input");
-                if (textInput) textInput.required = !isProject;
+                if (textInput) textInput.required = !activeGroup;
+                Object.entries(valueGroups).forEach(([key, group]) => {
+                    if (group) group.hidden = key !== select.value;
+                });
             };
             select.addEventListener("change", updateFilterValue);
             updateFilterValue();

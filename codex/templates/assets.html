@@ -135,8 +135,9 @@
                                     <option value="task_name">Task name</option>
                                     <option value="attribute">Custom attribute</option>
                                     <option value="project_id">Project</option>
+                                    <option value="assigned_user_id">Assigned user</option>
+                                    <option value="urgency">Criticality</option>
                                     <option value="status">Status</option>
-                                    <option value="urgency">Urgency</option>
                                     <option value="blinders">Blinders</option>
                                     <option value="notes">Notes</option>
                                     <option value="link">Link</option>
@@ -158,6 +159,27 @@
                                         {% for project in projects %}
                                         <option value="{{ project.id }}">{{ project.name }}</option>
                                         {% endfor %}
+                                    </select>
+                                </label>
+                            </div>
+                            <div class="filter-assigned-user-value" hidden>
+                                <label>
+                                    Assigned user
+                                    <select name="filter_assigned_user">
+                                        {% for user in users %}
+                                        <option value="{{ user.id }}">{{ user.display_name }}</option>
+                                        {% endfor %}
+                                    </select>
+                                </label>
+                            </div>
+                            <div class="filter-urgency-value" hidden>
+                                <label>
+                                    Criticality
+                                    <select name="filter_urgency">
+                                        <option value="low">Low</option>
+                                        <option value="medium">Medium</option>
+                                        <option value="high">High</option>
+                                        <option value="critical">Critical</option>
                                     </select>
                                 </label>
                             </div>
@@ -221,11 +243,17 @@
         document.querySelectorAll(".filter-field-select").forEach((select) => {
             const form = select.closest("form");
             const textValue = form.querySelector(".filter-text-value");
-            const projectValue = form.querySelector(".filter-project-value");
+            const valueGroups = {
+                project_id: form.querySelector(".filter-project-value"),
+                assigned_user_id: form.querySelector(".filter-assigned-user-value"),
+                urgency: form.querySelector(".filter-urgency-value"),
+            };
             const updateFilterValue = () => {
-                const isProject = select.value === "project_id";
-                textValue.hidden = isProject;
-                projectValue.hidden = !isProject;
+                const activeGroup = valueGroups[select.value];
+                textValue.hidden = Boolean(activeGroup);
+                Object.entries(valueGroups).forEach(([key, group]) => {
+                    if (group) group.hidden = key !== select.value;
+                });
             };
             select.addEventListener("change", updateFilterValue);
             updateFilterValue();

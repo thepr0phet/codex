@@ -2,7 +2,7 @@
 
 Project plan. A self-hosted to-do list and points tracker. Completing tasks earns points, and common tasks can be logged in one tap. Points feed rechargeable dashboards. Two independent instances run: a Docker instance at home and a script instance at work (Windows). Multiple users per instance, no login, IP allow list for access control.
 
-Status: **Draft v0.33, named CODEX (Configurable Organizer for Daily Execution)**
+Status: **Draft v0.35, named CODEX (Configurable Organizer for Daily Execution)**
 
 **Approval gate:** the CSV column structure (5.8) is approved. The folder structure (Section 14) is approved.
 
@@ -260,13 +260,13 @@ A widget-based system, similar in spirit to Splunk dashboards but without querie
 
 ### 7.1 Core task row
 
-Each task is a row, like a spreadsheet. To keep vertical height compact and fit more tasks on screen, each task row places the project label (e.g., **Default**) and the **Blinders** checkbox inline next to the task name on the same flex-wrapped line rather than stacked beneath it, places the current-mapping preset dropdown directly to the left of the status buttons/dropdown, and uses tight vertical row padding and list gaps.
+Each task is a row, like a spreadsheet. To keep vertical height compact and fit more tasks on screen, each task row places the project label (e.g., **Default**), the **Blinders** checkbox, and (when enabled) the inline **Assignee** and **Criticality** controls inline next to the task name on the same flex-wrapped line rather than stacked beneath it, places the current-mapping preset dropdown directly to the left of the status buttons/dropdown, and uses tight vertical row padding and list gaps.
 
 Tasks are stored once per user in the canonical All Tasks collection. All Tasks is the complete collection, not a copy of tasks in other lists. Each user starts with a **Default** project, and every task has a required project ID; users can create additional projects such as Housekeeping, Work, and Finances.
 
 Lists are saved filters over All Tasks, stored per user as `lists/<list-id>.json`. A list has an immutable UUIDv4 ID and a non-empty name that is unique case-insensitively for that user. A task may appear in All Tasks and any number of Lists without being copied. Creating a task from a filtered List applies that List's filter. Existing per-list task membership migrates to tags, preserving the old views.
 
-Each task has an immutable UUIDv4 ID and the following initial fields: `task_name`, `project_id`, `urgency`, `status`, `blinders`, `notes`, `link`, tags, and custom attributes. Project defaults to the user's Default project. Urgency values are `low`, `medium`, `high`, and `critical` (default `low`). Status values are `na`, `in_progress`, `on_hold`, `completed`, and `rejected` (default `na`). Blinders defaults to false; notes and link default to empty strings. Tags and custom attributes are retained but hidden/disabled by default, and can be enabled in the All Tasks or individual List settings.
+Each task has an immutable UUIDv4 ID and the following initial fields: `task_name`, `project_id`, `assigned_user_id`, `urgency`, `status`, `blinders`, `notes`, `link`, tags, and custom attributes. Project defaults to the user's Default project. `assigned_user_id` defaults to `""` (Unassigned). Urgency (exposed in the UI as **Criticality** when enabled) values are `low`, `medium`, `high`, and `critical` (default `low`). Status values are `na`, `in_progress`, `on_hold`, `completed`, and `rejected` (default `na`). Blinders defaults to false; notes and link default to empty strings. Tags and custom attributes are retained but hidden/disabled by default, and can be enabled in the All Tasks or individual List settings.
 
 For the initial list backend, sections are derived from status in the order In Progress, N/A, On Hold. Within a section, sort by urgency Critical to Low, keeping insertion order for ties. Custom columns, section configuration, and sorting rules are deferred to Phase 7. Completion/rejection logging and undo behavior remain deferred to Phase 5.
 
@@ -299,6 +299,9 @@ Users can add, remove, and rename columns and options. Column types: text, numbe
 
 - Tasks with Blinders checked appear in a separate Blinders tab. The Blinders checkbox sits inline beside the task name on each task row to avoid adding a second row of height.
 - Blinders can be enabled or disabled across the entire instance from Settings, and can also be disabled per List or per Project (either from Settings or from a view's actions menu). Disabling Blinders hides the UI controls and blocks Blinders updates for disabled scopes while preserving existing task flags.
+- **User Assignment & Task Criticality** follow the same availability model (`task_assignment` and `task_criticality` in `settings.json`, configurable for all, some, or no Lists/Projects via Settings and per-view `⋮` / List Settings), except **both are off by default** (`enabled: false`). When enabled, tasks display inline Assignee (`Unassigned` or any user profile) and Criticality selectors; existing task values are preserved when disabled.
+- **Configurable & per-project criticality levels:** `task_criticality.levels` in `settings.json` defines the default ordered criticality levels (default: `Critical`, `High`, `Medium`, `Low` with color tiers), and each Project in `projects.json` can either inherit those defaults or define its own custom ordered levels. Tasks sort within each status section by their Project's criticality rank (highest first).
+- **Per-list creation defaults:** Each saved List can configure `default_project_id`, `default_assigned_user_id`, and `default_urgency` so tasks created in that List inherit those defaults automatically.
 - Same section and sort order, grouped by list.
 - A **Clear Blinders** button unchecks every currently Blinded task.
 - **Undo** restores exactly the set of tasks that was Blinded before clearing.
@@ -360,7 +363,7 @@ Stored in `settings.json`.
 
 A dedicated settings page in the web app organized with a large left navigation bar divided into labeled sections and horizontal dividers:
 
-- **Workspace:** *General & Profiles* (users create/switch/rename, IP-to-user mappings, setup flag, instance info), *Lists and Dashboards* (configure every existing List, All Tasks, and Dashboard using the exact same settings as their `⋮` menus and dedicated settings pages), and *Blinders*.
+- **Workspace:** *General & Profiles* (users create/switch/rename, IP-to-user mappings, setup flag, instance info), *Lists and Dashboards* (configure every existing List, All Tasks, and Dashboard using the exact same settings as their `⋮` menus and dedicated settings pages), *Blinders*, *User Assignment* (off by default), and *Task Criticality* (off by default).
 - **Points & Tracker:** *Task Types*, *Matching & Completion* (undo window, matcher threshold, animation delay, sound toggles & previews), and *Sanity Check*.
 - **System:** *Access & Network* (host-only vs allow-list mode, IP/CIDR allow list) and *Backups & Data* (backup, export, restore).
 - Per-list and per-dashboard settings are reachable from each view's `⋮` menu, its own settings page, and **Settings → Lists and Dashboards**.
@@ -465,6 +468,7 @@ codex/
 │   ├── services/               # logic, no web code
 │   │   ├── points.py           # formula, variants
 │   │   ├── presets.py          # shared preset registration and calculation
+│   │   ├── criticality.py      # configurable criticality level normalization and ranking
 │   │   ├── dashboards.py       # per-user dashboard definitions
 │   │   ├── projects.py         # per-user projects and task grouping
 │   │   ├── workspace.py        # per-user navigation visibility

@@ -101,7 +101,7 @@ class ProjectTestCase(unittest.TestCase):
 
         self.assertEqual(migrated["id"], task["id"])
         self.assertEqual(migrated["project_id"], get_default_project_id(self.data_dir, self.user["id"]))
-        self.assertEqual(read_json(task_store)["schema_version"], 3)
+        self.assertEqual(read_json(task_store)["schema_version"], 4)
 
     def test_assets_and_project_task_routes_support_project_creation_and_assignment(self):
         app = create_app({"DATA_DIR": str(self.data_dir)})

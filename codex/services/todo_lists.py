@@ -6,10 +6,15 @@ from pathlib import Path
 from typing import Any
 from uuid import UUID, uuid4
 
+from codex.services.criticality import (
+    criticality_rank_map,
+    default_level_key,
+)
 from codex.services.users import UserNotFoundError, list_users
 from codex.services.projects import (
     ProjectError,
     get_default_project_id,
+    get_effective_criticality_levels,
     get_project,
 )
 from codex.services.workspace import get_profile_settings, set_profile_visibility
@@ -38,6 +43,7 @@ BUILTIN_FILTER_FIELDS = {
     "link",
     "preset_id",
     "project_id",
+    "assigned_user_id",
 }
 _SECTION_ORDER = {
     "in_progress": 0,
@@ -58,6 +64,7 @@ _TASK_FIELDS = {
     "attributes",
     "preset_id",
     "project_id",
+    "assigned_user_id",
     "mapping_enabled",
 }
 
@@ -81,6 +88,19 @@ def _require_project(data_dir: str | Path, user_id: str, project_id: str) -> Non
         raise TodoListError(str(error)) from error
 
 
+def _require_assigned_user(data_dir: str | Path, assigned_user_id: str) -> str:
+    if not isinstance(assigned_user_id, str):
+        raise TodoListError("Assigned user ID must be text")
+    cleaned = assigned_user_id.strip()
+    if not cleaned:
+        return ""
+    if not _is_uuid4(cleaned) or not any(
+        user["id"] == cleaned for user in list_users(data_dir)
+    ):
+        raise TodoListError(f"No user exists with ID {cleaned!r}")
+    return cleaned
+
+
 def _clean_text(value: str, label: str) -> str:
     if not isinstance(value, str):
         raise TodoListError(f"{label} must be text")
@@ -92,10 +112,26 @@ def _clean_text(value: str, label: str) -> str:
 
 def _normalize_urgency(value: str) -> str:
     if not isinstance(value, str):
-        raise TodoListError("Urgency must be text")
+        raise TodoListError("Criticality must be text")
     normalized = value.strip().lower()
-    if normalized not in URGENCY_VALUES:
-        raise TodoListError(f"Urgency must be one of {', '.join(URGENCY_VALUES)}")
+    if not normalized or len(normalized) > 60:
+        raise TodoListError("Criticality level must not be empty")
+    return normalized
+
+
+def _require_criticality_for_project(
+    data_dir: str | Path,
+    user_id: str,
+    project_id: str,
+    level_key: str,
+) -> str:
+    normalized = _normalize_urgency(level_key)
+    levels = get_effective_criticality_levels(data_dir, user_id, project_id)
+    valid_keys = {level["key"] for level in levels}
+    if normalized not in valid_keys:
+        raise TodoListError(
+            f"Criticality must be one of {', '.join(level['label'] for level in levels)}"
+        )
     return normalized
 
 
@@ -148,6 +184,18 @@ def _validate_list(document: dict[str, Any], list_id: str, path: Path) -> None:
         document["default_project_id"]
     ):
         raise TodoListError(f"Invalid default project in {path}")
+    if "default_assigned_user_id" in document and (
+        not isinstance(document["default_assigned_user_id"], str)
+        or (
+            document["default_assigned_user_id"] != ""
+            and not _is_uuid4(document["default_assigned_user_id"])
+        )
+    ):
+        raise TodoListError(f"Invalid default assigned user in {path}")
+    if "default_urgency" in document and not isinstance(
+        document["default_urgency"], str
+    ):
+        raise TodoListError(f"Invalid default criticality in {path}")
     tasks = document.get("tasks", [])
     if not isinstance(tasks, list) or not all(isinstance(task, dict) for task in tasks):
         raise TodoListError(f"Invalid tasks collection in {path}")
@@ -158,7 +206,7 @@ def _validate_list(document: dict[str, Any], list_id: str, path: Path) -> None:
             raise TodoListError(f"Invalid or duplicate task ID in {path}")
         if not isinstance(task.get("task_name"), str) or not task["task_name"].strip():
             raise TodoListError(f"Invalid task name in {path}")
-        if task.get("urgency") not in URGENCY_VALUES:
+        if not isinstance(task.get("urgency"), str) or not task["urgency"].strip():
             raise TodoListError(f"Invalid task urgency in {path}")
         if task.get("status") not in STATUS_VALUES:
             raise TodoListError(f"Invalid task status in {path}")
@@ -323,6 +371,7 @@ def _task_matches_filter(task: dict[str, Any], filter_rule: dict[str, str]) -> b
         "link": task.get("link", ""),
         "preset_id": task.get("preset_id", ""),
         "project_id": task.get("project_id", ""),
+        "assigned_user_id": task.get("assigned_user_id", ""),
     }
     if field.startswith("attribute:"):
         attribute_field = field[10:]
@@ -416,14 +465,18 @@ def _ensure_task_model(data_dir: Path, user_id: str) -> None:
                 raise TodoListError(f"Missing canonical task store in {profile_dir}")
             tasks_document = read_json(tasks_path)
             _validate_tasks_document(tasks_document, tasks_path)
-            if tasks_document["schema_version"] < 3:
+            if tasks_document["schema_version"] < 4:
                 def migrate_tasks(document: dict[str, Any]) -> dict[str, Any]:
                     if document["schema_version"] == 1:
                         for task in document["tasks"]:
                             task.setdefault("project_id", default_project_id)
                         document["schema_version"] = 2
-                    document.setdefault("blinders_undo_task_ids", [])
-                    document["schema_version"] = 3
+                    if document["schema_version"] < 3:
+                        document.setdefault("blinders_undo_task_ids", [])
+                        document["schema_version"] = 3
+                    for task in document["tasks"]:
+                        task.setdefault("assigned_user_id", "")
+                    document["schema_version"] = 4
                     _validate_tasks_document(document, tasks_path)
                     return document
 
@@ -448,6 +501,7 @@ def _ensure_task_model(data_dir: Path, user_id: str) -> None:
         tasks_by_id = {task["id"]: dict(task) for task in tasks_document["tasks"]}
         for task in tasks_by_id.values():
             task.setdefault("project_id", default_project_id)
+            task.setdefault("assigned_user_id", "")
         pending = dict(tasks_document["pending_completions"])
         for todo_list in list_documents:
             name = todo_list["name"]
@@ -456,6 +510,7 @@ def _ensure_task_model(data_dir: Path, user_id: str) -> None:
                 task["tags"] = _normalize_tags([*task.get("tags", []), name])
                 task.setdefault("attributes", {})
                 task.setdefault("project_id", default_project_id)
+                task.setdefault("assigned_user_id", "")
                 existing = tasks_by_id.get(task["id"])
                 if existing:
                     old_tags = existing.get("tags", [])
@@ -477,7 +532,7 @@ def _ensure_task_model(data_dir: Path, user_id: str) -> None:
                 pending[task_id] = action
 
         tasks_document = {
-            "schema_version": 3,
+            "schema_version": 4,
             "tasks": list(tasks_by_id.values()),
             "pending_completions": pending,
             "blinders_undo_task_ids": list(
@@ -508,7 +563,7 @@ def _ensure_task_model(data_dir: Path, user_id: str) -> None:
 
 def _validate_tasks_document(document: dict[str, Any], path: Path) -> None:
     version = document.get("schema_version")
-    if type(version) is not int or version not in {1, 2, 3}:
+    if type(version) is not int or version not in {1, 2, 3, 4}:
         raise TodoListError(f"Invalid canonical task store in {path}")
     tasks = document.get("tasks")
     pending = document.get("pending_completions", {})
@@ -551,7 +606,7 @@ def _validate_task(task: dict[str, Any], task_ids: set[str], path: Path) -> None
         raise TodoListError(f"Invalid or duplicate task ID in {path}")
     if not isinstance(task.get("task_name"), str) or not task["task_name"].strip():
         raise TodoListError(f"Invalid task name in {path}")
-    if task.get("urgency") not in URGENCY_VALUES:
+    if not isinstance(task.get("urgency"), str) or not task["urgency"].strip():
         raise TodoListError(f"Invalid task urgency in {path}")
     if task.get("status") not in STATUS_VALUES:
         raise TodoListError(f"Invalid task status in {path}")
@@ -572,6 +627,11 @@ def _validate_task(task: dict[str, Any], task_ids: set[str], path: Path) -> None
         raise TodoListError(f"Invalid task attributes in {path}")
     if "preset_id" in task and not isinstance(task["preset_id"], str):
         raise TodoListError(f"Invalid task preset ID in {path}")
+    if "assigned_user_id" in task and (
+        not isinstance(task["assigned_user_id"], str)
+        or (task["assigned_user_id"] != "" and not _is_uuid4(task["assigned_user_id"]))
+    ):
+        raise TodoListError(f"Invalid task assigned user ID in {path}")
     if "mapping_enabled" in task and type(task["mapping_enabled"]) is not bool:
         raise TodoListError(f"Invalid task mapping setting in {path}")
     task_ids.add(task["id"])
@@ -643,6 +703,10 @@ def create_list(
     if field == "project_id":
         _require_project(root, user_id, value)
         default_project_id = value
+    elif field == "assigned_user_id":
+        _require_assigned_user(root, value)
+    elif field == "urgency":
+        _normalize_urgency(value)
     lists_dir = _user_lists_dir(root, user_id)
     result: dict[str, Any] = {}
 
@@ -660,6 +724,12 @@ def create_list(
                 "name": cleaned_name,
                 "filter": filter_rule,
                 "default_project_id": default_project_id,
+                "default_assigned_user_id": (
+                    value if field == "assigned_user_id" else ""
+                ),
+                "default_urgency": (
+                    _normalize_urgency(value) if field == "urgency" else ""
+                ),
                 "mapping_enabled": True,
                 "status_buttons_enabled": True,
                 "notes_enabled": False,
@@ -773,7 +843,7 @@ def add_task(
     list_id: str,
     task_name: str,
     *,
-    urgency: str = "low",
+    urgency: str | None = None,
     status: str = "na",
     blinders: bool = False,
     notes: str = "",
@@ -782,10 +852,10 @@ def add_task(
     attributes: str | dict[str, str] | None = None,
     preset_id: str = "",
     project_id: str | None = None,
+    assigned_user_id: str | None = None,
 ) -> dict[str, Any]:
-    """Add a task to All Tasks, applying a saved view's filter when selected."""
+    """Add a task to All Tasks, applying a saved view's filter and defaults when selected."""
     cleaned_name = _clean_text(task_name, "Task name")
-    normalized_urgency = _normalize_urgency(urgency)
     normalized_status = _normalize_status(status)
     if type(blinders) is not bool:
         raise TodoListError("Blinders must be a boolean")
@@ -811,6 +881,28 @@ def add_task(
         or view_project_id
         or get_default_project_id(data_dir, user_id)
     )
+    _require_project(data_dir, user_id, selected_project_id)
+
+    view_assigned_user_id = (
+        todo_list.get("default_assigned_user_id", "")
+        if todo_list
+        else ""
+    )
+    raw_assignee = view_assigned_user_id if assigned_user_id is None else assigned_user_id
+    cleaned_assignee = _require_assigned_user(data_dir, raw_assignee)
+
+    effective_levels = get_effective_criticality_levels(
+        data_dir, user_id, selected_project_id
+    )
+    view_urgency = todo_list.get("default_urgency", "") if todo_list else ""
+    if urgency is not None:
+        normalized_urgency = _require_criticality_for_project(
+            data_dir, user_id, selected_project_id, urgency
+        )
+    elif view_urgency and view_urgency in {level["key"] for level in effective_levels}:
+        normalized_urgency = view_urgency
+    else:
+        normalized_urgency = default_level_key(effective_levels)
 
     task = {
         "id": str(uuid4()),
@@ -824,6 +916,7 @@ def add_task(
         "attributes": normalized_attributes,
         "preset_id": preset_id,
         "project_id": selected_project_id,
+        "assigned_user_id": cleaned_assignee,
         "mapping_enabled": True,
     }
 
@@ -832,6 +925,10 @@ def add_task(
         if filter_rule:
             _apply_filter_to_new_task(task, filter_rule)
     _require_project(data_dir, user_id, task["project_id"])
+    _require_assigned_user(data_dir, task["assigned_user_id"])
+    _require_criticality_for_project(
+        data_dir, user_id, task["project_id"], task["urgency"]
+    )
     _validate_task(task, set(), Path("new task"))
     update_tasks_document(
         data_dir,
@@ -905,6 +1002,8 @@ def _apply_filter_to_new_task(task: dict[str, Any], filter_rule: dict[str, str])
         task["urgency"] = _normalize_urgency(value)
     elif field == "project_id":
         task["project_id"] = value
+    elif field == "assigned_user_id":
+        task["assigned_user_id"] = value
     elif field == "blinders":
         if value.casefold() not in {"true", "false"}:
             raise TodoListError("A Blinders filter must be true or false")
@@ -932,6 +1031,10 @@ def update_task(
     normalized = _normalize_task_changes(changes)
     if "project_id" in normalized:
         _require_project(data_dir, user_id, normalized["project_id"])
+    if "assigned_user_id" in normalized:
+        normalized["assigned_user_id"] = _require_assigned_user(
+            data_dir, normalized["assigned_user_id"]
+        )
     updated: dict[str, Any] = {}
 
     if list_id != ALL_TASKS_ID:
@@ -939,6 +1042,17 @@ def update_task(
 
     def apply(document: dict[str, Any]) -> dict[str, Any]:
         task = _find_task(document, task_id)
+        target_project_id = normalized.get("project_id", task["project_id"])
+        if "urgency" in normalized:
+            normalized["urgency"] = _require_criticality_for_project(
+                data_dir, user_id, target_project_id, normalized["urgency"]
+            )
+        elif "project_id" in normalized:
+            target_levels = get_effective_criticality_levels(
+                data_dir, user_id, target_project_id
+            )
+            if task["urgency"] not in {level["key"] for level in target_levels}:
+                task["urgency"] = default_level_key(target_levels)
         task.update(normalized)
         if "status" in normalized and normalized["status"] != "completed":
             document.setdefault("pending_completions", {}).pop(task_id, None)
@@ -996,15 +1110,22 @@ def reassign_project_tasks(
 
 
 def list_tasks(data_dir: str | Path, user_id: str, list_id: str) -> list[dict[str, Any]]:
-    """Return tasks grouped by status section and sorted by urgency."""
+    """Return tasks grouped by status section and sorted by project criticality rank."""
     document = get_list(data_dir, user_id, list_id)
-    return sorted(
-        document["tasks"],
-        key=lambda task: (
+    rank_maps: dict[str, dict[str, int]] = {}
+
+    def task_sort_key(task: dict[str, Any]) -> tuple[int, int]:
+        project_id = task.get("project_id", "")
+        if project_id not in rank_maps:
+            levels = get_effective_criticality_levels(data_dir, user_id, project_id)
+            rank_maps[project_id] = criticality_rank_map(levels)
+        ranks = rank_maps[project_id]
+        return (
             _SECTION_ORDER[task["status"]],
-            _URGENCY_ORDER[task["urgency"]],
-        ),
-    )
+            ranks.get(task["urgency"], len(ranks)),
+        )
+
+    return sorted(document["tasks"], key=task_sort_key)
 
 
 def _update_list(
@@ -1065,6 +1186,13 @@ def _normalize_task_changes(changes: dict[str, Any]) -> dict[str, Any]:
         raise TodoListError("Preset ID must be text")
     if "project_id" in normalized and not _is_uuid4(normalized["project_id"]):
         raise TodoListError("Project ID must be a UUID")
+    if "assigned_user_id" in normalized:
+        if not isinstance(normalized["assigned_user_id"], str) or (
+            normalized["assigned_user_id"].strip()
+            and not _is_uuid4(normalized["assigned_user_id"].strip())
+        ):
+            raise TodoListError("Assigned user ID must be a UUID")
+        normalized["assigned_user_id"] = normalized["assigned_user_id"].strip()
     if "mapping_enabled" in normalized and type(normalized["mapping_enabled"]) is not bool:
         raise TodoListError("Mapping enabled must be a boolean")
     if "blinders" in normalized and type(normalized["blinders"]) is not bool:

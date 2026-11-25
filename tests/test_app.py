@@ -1559,6 +1559,137 @@ class AppTestCase(unittest.TestCase):
         self.assertEqual(self.app.config["ACCESS_MODE"], "allow_list")
         self.assertEqual(self.app.config["BIND_HOST"], "0.0.0.0")
 
+    def test_user_assignment_and_task_criticality_off_by_default_and_scoped_like_blinders(self):
+        from codex.services.projects import create_project, get_default_project_id
+        from codex.services.todo_lists import add_task, create_list, get_list
+        from codex.services.users import create_user
+        from codex.services.workspace import get_instance_settings
+
+        eli = create_user(self.app.config["DATA_DIR"], "Eli")
+        sam = create_user(self.app.config["DATA_DIR"], "Sam")
+        default_project_id = get_default_project_id(self.app.config["DATA_DIR"], eli["id"])
+        work_project = create_project(self.app.config["DATA_DIR"], eli["id"], "Work")
+        house_list = create_list(self.app.config["DATA_DIR"], eli["id"], "House")
+        work_list = create_list(
+            self.app.config["DATA_DIR"],
+            eli["id"],
+            "Work List",
+            filter_field="project_id",
+            filter_operator="equals",
+            filter_value=work_project["id"],
+        )
+        house_first = add_task(
+            self.app.config["DATA_DIR"],
+            eli["id"],
+            house_list["id"],
+            "Vacuum",
+        )
+        house_second = add_task(
+            self.app.config["DATA_DIR"],
+            eli["id"],
+            house_list["id"],
+            "Fix leak",
+        )
+        work_task = add_task(
+            self.app.config["DATA_DIR"],
+            eli["id"],
+            work_list["id"],
+            "Submit report",
+        )
+
+        # Off by default at startup: UI controls hidden and endpoints reject updates.
+        defaults = get_instance_settings(self.app.config["DATA_DIR"])
+        self.assertFalse(defaults["task_assignment"]["enabled"])
+        self.assertFalse(defaults["task_criticality"]["enabled"])
+        default_house_page = self.client.get(f"/lists/{house_list['id']}").get_data(as_text=True)
+        self.assertNotIn('class="task-assignment-form"', default_house_page)
+        self.assertNotIn('class="task-criticality-form"', default_house_page)
+        self.assertEqual(
+            self.client.post(
+                f"/lists/{house_list['id']}/tasks/{house_first['id']}/assignment",
+                data={"assigned_user_id": sam["id"]},
+            ).status_code,
+            400,
+        )
+        self.assertEqual(
+            self.client.post(
+                f"/lists/{house_list['id']}/tasks/{house_second['id']}/criticality",
+                data={"urgency": "critical"},
+            ).status_code,
+            400,
+        )
+
+        # Enable both for some lists (house_list enabled, work_list disabled) and projects.
+        for slug in ("task-assignment", "task-criticality"):
+            settings_page = self.client.get(f"/settings?section={slug}").get_data(as_text=True)
+            self.assertIn(f'action="/settings/{slug}"', settings_page)
+            save_resp = self.client.post(
+                f"/settings/{slug}",
+                data={
+                    "enabled": "true",
+                    "allowed_list_ids": ["all", house_list["id"]],
+                    "allowed_project_ids": [default_project_id],
+                },
+            )
+            self.assertEqual(save_resp.status_code, 302)
+
+        house_page = self.client.get(f"/lists/{house_list['id']}").get_data(as_text=True)
+        self.assertIn('class="task-assignment-form"', house_page)
+        self.assertIn('class="task-criticality-form"', house_page)
+        work_page = self.client.get(f"/lists/{work_list['id']}").get_data(as_text=True)
+        self.assertNotIn('class="task-assignment-form"', work_page)
+        self.assertNotIn('class="task-criticality-form"', work_page)
+        self.assertEqual(
+            self.client.post(
+                f"/lists/{work_list['id']}/tasks/{work_task['id']}/assignment",
+                data={"assigned_user_id": sam["id"]},
+            ).status_code,
+            400,
+        )
+        self.assertEqual(
+            self.client.post(
+                f"/lists/{work_list['id']}/tasks/{work_task['id']}/criticality",
+                data={"urgency": "high"},
+            ).status_code,
+            400,
+        )
+
+        # Update assignee and criticality on house_list; verify Critical sorts before Low.
+        assign_resp = self.client.post(
+            f"/lists/{house_list['id']}/tasks/{house_first['id']}/assignment",
+            data={"assigned_user_id": sam["id"]},
+        )
+        self.assertEqual(assign_resp.status_code, 302)
+        crit_resp = self.client.post(
+            f"/lists/{house_list['id']}/tasks/{house_second['id']}/criticality",
+            data={"urgency": "critical"},
+        )
+        self.assertEqual(crit_resp.status_code, 302)
+
+        reloaded_house = self.client.get(f"/lists/{house_list['id']}").get_data(as_text=True)
+        self.assertLess(reloaded_house.index("Fix leak"), reloaded_house.index("Vacuum"))
+        self.assertIn(f'<option value="{sam["id"]}" selected>Sam</option>', reloaded_house)
+        self.assertIn("task-criticality-critical", reloaded_house)
+
+        # Turn both back off instance-wide and verify existing task values are preserved.
+        for slug in ("task-assignment", "task-criticality"):
+            self.client.post(
+                f"/settings/{slug}",
+                data={
+                    "allowed_list_ids": ["all", house_list["id"]],
+                    "allowed_project_ids": [default_project_id],
+                },
+            )
+        disabled_house = self.client.get(f"/lists/{house_list['id']}").get_data(as_text=True)
+        self.assertNotIn('class="task-assignment-form"', disabled_house)
+        self.assertNotIn('class="task-criticality-form"', disabled_house)
+        stored = {
+            item["id"]: item
+            for item in get_list(self.app.config["DATA_DIR"], eli["id"], "all")["tasks"]
+        }
+        self.assertEqual(stored[house_first["id"]]["assigned_user_id"], sam["id"])
+        self.assertEqual(stored[house_second["id"]]["urgency"], "critical")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1850,9 +1850,39 @@ body {
     margin: 0;
 }
 
-.task-title-row .task-blinders-form {
+.task-title-row .task-blinders-form,
+.task-title-row .task-assignment-form,
+.task-title-row .task-criticality-form {
     display: flex;
     align-items: center;
+    margin: 0;
+}
+
+.custom-select--task-assignment-select,
+.custom-select--task-criticality-select {
+    width: auto;
+    min-width: 108px;
+}
+
+.custom-select--task-assignment-select .custom-select-trigger,
+.custom-select--task-criticality-select .custom-select-trigger {
+    height: 28px;
+    min-height: 28px;
+    padding: 2px 8px;
+    font-size: 0.78rem;
+}
+
+.custom-select--task-criticality-select.custom-select--task-criticality-high .custom-select-trigger {
+    border-color: #d9a030;
+    background: #fff9ec;
+    color: #7c5207;
+}
+
+.custom-select--task-criticality-select.custom-select--task-criticality-critical .custom-select-trigger {
+    border-color: #d94343;
+    background: #fff3f3;
+    color: #9b2727;
+    font-weight: 700;
 }
 
 .task-main p {

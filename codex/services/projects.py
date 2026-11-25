@@ -4,6 +4,11 @@ from pathlib import Path
 from typing import Any
 from uuid import UUID, uuid4
 
+from codex.services.criticality import (
+    CriticalityError,
+    default_criticality_levels,
+    normalize_criticality_levels,
+)
 from codex.services.users import UserNotFoundError, list_users
 from codex.storage.json_store import (
     create_json_if_absent,
@@ -73,6 +78,11 @@ def _validate(document: dict[str, Any], path: Path) -> None:
             defaults += 1
             if project["name"] != DEFAULT_PROJECT_NAME:
                 raise ProjectError(f"Invalid default project in {path}")
+        if "criticality_levels" in project and project["criticality_levels"] is not None:
+            try:
+                normalize_criticality_levels(project["criticality_levels"])
+            except CriticalityError as error:
+                raise ProjectError(f"Invalid project criticality levels in {path}: {error}") from error
         names.add(normalized_name)
         ids.add(project["id"])
     if defaults != 1:
@@ -201,6 +211,71 @@ def rename_project(
 
     update_json(path, rename)
     return renamed
+
+
+def get_effective_criticality_levels(
+    data_dir: str | Path,
+    user_id: str | None,
+    project_id: str = "",
+) -> list[dict[str, str]]:
+    """Return the active criticality levels for a project (or instance defaults)."""
+    settings_path = Path(data_dir) / "settings.json"
+    if settings_path.exists():
+        raw_tc = read_json(settings_path).get("task_criticality")
+        if isinstance(raw_tc, dict) and raw_tc.get("levels") is not None:
+            default_levels = normalize_criticality_levels(raw_tc["levels"])
+        else:
+            default_levels = default_criticality_levels()
+    else:
+        default_levels = default_criticality_levels()
+
+    if user_id and project_id:
+        try:
+            project = get_project(data_dir, user_id, project_id)
+        except (ProjectNotFoundError, UserNotFoundError):
+            return default_levels
+        custom_levels = project.get("criticality_levels")
+        if custom_levels is not None:
+            return normalize_criticality_levels(custom_levels)
+    return default_levels
+
+
+def update_project_criticality_levels(
+    data_dir: str | Path,
+    user_id: str,
+    project_id: str,
+    levels: list[dict[str, str]] | None,
+) -> dict[str, Any]:
+    """Set custom criticality levels for a project, or None to inherit instance defaults."""
+    if not _is_uuid4(project_id):
+        raise ProjectNotFoundError(f"No project exists with ID {project_id!r}")
+    normalized: list[dict[str, str]] | None = None
+    if levels is not None:
+        try:
+            normalized = normalize_criticality_levels(levels)
+        except CriticalityError as error:
+            raise ProjectError(str(error)) from error
+
+    path = _ensure_projects(data_dir, user_id)
+    updated: dict[str, Any] = {}
+
+    def apply(document: dict[str, Any]) -> dict[str, Any]:
+        project = next(
+            (item for item in document["projects"] if item["id"] == project_id),
+            None,
+        )
+        if project is None:
+            raise ProjectNotFoundError(f"No project exists with ID {project_id!r}")
+        if normalized is None:
+            project.pop("criticality_levels", None)
+        else:
+            project["criticality_levels"] = normalized
+        _validate(document, path)
+        updated.update(project)
+        return document
+
+    update_json(path, apply)
+    return updated
 
 
 def delete_project(data_dir: str | Path, user_id: str, project_id: str) -> None:

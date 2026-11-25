@@ -14,6 +14,7 @@ from flask import (
 )
 
 from codex.access import bind_host_for_settings, load_access_settings
+from codex.services.criticality import CRITICALITY_COLORS, CriticalityError
 from codex.services.dashboards import list_dashboards
 from codex.services.presets import (
     PresetError,
@@ -27,8 +28,10 @@ from codex.services.presets import (
 from codex.services.projects import (
     ProjectError,
     get_default_project_id,
+    get_effective_criticality_levels,
     get_project,
     list_projects,
+    update_project_criticality_levels,
 )
 from codex.services.todo_lists import ALL_TASKS_ID, get_list, list_lists
 from codex.services.users import UserNotFoundError, list_users
@@ -40,9 +43,10 @@ from codex.services.workspace import (
     get_profile_settings,
     set_ip_user_mapping,
     update_access_settings,
-    update_blinders_settings,
+    update_default_criticality_levels,
     update_matching_feedback_settings,
     update_sanity_check_settings,
+    update_scoped_feature_settings,
     update_setup_complete,
 )
 from codex.storage.backup import (
@@ -61,11 +65,61 @@ SETTINGS_SECTIONS = {
     "general",
     "lists-dashboards",
     "blinders",
+    "task-assignment",
+    "task-criticality",
     "presets",
     "matching",
     "sanity-check",
     "access",
     "backups",
+}
+
+_SCOPED_FEATURE_SECTIONS: dict[str, dict[str, str]] = {
+    "blinders": {
+        "feature": "blinders",
+        "title": "Blinders",
+        "heading": "Instance & scope availability",
+        "description": (
+            "Enable or disable Blinders across the instance (hides the top-bar tab when off), "
+            "or uncheck lists and projects where Blinders should stay hidden."
+        ),
+        "action": "/settings/blinders",
+        "instance_label": "Enable Blinders across instance",
+        "lists_legend": "Show Blinders on lists",
+        "projects_legend": "Show Blinders on projects",
+        "button_label": "Save Blinders settings",
+        "saved_message": "Blinders settings saved.",
+    },
+    "task-assignment": {
+        "feature": "task_assignment",
+        "title": "User Assignment",
+        "heading": "User assignment availability",
+        "description": (
+            "Enable or disable inline task assignment across the instance (off by default), "
+            "or select which lists and projects show assignee controls."
+        ),
+        "action": "/settings/task-assignment",
+        "instance_label": "Enable user assignment across instance",
+        "lists_legend": "Show user assignment on lists",
+        "projects_legend": "Show user assignment on projects",
+        "button_label": "Save user assignment settings",
+        "saved_message": "User assignment settings saved.",
+    },
+    "task-criticality": {
+        "feature": "task_criticality",
+        "title": "Task Criticality",
+        "heading": "Task criticality availability",
+        "description": (
+            "Enable or disable inline task criticality selectors across the instance (off by default), "
+            "or select which lists and projects show criticality."
+        ),
+        "action": "/settings/task-criticality",
+        "instance_label": "Enable task criticality across instance",
+        "lists_legend": "Show task criticality on lists",
+        "projects_legend": "Show task criticality on projects",
+        "button_label": "Save task criticality settings",
+        "saved_message": "Task criticality settings saved.",
+    },
 }
 
 
@@ -78,12 +132,15 @@ def _list_settings_items(
     data_dir: str,
     user_id: str | None,
     *,
-    blinders_settings: dict[str, Any],
+    instance_settings: dict[str, Any],
     visibility: dict[str, Any],
     projects: list[dict[str, Any]],
 ) -> list[dict[str, Any]]:
     if user_id is None:
         return []
+    blinders_settings = instance_settings["blinders"]
+    assignment_settings = instance_settings["task_assignment"]
+    criticality_settings = instance_settings["task_criticality"]
     default_project_id = get_default_project_id(data_dir, user_id)
     all_doc = get_list(data_dir, user_id, ALL_TASKS_ID)
     items: list[dict[str, Any]] = [
@@ -100,6 +157,16 @@ def _list_settings_items(
                 blinders_settings["enabled"]
                 and ALL_TASKS_ID not in blinders_settings["disabled_list_ids"]
             ),
+            "assignment_instance_enabled": assignment_settings["enabled"],
+            "view_assignment_enabled": (
+                assignment_settings["enabled"]
+                and ALL_TASKS_ID not in assignment_settings["disabled_list_ids"]
+            ),
+            "criticality_instance_enabled": criticality_settings["enabled"],
+            "view_criticality_enabled": (
+                criticality_settings["enabled"]
+                and ALL_TASKS_ID not in criticality_settings["disabled_list_ids"]
+            ),
             "mapping_enabled": all_doc.get("mapping_enabled", True),
             "status_buttons_enabled": all_doc.get("status_buttons_enabled", True),
             "notes_enabled": all_doc.get("notes_enabled", False),
@@ -108,6 +175,9 @@ def _list_settings_items(
             "attributes_enabled": all_doc.get("attributes_enabled", False),
             "list_filter": {},
             "selected_project_id": default_project_id,
+            "selected_assigned_user_id": "",
+            "selected_urgency": "",
+            "list_criticality_levels": criticality_settings["levels"],
         }
     ]
     for todo_list in list_lists(data_dir, user_id):
@@ -131,6 +201,16 @@ def _list_settings_items(
                     blinders_settings["enabled"]
                     and todo_list["id"] not in blinders_settings["disabled_list_ids"]
                 ),
+                "assignment_instance_enabled": assignment_settings["enabled"],
+                "view_assignment_enabled": (
+                    assignment_settings["enabled"]
+                    and todo_list["id"] not in assignment_settings["disabled_list_ids"]
+                ),
+                "criticality_instance_enabled": criticality_settings["enabled"],
+                "view_criticality_enabled": (
+                    criticality_settings["enabled"]
+                    and todo_list["id"] not in criticality_settings["disabled_list_ids"]
+                ),
                 "mapping_enabled": todo_list.get("mapping_enabled", True),
                 "status_buttons_enabled": todo_list.get("status_buttons_enabled", True),
                 "notes_enabled": todo_list.get("notes_enabled", False),
@@ -139,6 +219,11 @@ def _list_settings_items(
                 "attributes_enabled": todo_list.get("attributes_enabled", False),
                 "list_filter": filter_rule,
                 "selected_project_id": selected_project_id,
+                "selected_assigned_user_id": todo_list.get("default_assigned_user_id", ""),
+                "selected_urgency": todo_list.get("default_urgency", ""),
+                "list_criticality_levels": get_effective_criticality_levels(
+                    data_dir, user_id, selected_project_id
+                ),
             }
         )
     return items
@@ -149,6 +234,12 @@ def _settings_context(data_dir: str, *, active_section: str = "general") -> dict
     user_id = get_active_user_id(data_dir, request.remote_addr)
     instance_settings = get_instance_settings(data_dir)
     blinders_settings = instance_settings["blinders"]
+    scoped_feature_meta = _SCOPED_FEATURE_SECTIONS.get(active_section)
+    scoped_feature_settings = (
+        instance_settings[scoped_feature_meta["feature"]]
+        if scoped_feature_meta
+        else None
+    )
     visibility = get_profile_settings(data_dir, user_id)
     user_lists = list_lists(data_dir, user_id) if user_id else []
     user_projects = list_projects(data_dir, user_id) if user_id else []
@@ -159,7 +250,7 @@ def _settings_context(data_dir: str, *, active_section: str = "general") -> dict
     list_items = _list_settings_items(
         data_dir,
         user_id,
-        blinders_settings=blinders_settings,
+        instance_settings=instance_settings,
         visibility=visibility,
         projects=user_projects,
     )
@@ -169,6 +260,15 @@ def _settings_context(data_dir: str, *, active_section: str = "general") -> dict
             "dashboard_hidden_in_nav": dashboard["id"] in visibility["hidden_dashboards"],
         }
         for dashboard in user_dashboards
+    ]
+    default_levels = instance_settings["task_criticality"]["levels"]
+    project_criticality_items = [
+        {
+            "project": project,
+            "is_custom": project.get("criticality_levels") is not None,
+            "levels": project.get("criticality_levels") or default_levels,
+        }
+        for project in user_projects
     ]
     return {
         "active_section": active_section,
@@ -180,6 +280,11 @@ def _settings_context(data_dir: str, *, active_section: str = "general") -> dict
         "default_project_id": default_project_id,
         "project_ids": {project["id"] for project in user_projects},
         "blinders_settings": blinders_settings,
+        "scoped_feature_meta": scoped_feature_meta,
+        "scoped_feature_settings": scoped_feature_settings,
+        "criticality_colors": CRITICALITY_COLORS,
+        "default_criticality_levels": default_levels,
+        "project_criticality_items": project_criticality_items,
         "instance_settings": instance_settings,
         "allowed_ips_text": "\n".join(instance_settings["allowed_ips"]),
         "users_by_id": users_by_id,
@@ -228,7 +333,16 @@ def settings_page():
         success = "Data restored. Restart the server to apply any network binding changes."
     elif request.args.get("blinders") == "saved" or saved == "blinders":
         section = "blinders"
-        success = "Blinders settings saved."
+        success = _SCOPED_FEATURE_SECTIONS["blinders"]["saved_message"]
+    elif saved in _SCOPED_FEATURE_SECTIONS:
+        section = saved
+        success = _SCOPED_FEATURE_SECTIONS[saved]["saved_message"]
+    elif saved == "criticality-levels":
+        section = "task-criticality"
+        success = "Default criticality levels saved."
+    elif saved == "project-criticality":
+        section = "task-criticality"
+        success = "Project criticality levels updated."
     elif saved == "access":
         section = "access"
         success = "Access settings saved. Restart the server to apply host binding changes."
@@ -273,8 +387,8 @@ def save_ip_user_mapping():
     return redirect("/settings?section=general&saved=ip-users")
 
 
-@settings_bp.post("/settings/blinders")
-def save_blinders_settings():
+def _save_scoped_feature_section(section_slug: str):
+    meta = _SCOPED_FEATURE_SECTIONS[section_slug]
     data_dir = request.environ["DATA_DIR"]
     user_id = get_active_user_id(data_dir, request.remote_addr)
     enabled = request.form.get("enabled") == "true"
@@ -287,15 +401,76 @@ def save_blinders_settings():
         allowed_list_ids = set(request.form.getlist("allowed_list_ids")) & managed_list_ids
         managed_project_ids = {item["id"] for item in list_projects(data_dir, user_id)}
         allowed_project_ids = set(request.form.getlist("allowed_project_ids")) & managed_project_ids
-    update_blinders_settings(
+    update_scoped_feature_settings(
         data_dir,
+        meta["feature"],
         enabled=enabled,
         allowed_list_ids=allowed_list_ids,
         managed_list_ids=managed_list_ids,
         allowed_project_ids=allowed_project_ids,
         managed_project_ids=managed_project_ids,
     )
-    return redirect("/settings?section=blinders&blinders=saved")
+    return redirect(f"/settings?section={section_slug}&saved={section_slug}")
+
+
+@settings_bp.post("/settings/blinders")
+def save_blinders_settings():
+    return _save_scoped_feature_section("blinders")
+
+
+@settings_bp.post("/settings/task-assignment")
+def save_task_assignment_settings():
+    return _save_scoped_feature_section("task-assignment")
+
+
+@settings_bp.post("/settings/task-criticality")
+def save_task_criticality_settings():
+    return _save_scoped_feature_section("task-criticality")
+
+
+def _form_criticality_levels() -> list[dict[str, str]]:
+    keys = request.form.getlist("level_key")
+    labels = request.form.getlist("level_label")
+    colors = request.form.getlist("level_color")
+    levels: list[dict[str, str]] = []
+    for index, label in enumerate(labels):
+        levels.append(
+            {
+                "key": keys[index] if index < len(keys) else "",
+                "label": label,
+                "color": colors[index] if index < len(colors) else "neutral",
+            }
+        )
+    return levels
+
+
+@settings_bp.post("/settings/task-criticality/levels")
+def save_default_criticality_levels_route():
+    data_dir = request.environ["DATA_DIR"]
+    try:
+        update_default_criticality_levels(data_dir, _form_criticality_levels())
+    except (InstanceSettingsError, CriticalityError) as error:
+        return _render_settings_error(data_dir, str(error), section="task-criticality")
+    return redirect("/settings?section=task-criticality&saved=criticality-levels")
+
+
+@settings_bp.post("/settings/task-criticality/projects/<project_id>")
+def save_project_criticality_levels_route(project_id: str):
+    data_dir = request.environ["DATA_DIR"]
+    user_id = get_active_user_id(data_dir, request.remote_addr)
+    if user_id is None:
+        return _render_settings_error(
+            data_dir,
+            "Create a user profile before configuring project criticality.",
+            section="task-criticality",
+        )
+    mode = request.form.get("mode", "custom")
+    levels = None if mode == "inherit" else _form_criticality_levels()
+    try:
+        update_project_criticality_levels(data_dir, user_id, project_id, levels)
+    except (ProjectError, CriticalityError) as error:
+        return _render_settings_error(data_dir, str(error), section="task-criticality")
+    return redirect("/settings?section=task-criticality&saved=project-criticality")
 
 
 @settings_bp.post("/settings/matching")

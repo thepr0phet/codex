@@ -106,6 +106,7 @@ class TodoListServiceTestCase(unittest.TestCase):
 
         self.assertEqual(uuid.UUID(low_first["id"]).version, 4)
         self.assertEqual(low_first["urgency"], "low")
+        self.assertEqual(low_first["assigned_user_id"], "")
         self.assertEqual(low_first["status"], "in_progress")
         self.assertFalse(low_first["blinders"])
         self.assertEqual(low_first["notes"], "")
@@ -301,6 +302,61 @@ class TodoListServiceTestCase(unittest.TestCase):
                 str(uuid.uuid4()),
                 status="na",
             )
+
+    def test_tasks_support_user_assignment_filters_and_schema_v3_migration(self):
+        from codex.services.projects import get_default_project_id
+        from codex.storage.json_store import read_json, write_json
+
+        other_user = create_user(self.data_dir, "Sam")
+        assigned_view = create_list(
+            self.data_dir,
+            self.user["id"],
+            "Sam's Tasks",
+            filter_field="assigned_user_id",
+            filter_operator="equals",
+            filter_value=other_user["id"],
+        )
+        task = add_task(
+            self.data_dir,
+            self.user["id"],
+            assigned_view["id"],
+            "Take out trash",
+        )
+        self.assertEqual(task["assigned_user_id"], other_user["id"])
+        self.assertEqual(
+            [item["id"] for item in list_tasks(self.data_dir, self.user["id"], assigned_view["id"])],
+            [task["id"]],
+        )
+
+        with self.assertRaisesRegex(TodoListError, "No user exists"):
+            update_task(
+                self.data_dir,
+                self.user["id"],
+                "all",
+                task["id"],
+                assigned_user_id=str(uuid.uuid4()),
+            )
+
+        update_task(
+            self.data_dir,
+            self.user["id"],
+            "all",
+            task["id"],
+            assigned_user_id="",
+        )
+        self.assertEqual(list_tasks(self.data_dir, self.user["id"], assigned_view["id"]), [])
+
+        # Legacy schema v3 task store migrates to v4 with assigned_user_id defaulting to "".
+        task_store = self.data_dir / "users" / self.user["id"] / "tasks.json"
+        document = read_json(task_store)
+        document["schema_version"] = 3
+        document["tasks"][0].pop("assigned_user_id")
+        document["tasks"][0].setdefault("project_id", get_default_project_id(self.data_dir, self.user["id"]))
+        write_json(task_store, document)
+
+        migrated = get_list(self.data_dir, self.user["id"], "all")["tasks"][0]
+        self.assertEqual(migrated["assigned_user_id"], "")
+        self.assertEqual(read_json(task_store)["schema_version"], 4)
 
     def test_concurrent_duplicate_list_creations_only_create_one(self):
         barrier = threading.Barrier(2)

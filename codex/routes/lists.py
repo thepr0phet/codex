@@ -17,6 +17,7 @@ from codex.services.projects import (
     ProjectError,
     ProjectNotFoundError,
     get_default_project_id,
+    get_effective_criticality_levels,
     get_project,
     list_projects,
 )
@@ -25,6 +26,7 @@ from codex.services.todo_lists import (
     TaskNotFoundError,
     TodoListError,
     TodoListNotFoundError,
+    _require_assigned_user,
     add_task,
     clear_blinders,
     create_list,
@@ -36,16 +38,30 @@ from codex.services.todo_lists import (
     update_task,
     undo_clear_blinders,
 )
+from codex.services.users import list_users
 from codex.services.workspace import (
     get_active_user_id,
     get_blinders_settings,
     get_instance_settings,
     get_profile_settings,
-    is_blinders_enabled_for_task,
+    get_scoped_feature_settings,
+    is_scoped_feature_enabled_for_task,
     set_all_tasks_view_setting,
-    set_blinders_scope_enabled,
     set_profile_visibility,
+    set_scoped_feature_scope_enabled,
 )
+
+CRITICALITY_LEVELS = (
+    ("low", "Low"),
+    ("medium", "Medium"),
+    ("high", "High"),
+    ("critical", "Critical"),
+)
+_LIST_SCOPED_FEATURE_SETTINGS = {
+    "blinders_enabled": "blinders",
+    "task_assignment_enabled": "task_assignment",
+    "task_criticality_enabled": "task_criticality",
+}
 
 
 lists_bp = Blueprint("lists", __name__)
@@ -108,6 +124,10 @@ def _display_task(
     project_names: dict[str, str],
     *,
     blinders_settings: dict[str, Any] | None = None,
+    assignment_settings: dict[str, Any] | None = None,
+    criticality_settings: dict[str, Any] | None = None,
+    project_criticality_map: dict[str, list[dict[str, str]]] | None = None,
+    users_by_id: dict[str, str] | None = None,
     filter_project_id: str = "",
     min_match_score: float | None = None,
 ) -> dict[str, Any]:
@@ -124,15 +144,47 @@ def _display_task(
             else suggest_preset(task["task_name"], presets, minimum_score=min_match_score)
         )
     )
+    task_project_id = task.get("project_id", "")
     blinders_allowed = (
-        is_blinders_enabled_for_task(
+        is_scoped_feature_enabled_for_task(
             blinders_settings,
             list_id=list_document["id"],
-            task_project_id=task.get("project_id", ""),
+            task_project_id=task_project_id,
             filter_project_id=filter_project_id,
         )
         if blinders_settings is not None
         else True
+    )
+    assignment_allowed = (
+        is_scoped_feature_enabled_for_task(
+            assignment_settings,
+            list_id=list_document["id"],
+            task_project_id=task_project_id,
+            filter_project_id=filter_project_id,
+        )
+        if assignment_settings is not None
+        else False
+    )
+    criticality_allowed = (
+        is_scoped_feature_enabled_for_task(
+            criticality_settings,
+            list_id=list_document["id"],
+            task_project_id=task_project_id,
+            filter_project_id=filter_project_id,
+        )
+        if criticality_settings is not None
+        else False
+    )
+    assigned_user_id = task.get("assigned_user_id", "")
+    fallback_levels = (
+        criticality_settings.get("levels", [])
+        if criticality_settings is not None
+        else []
+    )
+    task_levels = (project_criticality_map or {}).get(task_project_id, fallback_levels)
+    matched_level = next(
+        (level for level in task_levels if level["key"] == task.get("urgency", "")),
+        None,
     )
     return {
         **task,
@@ -153,8 +205,19 @@ def _display_task(
         "tags_enabled": list_document.get("tags_enabled", False),
         "attributes_enabled": list_document.get("attributes_enabled", False),
         "blinders_allowed": blinders_allowed,
+        "assignment_allowed": assignment_allowed,
+        "criticality_allowed": criticality_allowed,
+        "assigned_user_id": assigned_user_id,
+        "assigned_user_name": (
+            (users_by_id or {}).get(assigned_user_id, "Unassigned")
+            if assigned_user_id
+            else "Unassigned"
+        ),
+        "criticality_levels": task_levels,
+        "criticality_color": matched_level["color"] if matched_level else "neutral",
+        "criticality_is_legacy": matched_level is None,
         "safe_link": _is_safe_http_link(task.get("link", "")),
-        "project_name": project_names.get(task.get("project_id", ""), "Default"),
+        "project_name": project_names.get(task_project_id, "Default"),
     }
 
 
@@ -163,25 +226,43 @@ def lists_index():
     return redirect("/assets")
 
 
+def _parsed_filter_payload() -> tuple[str, str, str]:
+    filter_field = request.form.get("filter_field", "tag").strip()
+    if filter_field == "attribute":
+        filter_field = request.form.get("filter_attribute", "").strip()
+    filter_value = request.form.get("filter_value", "").strip()
+    if filter_field == "project_id":
+        filter_value = request.form.get("filter_project", "").strip()
+    elif filter_field == "assigned_user_id":
+        filter_value = (
+            request.form.get("filter_assigned_user", "").strip() or filter_value
+        )
+    elif filter_field == "urgency":
+        filter_value = (
+            request.form.get("filter_urgency", "").strip() or filter_value
+        )
+    return (
+        filter_field,
+        request.form.get("filter_operator", "contains").strip().lower(),
+        filter_value,
+    )
+
+
 @lists_bp.post("/lists")
 def create_list_route():
     data_dir, user_id = _context()
     if user_id is None:
         abort(400, "Create a user before creating a list")
     try:
-        filter_field = request.form.get("filter_field", "tag")
-        if filter_field == "attribute":
-            filter_field = request.form.get("filter_attribute", "")
-        filter_value = request.form.get("filter_value", "")
+        filter_field, filter_operator, filter_value = _parsed_filter_payload()
         if filter_field == "project_id":
-            filter_value = request.form.get("filter_project", "")
             get_project(data_dir, user_id, filter_value)
         todo_list = create_list(
             data_dir,
             user_id,
             request.form.get("name", ""),
             filter_field=filter_field,
-            filter_operator=request.form.get("filter_operator", "contains"),
+            filter_operator=filter_operator,
             filter_value=filter_value,
         )
     except (TodoListError, ProjectError) as error:
@@ -198,6 +279,8 @@ def _create_task_for_list(
     tags: str = "",
     attributes: str = "",
     project_id: str = "",
+    assigned_user_id: str | None = None,
+    urgency: str | None = None,
 ) -> None:
     todo_list = get_list(data_dir, user_id, list_id)
     presets = (
@@ -212,9 +295,11 @@ def _create_task_for_list(
         user_id,
         list_id,
         task_name,
+        urgency=urgency,
         tags=tags,
         attributes=attributes,
         project_id=project_id or None,
+        assigned_user_id=assigned_user_id,
         preset_id=suggested_preset["id"] if suggested_preset else "",
     )
 
@@ -233,6 +318,12 @@ def create_task_from_all_tasks():
             tags=request.form.get("tags", ""),
             attributes=request.form.get("attributes", ""),
             project_id=request.form.get("project_id", ""),
+            assigned_user_id=(
+                request.form["assigned_user_id"]
+                if "assigned_user_id" in request.form
+                else None
+            ),
+            urgency=request.form.get("urgency") or None,
         )
     except TodoListNotFoundError as error:
         abort(404, str(error))
@@ -263,6 +354,12 @@ def create_task_route(list_id: str):
             tags=request.form.get("tags", ""),
             attributes=request.form.get("attributes", ""),
             project_id=request.form.get("project_id", ""),
+            assigned_user_id=(
+                request.form["assigned_user_id"]
+                if "assigned_user_id" in request.form
+                else None
+            ),
+            urgency=request.form.get("urgency") or None,
         )
     except TodoListNotFoundError as error:
         abort(404, str(error))
@@ -316,17 +413,20 @@ def update_task_status_route(list_id: str, task_id: str):
     return redirect(f"/lists/{list_id}")
 
 
-@lists_bp.post("/lists/<list_id>/tasks/<task_id>/blinders")
-def update_task_blinders_route(list_id: str, task_id: str):
+def _update_task_scoped_feature(
+    list_id: str,
+    task_id: str,
+    *,
+    feature: str,
+    disabled_label: str,
+    changes: dict[str, Any],
+):
     data_dir, user_id = _context()
     if user_id is None:
         abort(400, "No active user")
-    blinders_settings = get_blinders_settings(data_dir)
-    if not blinders_settings["enabled"]:
-        abort(400, "Blinders is disabled")
-    value = request.form.get("blinders", "false").strip().lower()
-    if value not in {"true", "false"}:
-        abort(400, "Blinders must be true or false")
+    feature_settings = get_scoped_feature_settings(data_dir, feature)
+    if not feature_settings["enabled"]:
+        abort(400, f"{disabled_label} is disabled")
     return_project_id = request.form.get("return_project_id", "").strip()
     return_to_blinders = request.form.get("return_to_blinders") == "true"
     try:
@@ -335,21 +435,21 @@ def update_task_blinders_route(list_id: str, task_id: str):
         if task is None:
             raise TaskNotFoundError(f"No task exists with ID {task_id!r}")
         if return_to_blinders:
-            if task.get("project_id", "") in blinders_settings["disabled_project_ids"]:
-                abort(400, "Blinders is disabled for this project")
-        elif not is_blinders_enabled_for_task(
-            blinders_settings,
+            if task.get("project_id", "") in feature_settings["disabled_project_ids"]:
+                abort(400, f"{disabled_label} is disabled for this project")
+        elif not is_scoped_feature_enabled_for_task(
+            feature_settings,
             list_id=list_id,
             task_project_id=task.get("project_id", ""),
             filter_project_id=return_project_id,
         ):
-            abort(400, "Blinders is disabled for this list or project")
+            abort(400, f"{disabled_label} is disabled for this list or project")
         update_task(
             data_dir,
             user_id,
             list_id,
             task_id,
-            blinders=value == "true",
+            **changes,
         )
     except (TodoListNotFoundError, TaskNotFoundError) as error:
         abort(404, str(error))
@@ -364,6 +464,42 @@ def update_task_blinders_route(list_id: str, task_id: str):
             )
         )
     return redirect(f"/lists/{list_id}")
+
+
+@lists_bp.post("/lists/<list_id>/tasks/<task_id>/blinders")
+def update_task_blinders_route(list_id: str, task_id: str):
+    value = request.form.get("blinders", "false").strip().lower()
+    if value not in {"true", "false"}:
+        abort(400, "Blinders must be true or false")
+    return _update_task_scoped_feature(
+        list_id,
+        task_id,
+        feature="blinders",
+        disabled_label="Blinders",
+        changes={"blinders": value == "true"},
+    )
+
+
+@lists_bp.post("/lists/<list_id>/tasks/<task_id>/assignment")
+def update_task_assignment_route(list_id: str, task_id: str):
+    return _update_task_scoped_feature(
+        list_id,
+        task_id,
+        feature="task_assignment",
+        disabled_label="User assignment",
+        changes={"assigned_user_id": request.form.get("assigned_user_id", "")},
+    )
+
+
+@lists_bp.post("/lists/<list_id>/tasks/<task_id>/criticality")
+def update_task_criticality_route(list_id: str, task_id: str):
+    return _update_task_scoped_feature(
+        list_id,
+        task_id,
+        feature="task_criticality",
+        disabled_label="Task criticality",
+        changes={"urgency": request.form.get("urgency", "")},
+    )
 
 
 @lists_bp.post("/lists/<list_id>/mapping")
@@ -449,19 +585,74 @@ def update_list_settings_route(list_id: str):
         except TodoListError as error:
             abort(400, str(error))
         return redirect(_safe_return_to(f"/lists/{list_id}"))
+    if setting == "default_assigned_user_id":
+        if list_id == ALL_TASKS_ID:
+            abort(400, "A default assignee can only be set on a saved List")
+        try:
+            cleaned_assignee = _require_assigned_user(data_dir, raw_value)
+            update_list_document(
+                data_dir,
+                user_id,
+                list_id,
+                lambda document: {
+                    **document,
+                    "default_assigned_user_id": cleaned_assignee,
+                },
+            )
+        except TodoListNotFoundError as error:
+            abort(404, str(error))
+        except TodoListError as error:
+            abort(400, str(error))
+        return redirect(_safe_return_to(f"/lists/{list_id}"))
+    if setting == "default_urgency":
+        if list_id == ALL_TASKS_ID:
+            abort(400, "A default criticality can only be set on a saved List")
+        try:
+            todo_list = get_list(data_dir, user_id, list_id)
+            normalized_level = raw_value.lower()
+            if normalized_level:
+                list_project_id = todo_list.get("default_project_id") or (
+                    todo_list.get("filter", {}).get("value", "")
+                    if todo_list.get("filter", {}).get("field") == "project_id"
+                    else get_default_project_id(data_dir, user_id)
+                )
+                allowed_keys = {
+                    level["key"]
+                    for level in get_effective_criticality_levels(
+                        data_dir, user_id, list_project_id
+                    )
+                }
+                if normalized_level not in allowed_keys:
+                    abort(400, "Selected criticality level is not available for this list")
+            update_list_document(
+                data_dir,
+                user_id,
+                list_id,
+                lambda document: {
+                    **document,
+                    "default_urgency": normalized_level,
+                },
+            )
+        except TodoListNotFoundError as error:
+            abort(404, str(error))
+        except TodoListError as error:
+            abort(400, str(error))
+        return redirect(_safe_return_to(f"/lists/{list_id}"))
 
     value = raw_value.lower()
-    if setting == "blinders_enabled":
+    if setting in _LIST_SCOPED_FEATURE_SETTINGS:
         if value not in {"true", "false"}:
             abort(400, "List setting must be true or false")
+        feature = _LIST_SCOPED_FEATURE_SETTINGS[setting]
         return_project_id = request.form.get("return_project_id", "").strip()
         if list_id == ALL_TASKS_ID and return_project_id:
             try:
                 get_project(data_dir, user_id, return_project_id)
             except ProjectError as error:
                 abort(400, str(error))
-            set_blinders_scope_enabled(
+            set_scoped_feature_scope_enabled(
                 data_dir,
+                feature,
                 scope="project",
                 target_id=return_project_id,
                 enabled=value == "true",
@@ -476,8 +667,9 @@ def update_list_settings_route(list_id: str):
                 get_list(data_dir, user_id, list_id)
             except TodoListNotFoundError as error:
                 abort(404, str(error))
-        set_blinders_scope_enabled(
+        set_scoped_feature_scope_enabled(
             data_dir,
+            feature,
             scope="list",
             target_id=list_id,
             enabled=value == "true",
@@ -536,19 +728,15 @@ def update_list_filter_route(list_id: str):
     data_dir, user_id = _context()
     if user_id is None:
         abort(400, "No active user")
-    field = request.form.get("filter_field", "").strip()
-    if field == "attribute":
-        field = f"attribute:{request.form.get('filter_attribute', '').strip()}"
-    value = request.form.get("filter_value", "").strip()
+    field, operator, value = _parsed_filter_payload()
     if field == "project_id":
-        value = request.form.get("filter_project", "").strip()
         try:
             get_project(data_dir, user_id, value)
         except ProjectError as error:
             abort(400, str(error))
     filter_rule = {
         "field": field,
-        "operator": request.form.get("filter_operator", "").strip().lower(),
+        "operator": operator,
         "value": value,
     }
     try:
@@ -562,7 +750,15 @@ def update_list_filter_route(list_id: str):
                 **(
                     {"default_project_id": value}
                     if field == "project_id"
-                    else {}
+                    else (
+                        {"default_assigned_user_id": value}
+                        if field == "assigned_user_id"
+                        else (
+                            {"default_urgency": value.lower()}
+                            if field == "urgency"
+                            else {}
+                        )
+                    )
                 ),
             },
         )
@@ -746,6 +942,21 @@ def undo_clear_blinders_route():
     return redirect("/blinders")
 
 
+def _project_criticality_map(
+    data_dir: str,
+    user_id: str | None,
+    projects: list[dict[str, Any]],
+) -> dict[str, list[dict[str, str]]]:
+    if user_id is None:
+        return {}
+    return {
+        project["id"]: get_effective_criticality_levels(
+            data_dir, user_id, project["id"]
+        )
+        for project in projects
+    }
+
+
 @lists_bp.get("/blinders")
 def blinders_view():
     data_dir, user_id = _context()
@@ -754,6 +965,7 @@ def blinders_view():
         abort(404, "Blinders is disabled")
     finalize_expired_completions(data_dir)
     projects = list_projects(data_dir, user_id) if user_id else []
+    project_criticality = _project_criticality_map(data_dir, user_id, projects)
     task_document = get_list(data_dir, user_id, ALL_TASKS_ID) if user_id else {
         "tasks": [],
         "pending_completions": {},
@@ -765,6 +977,9 @@ def blinders_view():
     }
     presets = list_presets(data_dir)
     instance_settings = get_instance_settings(data_dir)
+    assignment_settings = instance_settings["task_assignment"]
+    criticality_settings = instance_settings["task_criticality"]
+    users_by_id = {user["id"]: user["display_name"] for user in list_users(data_dir)}
     min_score = instance_settings["matcher_min_score"]
     project_names = {project["id"]: project["name"] for project in projects}
     disabled_projects = set(blinders_settings["disabled_project_ids"])
@@ -788,6 +1003,17 @@ def blinders_view():
         is_blinders_view=True,
         blinders_instance_enabled=True,
         view_blinders_enabled=True,
+        assignment_instance_enabled=assignment_settings["enabled"],
+        view_assignment_enabled=(
+            assignment_settings["enabled"]
+            and ALL_TASKS_ID not in assignment_settings["disabled_list_ids"]
+        ),
+        criticality_instance_enabled=criticality_settings["enabled"],
+        view_criticality_enabled=(
+            criticality_settings["enabled"]
+            and ALL_TASKS_ID not in criticality_settings["disabled_list_ids"]
+        ),
+        list_criticality_levels=criticality_settings["levels"],
         blinders_undo_available=bool(task_document["blinders_undo_task_ids"]),
         list_id=ALL_TASKS_ID,
         list_name="Blinders",
@@ -799,6 +1025,11 @@ def blinders_view():
                     task_document,
                     presets,
                     project_names,
+                    blinders_settings=blinders_settings,
+                    assignment_settings=assignment_settings,
+                    criticality_settings=criticality_settings,
+                    project_criticality_map=project_criticality,
+                    users_by_id=users_by_id,
                     min_match_score=min_score,
                 ),
                 "list_id": ALL_TASKS_ID,
@@ -815,13 +1046,29 @@ def blinders_view():
     )
 
 
+def _view_scoped_flag(
+    feature_settings: dict[str, Any],
+    *,
+    list_id: str,
+    filter_project_id: str = "",
+    is_project_view: bool = False,
+) -> bool:
+    if not feature_settings["enabled"]:
+        return False
+    if is_project_view and filter_project_id:
+        return filter_project_id not in feature_settings["disabled_project_ids"]
+    return list_id not in feature_settings["disabled_list_ids"]
+
+
 def _all_tasks_view_context(
     data_dir: str,
     user_id: str | None,
     filter_project_id: str,
 ) -> dict[str, Any]:
-    blinders_settings = get_blinders_settings(data_dir)
     instance_settings = get_instance_settings(data_dir)
+    blinders_settings = instance_settings["blinders"]
+    assignment_settings = instance_settings["task_assignment"]
+    criticality_settings = instance_settings["task_criticality"]
     visibility = get_profile_settings(data_dir, user_id)
     projects = list_projects(data_dir, user_id) if user_id else []
     selected_project_id = filter_project_id
@@ -844,21 +1091,45 @@ def _all_tasks_view_context(
         "tags_enabled": False,
         "attributes_enabled": False,
     }
-    view_blinders_enabled = blinders_settings["enabled"] and (
-        filter_project_id not in blinders_settings["disabled_project_ids"]
-        if selected_project is not None
-        else ALL_TASKS_ID not in blinders_settings["disabled_list_ids"]
+    is_project_view = selected_project is not None
+    project_criticality = _project_criticality_map(data_dir, user_id, projects)
+    list_criticality_levels = project_criticality.get(
+        selected_project_id,
+        criticality_settings["levels"],
     )
     return {
         "is_all_tasks": True,
         "blinders_instance_enabled": blinders_settings["enabled"],
-        "view_blinders_enabled": view_blinders_enabled,
+        "view_blinders_enabled": _view_scoped_flag(
+            blinders_settings,
+            list_id=ALL_TASKS_ID,
+            filter_project_id=filter_project_id,
+            is_project_view=is_project_view,
+        ),
+        "assignment_instance_enabled": assignment_settings["enabled"],
+        "view_assignment_enabled": _view_scoped_flag(
+            assignment_settings,
+            list_id=ALL_TASKS_ID,
+            filter_project_id=filter_project_id,
+            is_project_view=is_project_view,
+        ),
+        "criticality_instance_enabled": criticality_settings["enabled"],
+        "view_criticality_enabled": _view_scoped_flag(
+            criticality_settings,
+            list_id=ALL_TASKS_ID,
+            filter_project_id=filter_project_id,
+            is_project_view=is_project_view,
+        ),
+        "list_criticality_levels": list_criticality_levels,
+        "project_criticality_map": project_criticality,
         "list_id": ALL_TASKS_ID,
         "list_name": selected_project["name"] if selected_project else "All Tasks",
-        "is_project_view": selected_project is not None,
+        "is_project_view": is_project_view,
         "list_hidden_in_nav": visibility["hidden_all_tasks"],
         "projects": projects,
         "selected_project_id": selected_project_id,
+        "selected_assigned_user_id": "",
+        "selected_urgency": "",
         "mapping_enabled": task_document.get("mapping_enabled", True),
         "status_buttons_enabled": task_document.get("status_buttons_enabled", True),
         "notes_enabled": task_document.get("notes_enabled", False),
@@ -867,6 +1138,8 @@ def _all_tasks_view_context(
         "attributes_enabled": task_document.get("attributes_enabled", False),
         "task_document": task_document,
         "blinders_settings": blinders_settings,
+        "assignment_settings": assignment_settings,
+        "criticality_settings": criticality_settings,
         "instance_settings": instance_settings,
     }
 
@@ -899,7 +1172,10 @@ def list_settings_page(list_id: str):
     data_dir, user_id = _context()
     if user_id is None:
         abort(404)
-    blinders_settings = get_blinders_settings(data_dir)
+    instance_settings = get_instance_settings(data_dir)
+    blinders_settings = instance_settings["blinders"]
+    assignment_settings = instance_settings["task_assignment"]
+    criticality_settings = instance_settings["task_criticality"]
     visibility = get_profile_settings(data_dir, user_id)
     try:
         todo_list = get_list(data_dir, user_id, list_id)
@@ -911,15 +1187,20 @@ def list_settings_page(list_id: str):
         if todo_list.get("filter", {}).get("field") == "project_id"
         else get_default_project_id(data_dir, user_id)
     )
+    list_criticality_levels = get_effective_criticality_levels(
+        data_dir, user_id, selected_project_id
+    )
     return render_template(
         "list_settings.html",
         is_all_tasks=False,
         is_project_view=False,
         blinders_instance_enabled=blinders_settings["enabled"],
-        view_blinders_enabled=(
-            blinders_settings["enabled"]
-            and list_id not in blinders_settings["disabled_list_ids"]
-        ),
+        view_blinders_enabled=_view_scoped_flag(blinders_settings, list_id=list_id),
+        assignment_instance_enabled=assignment_settings["enabled"],
+        view_assignment_enabled=_view_scoped_flag(assignment_settings, list_id=list_id),
+        criticality_instance_enabled=criticality_settings["enabled"],
+        view_criticality_enabled=_view_scoped_flag(criticality_settings, list_id=list_id),
+        list_criticality_levels=list_criticality_levels,
         list_name=todo_list["name"],
         list_id=todo_list["id"],
         list_hidden_in_nav=todo_list["id"] in visibility["hidden_lists"],
@@ -932,6 +1213,8 @@ def list_settings_page(list_id: str):
         list_filter=todo_list.get("filter", {}),
         projects=projects,
         selected_project_id=selected_project_id,
+        selected_assigned_user_id=todo_list.get("default_assigned_user_id", ""),
+        selected_urgency=todo_list.get("default_urgency", ""),
         back_url=f"/lists/{todo_list['id']}",
         return_to=f"/lists/{todo_list['id']}/settings",
         delete_return_to="/assets",
@@ -948,6 +1231,12 @@ def all_tasks():
     instance_settings = ctx["instance_settings"]
     min_score = instance_settings["matcher_min_score"]
     project_names = {project["id"]: project["name"] for project in ctx["projects"]}
+    users_by_id = {user["id"]: user["display_name"] for user in list_users(data_dir)}
+    ordered_tasks = (
+        list_tasks(data_dir, user_id, ALL_TASKS_ID)
+        if user_id
+        else ctx["task_document"]["tasks"]
+    )
     all_tasks = [
         {
             **_display_task(
@@ -956,12 +1245,16 @@ def all_tasks():
                 presets,
                 project_names,
                 blinders_settings=ctx["blinders_settings"],
+                assignment_settings=ctx["assignment_settings"],
+                criticality_settings=ctx["criticality_settings"],
+                project_criticality_map=ctx["project_criticality_map"],
+                users_by_id=users_by_id,
                 filter_project_id=filter_project_id,
                 min_match_score=min_score,
             ),
             "list_id": ALL_TASKS_ID,
         }
-        for task in ctx["task_document"]["tasks"]
+        for task in ordered_tasks
         if not filter_project_id or task["project_id"] == filter_project_id
     ]
     return render_template(
@@ -980,30 +1273,39 @@ def list_detail(list_id: str):
     if user_id is None:
         abort(404)
     finalize_expired_completions(data_dir)
-    blinders_settings = get_blinders_settings(data_dir)
+    instance_settings = get_instance_settings(data_dir)
+    blinders_settings = instance_settings["blinders"]
+    assignment_settings = instance_settings["task_assignment"]
+    criticality_settings = instance_settings["task_criticality"]
     visibility = get_profile_settings(data_dir, user_id)
     try:
         todo_list = get_list(data_dir, user_id, list_id)
     except TodoListNotFoundError as error:
         abort(404, str(error))
     presets = list_presets(data_dir)
-    instance_settings = get_instance_settings(data_dir)
     min_score = instance_settings["matcher_min_score"]
     projects = list_projects(data_dir, user_id)
     project_names = {project["id"]: project["name"] for project in projects}
+    project_criticality = _project_criticality_map(data_dir, user_id, projects)
+    users_by_id = {user["id"]: user["display_name"] for user in list_users(data_dir)}
     selected_project_id = todo_list.get("default_project_id") or (
         todo_list.get("filter", {}).get("value", "")
         if todo_list.get("filter", {}).get("field") == "project_id"
         else get_default_project_id(data_dir, user_id)
     )
+    list_criticality_levels = project_criticality.get(
+        selected_project_id, criticality_settings["levels"]
+    )
     return render_template(
         "list.html",
         is_all_tasks=False,
         blinders_instance_enabled=blinders_settings["enabled"],
-        view_blinders_enabled=(
-            blinders_settings["enabled"]
-            and list_id not in blinders_settings["disabled_list_ids"]
-        ),
+        view_blinders_enabled=_view_scoped_flag(blinders_settings, list_id=list_id),
+        assignment_instance_enabled=assignment_settings["enabled"],
+        view_assignment_enabled=_view_scoped_flag(assignment_settings, list_id=list_id),
+        criticality_instance_enabled=criticality_settings["enabled"],
+        view_criticality_enabled=_view_scoped_flag(criticality_settings, list_id=list_id),
+        list_criticality_levels=list_criticality_levels,
         list_name=todo_list["name"],
         list_id=todo_list["id"],
         list_hidden_in_nav=todo_list["id"] in visibility["hidden_lists"],
@@ -1016,6 +1318,8 @@ def list_detail(list_id: str):
         list_filter=todo_list.get("filter", {}),
         projects=projects,
         selected_project_id=selected_project_id,
+        selected_assigned_user_id=todo_list.get("default_assigned_user_id", ""),
+        selected_urgency=todo_list.get("default_urgency", ""),
         tasks=[
             _display_task(
                 task,
@@ -1023,6 +1327,10 @@ def list_detail(list_id: str):
                 presets,
                 project_names,
                 blinders_settings=blinders_settings,
+                assignment_settings=assignment_settings,
+                criticality_settings=criticality_settings,
+                project_criticality_map=project_criticality,
+                users_by_id=users_by_id,
                 min_match_score=min_score,
             )
             for task in list_tasks(data_dir, user_id, list_id)

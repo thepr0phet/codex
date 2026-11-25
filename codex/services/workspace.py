@@ -5,6 +5,11 @@ import math
 from pathlib import Path
 from typing import Any
 
+from codex.services.criticality import (
+    CriticalityError,
+    default_criticality_levels,
+    normalize_criticality_levels,
+)
 from codex.services.users import UserNotFoundError, list_users
 from codex.storage.json_store import read_json, update_json
 
@@ -129,15 +134,36 @@ def set_all_tasks_view_setting(
     update_json(path, update)
 
 
-def _normalize_blinders_settings(raw: Any) -> dict[str, Any]:
+SCOPED_FEATURES: dict[str, bool] = {
+    "blinders": True,
+    "task_assignment": False,
+    "task_criticality": False,
+}
+
+
+def _validate_scoped_feature(feature: str) -> bool:
+    if feature not in SCOPED_FEATURES:
+        raise ValueError(f"Unknown scoped feature: {feature}")
+    return SCOPED_FEATURES[feature]
+
+
+def _normalize_scoped_feature_settings(
+    raw: Any,
+    *,
+    default_enabled: bool,
+    feature: str = "",
+) -> dict[str, Any]:
     if not isinstance(raw, dict):
-        return {
-            "enabled": True,
+        result: dict[str, Any] = {
+            "enabled": default_enabled,
             "disabled_list_ids": [],
             "disabled_project_ids": [],
         }
-    return {
-        "enabled": bool(raw.get("enabled", True)),
+        if feature == "task_criticality":
+            result["levels"] = default_criticality_levels()
+        return result
+    result = {
+        "enabled": bool(raw.get("enabled", default_enabled)),
         "disabled_list_ids": sorted(
             {
                 item
@@ -153,16 +179,30 @@ def _normalize_blinders_settings(raw: Any) -> dict[str, Any]:
             }
         ),
     }
+    if feature == "task_criticality":
+        raw_levels = raw.get("levels")
+        result["levels"] = (
+            normalize_criticality_levels(raw_levels)
+            if raw_levels is not None
+            else default_criticality_levels()
+        )
+    return result
 
 
-def get_blinders_settings(data_dir: str | Path) -> dict[str, Any]:
-    """Return instance-wide Blinders availability and disabled list/project IDs."""
+def get_scoped_feature_settings(data_dir: str | Path, feature: str) -> dict[str, Any]:
+    """Return instance-wide availability and disabled list/project IDs for a scoped feature."""
+    default_enabled = _validate_scoped_feature(feature)
     settings = read_json(Path(data_dir) / "settings.json")
-    return _normalize_blinders_settings(settings.get("blinders"))
+    return _normalize_scoped_feature_settings(
+        settings.get(feature),
+        default_enabled=default_enabled,
+        feature=feature,
+    )
 
 
-def update_blinders_settings(
+def update_scoped_feature_settings(
     data_dir: str | Path,
+    feature: str,
     *,
     enabled: bool,
     allowed_list_ids: set[str] | None = None,
@@ -170,15 +210,20 @@ def update_blinders_settings(
     allowed_project_ids: set[str] | None = None,
     managed_project_ids: set[str] | None = None,
 ) -> dict[str, Any]:
-    """Atomically update instance Blinders enablement and per-list/project exclusions."""
+    """Atomically update instance availability and per-list/project exclusions for a feature."""
+    default_enabled = _validate_scoped_feature(feature)
     if type(enabled) is not bool:
-        raise ValueError("Blinders enabled setting must be a boolean")
+        raise ValueError(f"{feature} enabled setting must be a boolean")
 
     path = Path(data_dir) / "settings.json"
     result: dict[str, Any] = {}
 
     def apply(settings: dict[str, Any]) -> dict[str, Any]:
-        current = _normalize_blinders_settings(settings.get("blinders"))
+        current = _normalize_scoped_feature_settings(
+            settings.get(feature),
+            default_enabled=default_enabled,
+            feature=feature,
+        )
         disabled_lists = set(current["disabled_list_ids"])
         if managed_list_ids is not None:
             allowed_lists = (allowed_list_ids or set()) & managed_list_ids
@@ -191,17 +236,134 @@ def update_blinders_settings(
             disabled_projects -= managed_project_ids
             disabled_projects |= managed_project_ids - allowed_projects
 
-        updated = {
+        updated: dict[str, Any] = {
+            **current,
             "enabled": enabled,
             "disabled_list_ids": sorted(disabled_lists),
             "disabled_project_ids": sorted(disabled_projects),
         }
-        settings["blinders"] = updated
+        settings[feature] = updated
         result.update(updated)
         return settings
 
-    update_json(path, apply)
+    update_json(path, apply, document_type="settings")
     return result
+
+
+def set_scoped_feature_scope_enabled(
+    data_dir: str | Path,
+    feature: str,
+    *,
+    scope: str,
+    target_id: str,
+    enabled: bool,
+) -> dict[str, Any]:
+    """Enable or disable a scoped feature for a single list or project."""
+    default_enabled = _validate_scoped_feature(feature)
+    if scope not in {"list", "project"}:
+        raise ValueError("Feature scope must be list or project")
+    if not isinstance(target_id, str) or not target_id.strip():
+        raise ValueError("Feature target_id must not be empty")
+    if type(enabled) is not bool:
+        raise ValueError("Feature enabled setting must be a boolean")
+
+    key = "disabled_list_ids" if scope == "list" else "disabled_project_ids"
+    path = Path(data_dir) / "settings.json"
+    result: dict[str, Any] = {}
+
+    def apply(settings: dict[str, Any]) -> dict[str, Any]:
+        current = _normalize_scoped_feature_settings(
+            settings.get(feature),
+            default_enabled=default_enabled,
+            feature=feature,
+        )
+        items = set(current[key])
+        if enabled:
+            items.discard(target_id)
+        else:
+            items.add(target_id)
+        current[key] = sorted(items)
+        settings[feature] = current
+        result.update(current)
+        return settings
+
+    update_json(path, apply, document_type="settings")
+    return result
+
+
+def update_default_criticality_levels(
+    data_dir: str | Path,
+    levels: list[dict[str, str]],
+) -> list[dict[str, str]]:
+    """Validate and persist the instance-wide default criticality levels."""
+    try:
+        normalized = normalize_criticality_levels(levels)
+    except CriticalityError as error:
+        raise InstanceSettingsError(str(error)) from error
+
+    path = Path(data_dir) / "settings.json"
+    saved: list[dict[str, str]] = []
+
+    def apply(settings: dict[str, Any]) -> dict[str, Any]:
+        current = _normalize_scoped_feature_settings(
+            settings.get("task_criticality"),
+            default_enabled=False,
+            feature="task_criticality",
+        )
+        current["levels"] = normalized
+        settings["task_criticality"] = current
+        saved.extend(normalized)
+        return settings
+
+    update_json(path, apply, document_type="settings")
+    return saved
+
+
+def is_scoped_feature_enabled_for_task(
+    feature_settings: dict[str, Any],
+    *,
+    list_id: str,
+    task_project_id: str,
+    filter_project_id: str = "",
+) -> bool:
+    """Return whether a task row may display or update a scoped feature in the active view."""
+    if not feature_settings.get("enabled", False):
+        return False
+    disabled_lists = set(feature_settings.get("disabled_list_ids", []))
+    disabled_projects = set(feature_settings.get("disabled_project_ids", []))
+    if list_id in disabled_lists:
+        return False
+    if task_project_id and task_project_id in disabled_projects:
+        return False
+    if filter_project_id and filter_project_id in disabled_projects:
+        return False
+    return True
+
+
+def get_blinders_settings(data_dir: str | Path) -> dict[str, Any]:
+    """Return instance-wide Blinders availability and disabled list/project IDs."""
+    return get_scoped_feature_settings(data_dir, "blinders")
+
+
+def update_blinders_settings(
+    data_dir: str | Path,
+    *,
+    enabled: bool,
+    allowed_list_ids: set[str] | None = None,
+    managed_list_ids: set[str] | None = None,
+    allowed_project_ids: set[str] | None = None,
+    managed_project_ids: set[str] | None = None,
+) -> dict[str, Any]:
+    """Atomically update instance Blinders enablement and per-list/project exclusions."""
+    return update_scoped_feature_settings(
+        data_dir,
+        "blinders",
+        enabled=enabled,
+        allowed_list_ids=allowed_list_ids,
+        managed_list_ids=managed_list_ids,
+        allowed_project_ids=allowed_project_ids,
+        managed_project_ids=managed_project_ids,
+    )
 
 
 def set_blinders_scope_enabled(
@@ -212,31 +374,13 @@ def set_blinders_scope_enabled(
     enabled: bool,
 ) -> dict[str, Any]:
     """Enable or disable Blinders for a single list or project."""
-    if scope not in {"list", "project"}:
-        raise ValueError("Blinders scope must be list or project")
-    if not isinstance(target_id, str) or not target_id.strip():
-        raise ValueError("Blinders target_id must not be empty")
-    if type(enabled) is not bool:
-        raise ValueError("Blinders enabled setting must be a boolean")
-
-    key = "disabled_list_ids" if scope == "list" else "disabled_project_ids"
-    path = Path(data_dir) / "settings.json"
-    result: dict[str, Any] = {}
-
-    def apply(settings: dict[str, Any]) -> dict[str, Any]:
-        current = _normalize_blinders_settings(settings.get("blinders"))
-        items = set(current[key])
-        if enabled:
-            items.discard(target_id)
-        else:
-            items.add(target_id)
-        current[key] = sorted(items)
-        settings["blinders"] = current
-        result.update(current)
-        return settings
-
-    update_json(path, apply)
-    return result
+    return set_scoped_feature_scope_enabled(
+        data_dir,
+        "blinders",
+        scope=scope,
+        target_id=target_id,
+        enabled=enabled,
+    )
 
 
 def is_blinders_enabled_for_task(
@@ -247,17 +391,12 @@ def is_blinders_enabled_for_task(
     filter_project_id: str = "",
 ) -> bool:
     """Return whether a task row may display or toggle Blinders in the active view."""
-    if not blinders_settings.get("enabled", True):
-        return False
-    disabled_lists = set(blinders_settings.get("disabled_list_ids", []))
-    disabled_projects = set(blinders_settings.get("disabled_project_ids", []))
-    if list_id in disabled_lists:
-        return False
-    if task_project_id and task_project_id in disabled_projects:
-        return False
-    if filter_project_id and filter_project_id in disabled_projects:
-        return False
-    return True
+    return is_scoped_feature_enabled_for_task(
+        blinders_settings,
+        list_id=list_id,
+        task_project_id=task_project_id,
+        filter_project_id=filter_project_id,
+    )
 
 
 def _normalize_sanity_check(raw: Any) -> dict[str, Any]:
@@ -289,7 +428,19 @@ def get_instance_settings(data_dir: str | Path) -> dict[str, Any]:
         "allowed_ips": list(settings.get("allowed_ips", [])),
         "ip_users": dict(settings.get("ip_users", {})),
         "sanity_check": _normalize_sanity_check(settings.get("sanity_check")),
-        "blinders": _normalize_blinders_settings(settings.get("blinders")),
+        "blinders": _normalize_scoped_feature_settings(
+            settings.get("blinders"),
+            default_enabled=True,
+        ),
+        "task_assignment": _normalize_scoped_feature_settings(
+            settings.get("task_assignment"),
+            default_enabled=False,
+        ),
+        "task_criticality": _normalize_scoped_feature_settings(
+            settings.get("task_criticality"),
+            default_enabled=False,
+            feature="task_criticality",
+        ),
         "undo_window_seconds": float(undo_window)
         if type(undo_window) in (int, float) and math.isfinite(undo_window)
         else 3.0,
