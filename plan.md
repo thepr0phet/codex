@@ -2,7 +2,7 @@
 
 Project plan. A self-hosted to-do list and points tracker. Completing tasks earns points, and common tasks can be logged in one tap. Points feed rechargeable dashboards. Two independent instances run: a Docker instance at home and a script instance at work (Windows). Multiple users per instance, no login, IP allow list for access control.
 
-Status: **Draft v0.30, named CODEX (Configurable Organizer for Daily Execution)**
+Status: **Draft v0.31, named CODEX (Configurable Organizer for Daily Execution)**
 
 **Approval gate:** the CSV column structure (5.8) is approved. The folder structure (Section 14) is approved.
 
@@ -166,7 +166,7 @@ When logging, the user picks the preset, then chooses a variant if the preset de
 ### 5.5 Automatic matching
 
 - A flexible matcher (fuzzy or token-based) proposes a preset when a task is named.
-- Mapped preset badges (`Mapped to ...`) and suggested preset hints (`Suggested preset: ...`) appear inline beside the task name on the same horizontal row to preserve vertical space.
+- On each task row, an inline searchable preset-mapping dropdown (matching the width of the new-task project selector, positioned directly to the left of the status buttons/dropdown) displays the task's current mapping (`Unmapped` when unmapped) and saves changes immediately; suggested-preset text hints are not shown inline on the task row.
 - When mapping an unmapped task, the preset dropdown includes a search field for task types.
 - Completing a mapped task logs points automatically after the undo window expires.
 - Formula presets use usual minutes × effort points per minute × the selected variant multiplier. The user can change the selected variant before completion or during the undo window. Presets with configured variants never offer a Standard option; the first configured variant is selected by default. Presets without variants use the base 1× value.
@@ -260,7 +260,7 @@ A widget-based system, similar in spirit to Splunk dashboards but without querie
 
 ### 7.1 Core task row
 
-Each task is a row, like a spreadsheet. To keep vertical height compact and fit more tasks on screen, each task row places the project label (e.g., **Default**), the **Blinders** checkbox, and any mapped or suggested preset hint inline next to the task name on the same flex-wrapped line rather than stacked beneath it, alongside tight vertical row padding and list gaps.
+Each task is a row, like a spreadsheet. To keep vertical height compact and fit more tasks on screen, each task row places the project label (e.g., **Default**) and the **Blinders** checkbox inline next to the task name on the same flex-wrapped line rather than stacked beneath it, places the current-mapping preset dropdown directly to the left of the status buttons/dropdown, and uses tight vertical row padding and list gaps.
 
 Tasks are stored once per user in the canonical All Tasks collection. All Tasks is the complete collection, not a copy of tasks in other lists. Each user starts with a **Default** project, and every task has a required project ID; users can create additional projects such as Housekeeping, Work, and Finances.
 
@@ -298,6 +298,7 @@ Users can add, remove, and rename columns and options. Column types: text, numbe
 ### 7.4 Blinders
 
 - Tasks with Blinders checked appear in a separate Blinders tab. The Blinders checkbox sits inline beside the task name on each task row to avoid adding a second row of height.
+- Blinders can be enabled or disabled across the entire instance from Settings, and can also be disabled per List or per Project (either from Settings or from a view's actions menu). Disabling Blinders hides the UI controls and blocks Blinders updates for disabled scopes while preserving existing task flags.
 - Same section and sort order, grouped by list.
 - A **Clear Blinders** button unchecks every currently Blinded task.
 - **Undo** restores exactly the set of tasks that was Blinded before clearing.
@@ -352,6 +353,7 @@ Stored in `settings.json`.
 - The Log Points navigation link is immediately left of Settings.
 - Feedback: log and complete sounds, animation delay (default 0.75 s), log animation style (slide or bullet, default slide), undo window (default 3 s)
 - Sanity check: enabled (default off), threshold (default 60 points), name (default "sanity check")
+- Blinders availability: instance-wide enabled/disabled toggle and per-list/per-project disablement (`blinders` in `settings.json`)
 - Access mode and IP allow list
 
 ### 9.1 Settings page

@@ -14,7 +14,11 @@ from codex.routes.users import users_bp
 from codex.routes.points import points_bp
 from codex.routes.projects import projects_bp
 from codex.services.todo_lists import list_lists
-from codex.services.workspace import get_active_user_id, get_profile_settings
+from codex.services.workspace import (
+    get_active_user_id,
+    get_blinders_settings,
+    get_profile_settings,
+)
 from codex.services.dashboards import list_dashboards
 from codex.services.users import list_users
 from codex.storage.backup import MAX_ARCHIVE_BYTES
@@ -64,6 +68,7 @@ def create_app(test_config: dict | None = None) -> Flask:
             "visible_lists": visible_lists,
             "visible_dashboards": visible_dashboards,
             "hidden_all_tasks": visibility["hidden_all_tasks"],
+            "blinders_enabled": get_blinders_settings(data_dir)["enabled"],
             "active_user_id": user_id,
             "users": users,
         }

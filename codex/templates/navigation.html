@@ -5,7 +5,9 @@
         {% if not hidden_all_tasks %}
         <a href="/lists/all" {% if request.path == "/lists/all" %}aria-current="page"{% endif %}>All Tasks</a>
         {% endif %}
+        {% if blinders_enabled %}
         <a href="/blinders" {% if request.path == "/blinders" %}aria-current="page"{% endif %}>Blinders</a>
+        {% endif %}
         {% for dashboard in visible_dashboards %}
         <a href="/dashboards/{{ dashboard.id }}" {% if request.path == "/dashboards/" ~ dashboard.id %}aria-current="page"{% endif %}>{{ dashboard.name }}</a>
         {% endfor %}

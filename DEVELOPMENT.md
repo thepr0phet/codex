@@ -108,7 +108,8 @@ Status values: **Not started**, **In progress**, **Waiting on approval**, **Done
 | 5 | Matcher, mapping and un-mapping | 5.5 | Done | Token/fuzzy suggestions, one-action map/unmap, list/task enable switches, and selected-variant point logging |
 | 6 | Blinders checkbox, tab, Clear Blinders and Undo | 7.4 | Done | Added the task checkbox and tab; tasks are grouped by Project because Lists are saved filters. Clear and exact-set Undo are persisted in task-store schema v3 |
 | 7 | Multiple lists, custom columns, per-list rules | 7.5, 7.1 | In progress | Canonical All Tasks, saved filtered Lists, project assignment, and tag/attribute view settings implemented; custom columns and richer per-list rules remain |
-| 7 | Compact inline task-row layout | 5.5, 7.1, 7.4, 9 | Done | Moved project label (e.g. Default), Blinders checkbox, list badge, and mapped/suggested preset hint inline next to the task name (`.task-title-row`) and tightened task-row padding and list gaps to reduce Y-axis height |
+| 7 | Compact inline task-row layout | 5.5, 7.1, 7.4, 9 | Done | Moved project label (e.g. Default) and Blinders checkbox inline next to the task name (`.task-title-row`), replaced suggested-preset text with a `132px` current-mapping dropdown directly left of status controls, and tightened task-row padding and gaps |
+| 7 | Blinders instance, list, and project disable setting | 7.4, 9 | Done | Added `blinders` (`enabled`, `disabled_list_ids`, `disabled_project_ids`) in `settings.json`, Settings controls, per-view `⋮` toggle, nav/route guards, and tests |
 | 7 | Projects and Assets workspace | 4, 7, 9 | Done | Per-user Projects, Users, Default project, project task views, combined Assets page, requested navigation, and migration are implemented and verified |
 | 7 | One-time and recurring task reminders | 7.7 | Not started | Scheduled task appearances are planned; define recurrence and completion behavior before implementation |
 | 8 | Linked (query) lists | 7.6 | Not started | |
@@ -163,6 +164,7 @@ Record every approved big decision here, newest at the bottom.
 | 2026-11-24 | Add task reminders that make tasks appear in their views once or on a recurring schedule; define recurrence/completion rules before implementation | Eli |
 | 2026-11-24 | Place each task's project label (Default), Blinders checkbox, and mapped/suggested preset hint inline next to the task name with tighter task-row padding and gaps to save Y-axis space | Eli |
 | 2026-11-24 | Ask Eli for approval before running any terminal commands; always commit, push to GitHub, and restart the local `run.py` webapp after making changes | Eli |
+| 2026-11-24 | Blinders uses a simple enabled/disabled instance setting in `settings.json` plus per-list and per-project disablement (preserved when disabled); replace inline suggested-preset text with a `132px` current-mapping preset dropdown directly left of status controls | Eli |
 
 ---
 
@@ -181,6 +183,7 @@ Newest first. One short entry per work session: what was done, what was decided,
 
 | Date | Summary |
 |---|---|
+| 2026-11-24 | Added Blinders disablement settings in `settings.json` (`enabled`, `disabled_list_ids`, `disabled_project_ids`), Settings page UI (`POST /settings/blinders`), per-view `⋮` toggle (`setting=blinders_enabled`), nav visibility and route/endpoint enforcement (`navigation.html`, `lists.py`), and preserved existing task flags when disabled. Replaced the inline `Suggested preset:` / `Mapped to` text in `.task-title-row` with a searchable `132px` current-mapping dropdown (`.task-inline-mapping-select`, matching the create-task project dropdown width) placed directly to the left of `.task-status-form` in `list.html` and `app.css`. Updated `tests/test_app.py`, `plan.md` (v0.31), and `DEVELOPMENT.md`. |
 | 2026-11-24 | Replaced the stacked `.task-meta-row` under each task heading with an inline `.task-title-row` flex container in `codex/templates/list.html` and `codex/static/css/app.css` so the project label (e.g., `Default`), `Blinders` checkbox, optional list label, and mapped/suggested preset hint render beside the task name instead of below it. Tightened `.task-row` vertical padding (`6px 12px`), `.task-table` row gap (`6px`), and Blinders label gap (`4px`) to substantially reduce per-task Y-axis height while keeping wrap fallback for long names and narrow screens. Added a rendered-HTML regression test in `tests/test_app.py` (all 97 tests pass), documented the compact inline layout in `plan.md` (v0.30) and `DEVELOPMENT.md`, and documented the workflow rules to ask before running commands, commit/push on GitHub, and restart the `run.py` webapp after every change. |
 | 2026-11-24 | Completed Phase 6 Blinders with a task checkbox, Project-grouped tab, Clear, and persisted exact-set Undo; task store migrated to schema v3. Added one-time and recurring task appearances to plan.md v0.29 for the user's next requested feature. All 96 tests pass. |
 | 2026-11-24 | Removed the Standard option from mapped task size selectors when custom sizes exist; the first configured size is selected by default. Presets without sizes retain their base 1× behavior. |

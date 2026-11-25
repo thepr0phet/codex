@@ -37,8 +37,11 @@ from codex.services.todo_lists import (
 )
 from codex.services.workspace import (
     get_active_user_id,
+    get_blinders_settings,
     get_profile_settings,
+    is_blinders_enabled_for_task,
     set_all_tasks_view_setting,
+    set_blinders_scope_enabled,
     set_profile_visibility,
 )
 
@@ -89,6 +92,9 @@ def _display_task(
     list_document: dict[str, Any],
     presets: list[dict[str, Any]],
     project_names: dict[str, str],
+    *,
+    blinders_settings: dict[str, Any] | None = None,
+    filter_project_id: str = "",
 ) -> dict[str, Any]:
     mapped_preset = next(
         (preset for preset in presets if preset["id"] == task.get("preset_id")),
@@ -98,6 +104,16 @@ def _display_task(
         None
         if mapped_preset or task.get("preset_id")
         else suggest_preset(task["task_name"], presets)
+    )
+    blinders_allowed = (
+        is_blinders_enabled_for_task(
+            blinders_settings,
+            list_id=list_document["id"],
+            task_project_id=task.get("project_id", ""),
+            filter_project_id=filter_project_id,
+        )
+        if blinders_settings is not None
+        else True
     )
     return {
         **task,
@@ -117,6 +133,7 @@ def _display_task(
         "link_enabled": list_document.get("link_enabled", False),
         "tags_enabled": list_document.get("tags_enabled", False),
         "attributes_enabled": list_document.get("attributes_enabled", False),
+        "blinders_allowed": blinders_allowed,
         "safe_link": _is_safe_http_link(task.get("link", "")),
         "project_name": project_names.get(task.get("project_id", ""), "Default"),
     }
@@ -282,10 +299,29 @@ def update_task_blinders_route(list_id: str, task_id: str):
     data_dir, user_id = _context()
     if user_id is None:
         abort(400, "No active user")
+    blinders_settings = get_blinders_settings(data_dir)
+    if not blinders_settings["enabled"]:
+        abort(400, "Blinders is disabled")
     value = request.form.get("blinders", "false").strip().lower()
     if value not in {"true", "false"}:
         abort(400, "Blinders must be true or false")
+    return_project_id = request.form.get("return_project_id", "").strip()
+    return_to_blinders = request.form.get("return_to_blinders") == "true"
     try:
+        todo_list = get_list(data_dir, user_id, list_id)
+        task = next((item for item in todo_list["tasks"] if item["id"] == task_id), None)
+        if task is None:
+            raise TaskNotFoundError(f"No task exists with ID {task_id!r}")
+        if return_to_blinders:
+            if task.get("project_id", "") in blinders_settings["disabled_project_ids"]:
+                abort(400, "Blinders is disabled for this project")
+        elif not is_blinders_enabled_for_task(
+            blinders_settings,
+            list_id=list_id,
+            task_project_id=task.get("project_id", ""),
+            filter_project_id=return_project_id,
+        ):
+            abort(400, "Blinders is disabled for this list or project")
         update_task(
             data_dir,
             user_id,
@@ -302,7 +338,7 @@ def update_task_blinders_route(list_id: str, task_id: str):
             _all_tasks_return_location(
                 data_dir,
                 user_id,
-                request.form.get("return_project_id", "").strip(),
+                return_project_id,
             )
         )
     return redirect(f"/lists/{list_id}")
@@ -374,6 +410,39 @@ def update_list_settings_route(list_id: str):
         return redirect(f"/lists/{list_id}")
 
     value = raw_value.lower()
+    if setting == "blinders_enabled":
+        if value not in {"true", "false"}:
+            abort(400, "List setting must be true or false")
+        return_project_id = request.form.get("return_project_id", "").strip()
+        if list_id == ALL_TASKS_ID and return_project_id:
+            try:
+                get_project(data_dir, user_id, return_project_id)
+            except ProjectError as error:
+                abort(400, str(error))
+            set_blinders_scope_enabled(
+                data_dir,
+                scope="project",
+                target_id=return_project_id,
+                enabled=value == "true",
+            )
+            return redirect(
+                _all_tasks_return_location(data_dir, user_id, return_project_id)
+            )
+        if list_id != ALL_TASKS_ID:
+            try:
+                get_list(data_dir, user_id, list_id)
+            except TodoListNotFoundError as error:
+                abort(404, str(error))
+        set_blinders_scope_enabled(
+            data_dir,
+            scope="list",
+            target_id=list_id,
+            enabled=value == "true",
+        )
+        if list_id == ALL_TASKS_ID:
+            return redirect(_all_tasks_return_location(data_dir, user_id, ""))
+        return redirect(f"/lists/{list_id}")
+
     if setting not in {
         "status_buttons_enabled",
         "notes_enabled",
@@ -608,6 +677,8 @@ def clear_blinders_route():
     data_dir, user_id = _context()
     if user_id is None:
         abort(400, "No active user")
+    if not get_blinders_settings(data_dir)["enabled"]:
+        abort(404, "Blinders is disabled")
     try:
         clear_blinders(data_dir, user_id)
     except TodoListError as error:
@@ -620,6 +691,8 @@ def undo_clear_blinders_route():
     data_dir, user_id = _context()
     if user_id is None:
         abort(400, "No active user")
+    if not get_blinders_settings(data_dir)["enabled"]:
+        abort(404, "Blinders is disabled")
     try:
         undo_clear_blinders(data_dir, user_id)
     except TodoListError as error:
@@ -630,6 +703,9 @@ def undo_clear_blinders_route():
 @lists_bp.get("/blinders")
 def blinders_view():
     data_dir, user_id = _context()
+    blinders_settings = get_blinders_settings(data_dir)
+    if not blinders_settings["enabled"]:
+        abort(404, "Blinders is disabled")
     finalize_expired_completions(data_dir)
     projects = list_projects(data_dir, user_id) if user_id else []
     task_document = get_list(data_dir, user_id, ALL_TASKS_ID) if user_id else {
@@ -643,11 +719,12 @@ def blinders_view():
     }
     presets = list_presets(data_dir)
     project_names = {project["id"]: project["name"] for project in projects}
+    disabled_projects = set(blinders_settings["disabled_project_ids"])
     blinded_tasks = (
         [
             task
             for task in list_tasks(data_dir, user_id, ALL_TASKS_ID)
-            if task["blinders"]
+            if task["blinders"] and task.get("project_id", "") not in disabled_projects
         ]
         if user_id
         else []
@@ -661,6 +738,8 @@ def blinders_view():
         "list.html",
         is_all_tasks=True,
         is_blinders_view=True,
+        blinders_instance_enabled=True,
+        view_blinders_enabled=True,
         blinders_undo_available=bool(task_document["blinders_undo_task_ids"]),
         list_id=ALL_TASKS_ID,
         list_name="Blinders",
@@ -684,6 +763,7 @@ def blinders_view():
 def all_tasks():
     data_dir, user_id = _context()
     finalize_expired_completions(data_dir)
+    blinders_settings = get_blinders_settings(data_dir)
     projects = list_projects(data_dir, user_id) if user_id else []
     filter_project_id = request.args.get("project_id", "").strip()
     selected_project_id = filter_project_id
@@ -697,6 +777,7 @@ def all_tasks():
         selected_project_id = get_default_project_id(data_dir, user_id)
     presets = list_presets(data_dir)
     task_document = get_list(data_dir, user_id, ALL_TASKS_ID) if user_id else {
+        "id": ALL_TASKS_ID,
         "tasks": [],
         "pending_completions": {},
         "mapping_enabled": True,
@@ -707,15 +788,29 @@ def all_tasks():
     project_names = {project["id"]: project["name"] for project in projects}
     all_tasks = [
         {
-            **_display_task(task, task_document, presets, project_names),
+            **_display_task(
+                task,
+                task_document,
+                presets,
+                project_names,
+                blinders_settings=blinders_settings,
+                filter_project_id=filter_project_id,
+            ),
             "list_id": ALL_TASKS_ID,
         }
         for task in task_document["tasks"]
         if not filter_project_id or task["project_id"] == filter_project_id
     ]
+    view_blinders_enabled = blinders_settings["enabled"] and (
+        filter_project_id not in blinders_settings["disabled_project_ids"]
+        if selected_project is not None
+        else ALL_TASKS_ID not in blinders_settings["disabled_list_ids"]
+    )
     return render_template(
         "list.html",
         is_all_tasks=True,
+        blinders_instance_enabled=blinders_settings["enabled"],
+        view_blinders_enabled=view_blinders_enabled,
         list_id=ALL_TASKS_ID,
         list_name=selected_project["name"] if selected_project else "All Tasks",
         is_project_view=selected_project is not None,
@@ -734,6 +829,7 @@ def list_detail(list_id: str):
     if user_id is None:
         abort(404)
     finalize_expired_completions(data_dir)
+    blinders_settings = get_blinders_settings(data_dir)
     try:
         todo_list = get_list(data_dir, user_id, list_id)
     except TodoListNotFoundError as error:
@@ -749,6 +845,11 @@ def list_detail(list_id: str):
     return render_template(
         "list.html",
         is_all_tasks=False,
+        blinders_instance_enabled=blinders_settings["enabled"],
+        view_blinders_enabled=(
+            blinders_settings["enabled"]
+            and list_id not in blinders_settings["disabled_list_ids"]
+        ),
         list_name=todo_list["name"],
         list_id=todo_list["id"],
         mapping_enabled=todo_list.get("mapping_enabled", True),
@@ -761,7 +862,13 @@ def list_detail(list_id: str):
         projects=projects,
         selected_project_id=selected_project_id,
         tasks=[
-            _display_task(task, todo_list, presets, project_names)
+            _display_task(
+                task,
+                todo_list,
+                presets,
+                project_names,
+                blinders_settings=blinders_settings,
+            )
             for task in list_tasks(data_dir, user_id, list_id)
         ],
         presets=presets,

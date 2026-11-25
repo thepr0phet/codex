@@ -118,6 +118,18 @@
                             </button>
                         </form>
                         {% endif %}
+                        {% if blinders_instance_enabled %}
+                        <form action="/lists/{{ list_id }}/settings" method="post">
+                            {% if is_project_view %}
+                            <input type="hidden" name="return_project_id" value="{{ selected_project_id }}">
+                            {% endif %}
+                            <input type="hidden" name="setting" value="blinders_enabled">
+                            <input type="hidden" name="value" value="{{ 'false' if view_blinders_enabled else 'true' }}">
+                            <button type="submit" class="text-button">
+                                {{ "Disable Blinders on this view" if view_blinders_enabled else "Enable Blinders on this view" }}
+                            </button>
+                        </form>
+                        {% endif %}
                         {% for setting, enabled, label in [
                             ("tags_enabled", tags_enabled, "tags"),
                             ("attributes_enabled", attributes_enabled, "attributes")
@@ -197,6 +209,7 @@
                     <div class="task-title-row">
                         <h2>{{ task.task_name }}</h2>
                         <p class="task-project-name">{{ task.project_name }}</p>
+                        {% if task.blinders_allowed %}
                         <form action="/lists/{{ task.list_id or list_id }}/tasks/{{ task.id }}/blinders" method="post" class="task-blinders-form">
                             {% if is_project_view %}
                             <input type="hidden" name="return_project_id" value="{{ selected_project_id }}">
@@ -209,12 +222,8 @@
                                 Blinders
                             </label>
                         </form>
-                        {% if task.list_name %}<p>{{ task.list_name }}</p>{% endif %}
-                        {% if task.mapped_preset %}
-                        <p class="task-preset-hint">Mapped to {{ task.mapped_preset.name }}</p>
-                        {% elif task.suggested_preset %}
-                        <p class="task-preset-hint">Suggested preset: {{ task.suggested_preset.name }}</p>
                         {% endif %}
+                        {% if task.list_name %}<p>{{ task.list_name }}</p>{% endif %}
                     </div>
                     {% if task.tags_enabled and task.tags %}
                     <p class="task-attributes">Tags: {{ task.tags|join(", ") }}</p>
@@ -225,6 +234,25 @@
                     </p>
                     {% endif %}
                 </div>
+                {% if task.mapping_enabled is not sameas false and task.list_mapping_enabled is not sameas false %}
+                <form action="/lists/{{ task.list_id or list_id }}/tasks/{{ task.id }}/mapping" method="post" class="task-inline-mapping-form">
+                    {% if is_project_view %}
+                    <input type="hidden" name="return_project_id" value="{{ selected_project_id }}">
+                    {% endif %}
+                    {% if is_blinders_view %}
+                    <input type="hidden" name="return_to_blinders" value="true">
+                    {% endif %}
+                    <label class="sr-only" for="preset-{{ task.id }}">Preset mapping for {{ task.task_name }}</label>
+                    <select id="preset-{{ task.id }}" name="preset_id" class="task-mapping-select task-inline-mapping-select" onchange="this.form.requestSubmit()">
+                        <option value="" {% if not task.mapped_preset %}selected{% endif %}>Unmapped</option>
+                        {% for preset in presets %}
+                        <option value="{{ preset.id }}" {% if task.mapped_preset and task.mapped_preset.id == preset.id %}selected{% endif %}>{{ preset.name }}</option>
+                        {% endfor %}
+                    </select>
+                </form>
+                {% else %}
+                <span class="task-inline-mapping-slot" aria-hidden="true"></span>
+                {% endif %}
                 <form action="/lists/{{ task.list_id or list_id }}/tasks/{{ task.id }}/status" method="post" class="task-status-form" data-current-status="{{ task.status }}">
                     {% if is_project_view %}
                     <input type="hidden" name="return_project_id" value="{{ selected_project_id }}">
@@ -308,22 +336,6 @@
                         </form>
                         {% endif %}
                         {% if task.mapping_enabled is not sameas false and task.list_mapping_enabled is not sameas false %}
-                        <form action="/lists/{{ task.list_id or list_id }}/tasks/{{ task.id }}/mapping" method="post" class="task-mapping-form">
-                            {% if is_project_view %}
-                            <input type="hidden" name="return_project_id" value="{{ selected_project_id }}">
-                            {% endif %}
-                            {% if is_blinders_view %}
-                            <input type="hidden" name="return_to_blinders" value="true">
-                            {% endif %}
-                            <label class="sr-only" for="preset-{{ task.id }}">Preset mapping for {{ task.task_name }}</label>
-                            <select id="preset-{{ task.id }}" name="preset_id" class="task-mapping-select">
-                                <option value="">Unmapped</option>
-                                {% for preset in presets %}
-                                <option value="{{ preset.id }}" {% if task.mapped_preset and task.mapped_preset.id == preset.id %}selected{% endif %}>{{ preset.name }}</option>
-                                {% endfor %}
-                            </select>
-                            <button type="submit" class="text-button">Save mapping</button>
-                        </form>
                         {% if task.suggested_preset %}
                         <form action="/lists/{{ task.list_id or list_id }}/tasks/{{ task.id }}/mapping" method="post">
                             {% if is_project_view %}

@@ -32,6 +32,11 @@ SETTINGS_DEFAULTS: dict[str, Any] = {
         "threshold": 60,
         "name": "sanity check",
     },
+    "blinders": {
+        "enabled": True,
+        "disabled_list_ids": [],
+        "disabled_project_ids": [],
+    },
 }
 USERS_DEFAULTS: dict[str, Any] = {"schema_version": 1, "users": []}
 PRESETS_DEFAULTS: dict[str, Any] = {
@@ -86,6 +91,18 @@ def _validate_settings(settings: dict[str, Any], path: Path) -> None:
         for address, user_id in ip_users.items()
     ):
         raise BootstrapError(f"Invalid ip_users settings in {path}")
+    blinders = settings.get("blinders")
+    if blinders is not None:
+        if not isinstance(blinders, dict):
+            raise BootstrapError(f"Invalid blinders value in {path}")
+        if type(blinders.get("enabled", True)) is not bool:
+            raise BootstrapError(f"Invalid blinders.enabled value in {path}")
+        for key in ("disabled_list_ids", "disabled_project_ids"):
+            items = blinders.get(key, [])
+            if not isinstance(items, list) or not all(
+                isinstance(item, str) for item in items
+            ):
+                raise BootstrapError(f"Invalid blinders.{key} value in {path}")
 
 
 def _validate_collection(data: dict[str, Any], key: str, path: Path) -> None:

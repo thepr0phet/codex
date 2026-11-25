@@ -25,6 +25,13 @@ from codex.services.presets import (
     remove_preset,
     update_preset,
 )
+from codex.services.projects import list_projects
+from codex.services.todo_lists import list_lists
+from codex.services.workspace import (
+    get_active_user_id,
+    get_blinders_settings,
+    update_blinders_settings,
+)
 from codex.storage.backup import (
     BackupError,
     archive_filename,
@@ -38,40 +45,72 @@ from codex.storage.json_store import read_json
 settings_bp = Blueprint("settings", __name__)
 
 
+def _settings_context(data_dir: str) -> dict:
+    presets = list_presets(data_dir)
+    folders = list_folders(data_dir)
+    user_id = get_active_user_id(data_dir, request.remote_addr)
+    return {
+        "presets": presets,
+        "folders": folders,
+        "folder_counts": {
+            folder: sum(preset["section"] == folder for preset in presets)
+            for folder in folders
+        },
+        "blinders_settings": get_blinders_settings(data_dir),
+        "user_lists": list_lists(data_dir, user_id) if user_id else [],
+        "user_projects": list_projects(data_dir, user_id) if user_id else [],
+        "has_active_user": user_id is not None,
+    }
+
+
 @settings_bp.get("/settings")
 def settings_page():
     data_dir = request.environ["DATA_DIR"]
-    presets = list_presets(data_dir)
     success = None
     if request.args.get("backup") == "created":
         success = "Backup created in data/backups."
     elif request.args.get("restore") == "complete":
         success = "Data restored. Restart the server to apply any network binding changes."
+    elif request.args.get("blinders") == "saved":
+        success = "Blinders settings saved."
     return render_template(
         "settings.html",
-        presets=presets,
-        folders=list_folders(data_dir),
-        folder_counts={
-            folder: sum(preset["section"] == folder for preset in presets)
-            for folder in list_folders(data_dir)
-        },
+        **_settings_context(data_dir),
         success=success,
     )
 
 
 def _render_settings_error(data_dir: str, message: str, status: int = 400):
-    presets = list_presets(data_dir)
-    folders = list_folders(data_dir)
     return render_template(
         "settings.html",
-        presets=presets,
-        folders=folders,
-        folder_counts={
-            folder: sum(preset["section"] == folder for preset in presets)
-            for folder in folders
-        },
+        **_settings_context(data_dir),
         error=message,
     ), status
+
+
+@settings_bp.post("/settings/blinders")
+def save_blinders_settings():
+    data_dir = request.environ["DATA_DIR"]
+    user_id = get_active_user_id(data_dir, request.remote_addr)
+    enabled = request.form.get("enabled") == "true"
+    managed_list_ids: set[str] | None = None
+    allowed_list_ids: set[str] | None = None
+    managed_project_ids: set[str] | None = None
+    allowed_project_ids: set[str] | None = None
+    if user_id is not None:
+        managed_list_ids = {"all", *(item["id"] for item in list_lists(data_dir, user_id))}
+        allowed_list_ids = set(request.form.getlist("allowed_list_ids")) & managed_list_ids
+        managed_project_ids = {item["id"] for item in list_projects(data_dir, user_id)}
+        allowed_project_ids = set(request.form.getlist("allowed_project_ids")) & managed_project_ids
+    update_blinders_settings(
+        data_dir,
+        enabled=enabled,
+        allowed_list_ids=allowed_list_ids,
+        managed_list_ids=managed_list_ids,
+        allowed_project_ids=allowed_project_ids,
+        managed_project_ids=managed_project_ids,
+    )
+    return redirect("/settings?blinders=saved")
 
 
 @settings_bp.post("/settings/backup")

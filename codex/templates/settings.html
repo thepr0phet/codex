@@ -49,6 +49,48 @@
             </form>
         </section>
 
+        <section class="blinders-management" aria-labelledby="blinders-management-heading">
+            <div class="blinders-management-heading">
+                <div>
+                    <h2 id="blinders-management-heading">Blinders</h2>
+                    <p>Enable or disable Blinders across the instance, or uncheck lists and projects where Blinders should stay hidden.</p>
+                </div>
+            </div>
+            <form action="/settings/blinders" method="post" class="blinders-settings-form">
+                <label class="blinders-checkbox-row blinders-instance-toggle">
+                    <input type="checkbox" name="enabled" value="true" {% if blinders_settings.enabled %}checked{% endif %}>
+                    Enable Blinders across instance
+                </label>
+                {% if has_active_user %}
+                <div class="blinders-scope-grid">
+                    <fieldset class="blinders-scope-group">
+                        <legend>Show Blinders on lists</legend>
+                        <label class="blinders-checkbox-row">
+                            <input type="checkbox" name="allowed_list_ids" value="all" {% if "all" not in blinders_settings.disabled_list_ids %}checked{% endif %}>
+                            All Tasks
+                        </label>
+                        {% for todo_list in user_lists %}
+                        <label class="blinders-checkbox-row">
+                            <input type="checkbox" name="allowed_list_ids" value="{{ todo_list.id }}" {% if todo_list.id not in blinders_settings.disabled_list_ids %}checked{% endif %}>
+                            {{ todo_list.name }}
+                        </label>
+                        {% endfor %}
+                    </fieldset>
+                    <fieldset class="blinders-scope-group">
+                        <legend>Show Blinders on projects</legend>
+                        {% for project in user_projects %}
+                        <label class="blinders-checkbox-row">
+                            <input type="checkbox" name="allowed_project_ids" value="{{ project.id }}" {% if project.id not in blinders_settings.disabled_project_ids %}checked{% endif %}>
+                            {{ project.name }}
+                        </label>
+                        {% endfor %}
+                    </fieldset>
+                </div>
+                {% endif %}
+                <button type="submit" class="secondary-button compact-button">Save Blinders settings</button>
+            </form>
+        </section>
+
         <section class="folder-management" aria-labelledby="folder-management-heading">
             <div class="folder-management-heading">
                 <div>

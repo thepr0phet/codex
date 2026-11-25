@@ -415,12 +415,64 @@ body {
     max-width: 100%;
 }
 
-.folder-management {
+.folder-management,
+.blinders-management {
     margin-bottom: 24px;
     border: 1px solid #d9e0e7;
     border-radius: 12px;
     background: #fff;
     padding: 20px 24px;
+}
+
+.blinders-management-heading h2,
+.blinders-management-heading p {
+    margin: 0 0 6px;
+}
+
+.blinders-management-heading p {
+    color: #697789;
+    font-size: 0.9rem;
+}
+
+.blinders-settings-form {
+    display: grid;
+    gap: 14px;
+    margin-top: 14px;
+}
+
+.blinders-scope-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+}
+
+.blinders-scope-group {
+    display: grid;
+    align-content: start;
+    gap: 6px;
+    margin: 0;
+    border: 1px solid #e8edf2;
+    border-radius: 8px;
+    padding: 12px;
+}
+
+.blinders-scope-group legend {
+    padding: 0 6px;
+    color: #526274;
+    font-size: 0.82rem;
+    font-weight: 700;
+}
+
+.blinders-checkbox-row {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+    font-size: 0.9rem;
+}
+
+.blinders-instance-toggle {
+    font-weight: 700;
 }
 
 .folder-management-heading {
@@ -1520,6 +1572,18 @@ body {
     width: 100%;
 }
 
+.custom-select--task-inline-mapping-select {
+    width: 132px;
+    flex: 0 0 132px;
+}
+
+.custom-select--task-inline-mapping-select .custom-select-trigger {
+    height: 32px;
+    min-height: 32px;
+    padding: 4px 8px;
+    font-size: 0.82rem;
+}
+
 .custom-select--task-status-select,
 .custom-select--task-mapping-select {
     flex: 0 0 auto;
@@ -1568,7 +1632,7 @@ body {
 
 .task-row {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 180px 40px 96px 32px;
+    grid-template-columns: minmax(0, 1fr) 132px 180px 40px 96px 32px;
     align-items: center;
     gap: 8px;
     padding: 6px 12px;
@@ -1612,9 +1676,20 @@ body {
     font-size: 0.76rem;
 }
 
+.task-inline-mapping-form,
+.task-inline-mapping-slot {
+    grid-column: 2;
+    width: 132px;
+    margin: 0;
+}
+
+.task-inline-mapping-slot {
+    height: 32px;
+}
+
 .task-status-form {
     display: grid;
-    grid-column: 2 / 5;
+    grid-column: 3 / 6;
     grid-template-columns: 180px 40px 96px;
     align-items: center;
     gap: 8px;
@@ -1709,7 +1784,7 @@ body {
 
 .task-actions {
     position: relative;
-    grid-column: 5;
+    grid-column: 6;
     justify-self: end;
 }
 
@@ -2058,6 +2133,19 @@ body {
 
     .task-main {
         grid-column: 1;
+    }
+
+    .blinders-scope-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .task-inline-mapping-form {
+        grid-column: 1 / -1;
+        width: 132px;
+    }
+
+    .task-inline-mapping-slot {
+        display: none;
     }
 
     .task-status-form {

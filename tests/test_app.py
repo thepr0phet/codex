@@ -365,9 +365,10 @@ class AppTestCase(unittest.TestCase):
         )
 
         page = self.client.get(f"/lists/{todo_list['id']}").get_data(as_text=True)
-        self.assertIn("Suggested preset: Dishes", page)
+        self.assertNotIn("Suggested preset: Dishes", page)
         self.assertIn(f'value="{preset["id"]}"', page)
-        self.assertIn('class="task-mapping-select"', page)
+        self.assertIn('class="task-mapping-select task-inline-mapping-select"', page)
+        self.assertIn('<option value="" selected>Unmapped</option>', page)
         self.assertIn('role="switch"', page)
         self.assertIn('aria-checked="true"', page)
         self.assertIn('class="list-actions"', page)
@@ -973,7 +974,7 @@ class AppTestCase(unittest.TestCase):
         self.assertEqual(entry["points"], "6")
         self.assertEqual(entry["time_spent_minutes"], "3")
 
-    def test_task_row_renders_project_blinders_and_preset_inline_with_task_name(self):
+    def test_task_row_renders_project_blinders_inline_and_mapping_dropdown_before_status(self):
         from codex.services.presets import create_preset
         from codex.services.todo_lists import add_task, create_list
         from codex.services.users import create_user
@@ -986,7 +987,7 @@ class AppTestCase(unittest.TestCase):
             todo_list["id"],
             "Wash dishes",
         )
-        create_preset(
+        preset = create_preset(
             self.app.config["DATA_DIR"],
             "Dishes",
             usual_minutes=15,
@@ -996,6 +997,7 @@ class AppTestCase(unittest.TestCase):
         page = self.client.get(f"/lists/{todo_list['id']}").get_data(as_text=True)
 
         self.assertNotIn('class="task-meta-row"', page)
+        self.assertNotIn("Suggested preset:", page)
         title_row_start = page.index('class="task-title-row"')
         title_row_end = page.index("</div>", title_row_start)
         title_row = page[title_row_start:title_row_end]
@@ -1003,7 +1005,6 @@ class AppTestCase(unittest.TestCase):
         self.assertIn('<p class="task-project-name">Default</p>', title_row)
         self.assertIn('class="task-blinders-form"', title_row)
         self.assertIn("Blinders", title_row)
-        self.assertIn("Suggested preset: Dishes", title_row)
         self.assertLess(
             title_row.index("<h2>Wash dishes</h2>"),
             title_row.index("Default"),
@@ -1012,10 +1013,125 @@ class AppTestCase(unittest.TestCase):
             title_row.index("Default"),
             title_row.index("Blinders"),
         )
-        self.assertLess(
-            title_row.index("Blinders"),
-            title_row.index("Suggested preset: Dishes"),
+        main_end = page.index('class="task-inline-mapping-form"', title_row_end)
+        status_index = page.index('class="task-status-form"', main_end)
+        self.assertLess(title_row_start, main_end)
+        self.assertLess(main_end, status_index)
+        mapping_slice = page[main_end:status_index]
+        self.assertIn('<option value="" selected>Unmapped</option>', mapping_slice)
+        self.assertIn(f'<option value="{preset["id"]}" >Dishes</option>', mapping_slice)
+
+    def test_blinders_can_be_disabled_across_instance_and_per_list_or_project(self):
+        from codex.services.projects import create_project, get_default_project_id
+        from codex.services.todo_lists import add_task, create_list, get_list
+        from codex.services.users import create_user
+
+        user = create_user(self.app.config["DATA_DIR"], "Eli")
+        default_project_id = get_default_project_id(self.app.config["DATA_DIR"], user["id"])
+        work_project = create_project(self.app.config["DATA_DIR"], user["id"], "Work")
+        house_list = create_list(self.app.config["DATA_DIR"], user["id"], "House")
+        work_list = create_list(
+            self.app.config["DATA_DIR"],
+            user["id"],
+            "Work List",
+            filter_field="project_id",
+            filter_operator="equals",
+            filter_value=work_project["id"],
         )
+        house_task = add_task(
+            self.app.config["DATA_DIR"],
+            user["id"],
+            house_list["id"],
+            "Vacuum",
+            blinders=True,
+        )
+        work_task = add_task(
+            self.app.config["DATA_DIR"],
+            user["id"],
+            work_list["id"],
+            "Submit report",
+            blinders=True,
+        )
+
+        # Disable Blinders for house_list and work_project while keeping instance enabled.
+        save_scope = self.client.post(
+            "/settings/blinders",
+            data={
+                "enabled": "true",
+                "allowed_list_ids": ["all", work_list["id"]],
+                "allowed_project_ids": [default_project_id],
+            },
+        )
+        self.assertEqual(save_scope.status_code, 302)
+
+        house_page = self.client.get(f"/lists/{house_list['id']}").get_data(as_text=True)
+        self.assertIn('href="/blinders"', house_page)
+        self.assertNotIn('class="task-blinders-form"', house_page)
+        self.assertEqual(
+            self.client.post(
+                f"/lists/{house_list['id']}/tasks/{house_task['id']}/blinders",
+                data={"blinders": "false"},
+            ).status_code,
+            400,
+        )
+
+        work_page = self.client.get(f"/lists/{work_list['id']}").get_data(as_text=True)
+        self.assertNotIn('class="task-blinders-form"', work_page)
+
+        all_tasks_page = self.client.get("/lists/all").get_data(as_text=True)
+        self.assertIn(
+            f'action="/lists/all/tasks/{house_task["id"]}/blinders"',
+            all_tasks_page,
+        )
+        self.assertNotIn(
+            f'action="/lists/all/tasks/{work_task["id"]}/blinders"',
+            all_tasks_page,
+        )
+
+        blinders_page = self.client.get("/blinders").get_data(as_text=True)
+        self.assertIn("Vacuum", blinders_page)
+        self.assertNotIn("Submit report", blinders_page)
+
+        # Re-enable house_list via the list view setting toggle.
+        toggle_list = self.client.post(
+            f"/lists/{house_list['id']}/settings",
+            data={"setting": "blinders_enabled", "value": "true"},
+        )
+        self.assertEqual(toggle_list.status_code, 302)
+        self.assertIn(
+            'class="task-blinders-form"',
+            self.client.get(f"/lists/{house_list['id']}").get_data(as_text=True),
+        )
+
+        # Disable Blinders across the entire instance.
+        disable_instance = self.client.post(
+            "/settings/blinders",
+            data={
+                "allowed_list_ids": ["all", house_list["id"], work_list["id"]],
+                "allowed_project_ids": [default_project_id, work_project["id"]],
+            },
+        )
+        self.assertEqual(disable_instance.status_code, 302)
+        disabled_all_page = self.client.get("/lists/all").get_data(as_text=True)
+        self.assertNotIn('href="/blinders"', disabled_all_page)
+        self.assertNotIn('class="task-blinders-form"', disabled_all_page)
+        self.assertEqual(self.client.get("/blinders").status_code, 404)
+        self.assertEqual(self.client.post("/blinders/clear").status_code, 404)
+        self.assertEqual(self.client.post("/blinders/undo").status_code, 404)
+        self.assertEqual(
+            self.client.post(
+                f"/lists/all/tasks/{house_task['id']}/blinders",
+                data={"blinders": "false"},
+            ).status_code,
+            400,
+        )
+        # Existing blinders flag is preserved when disabled.
+        stored_tasks = {
+            item["id"]: item
+            for item in get_list(self.app.config["DATA_DIR"], user["id"], "all")["tasks"]
+        }
+        self.assertTrue(stored_tasks[house_task["id"]]["blinders"])
+        self.assertTrue(stored_tasks[work_task["id"]]["blinders"])
 
 
 if __name__ == "__main__":
