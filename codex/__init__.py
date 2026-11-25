@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from flask import Flask, render_template, request
+from flask import Flask, redirect, render_template, request
 
 from codex.access import bind_host_for_settings, deny_unapproved_request, load_access_settings
 from codex.bootstrap import bootstrap_data
@@ -12,6 +12,7 @@ from codex.routes.lists import lists_bp
 from codex.routes.dashboards import dashboards_bp
 from codex.routes.users import users_bp
 from codex.routes.points import points_bp
+from codex.routes.projects import projects_bp
 from codex.services.todo_lists import list_lists
 from codex.services.workspace import get_active_user_id, get_profile_settings
 from codex.services.dashboards import list_dashboards
@@ -37,6 +38,7 @@ def create_app(test_config: dict | None = None) -> Flask:
     app.register_blueprint(dashboards_bp)
     app.register_blueprint(users_bp)
     app.register_blueprint(points_bp)
+    app.register_blueprint(projects_bp)
 
     @app.context_processor
     def workspace_navigation():
@@ -80,6 +82,6 @@ def create_app(test_config: dict | None = None) -> Flask:
 
     @app.get("/")
     def index():
-        return render_template("index.html")
+        return redirect("/assets")
 
     return app

@@ -29,7 +29,7 @@ class DashboardTestCase(unittest.TestCase):
             hidden=True,
         )
 
-        page = self.client.get("/dashboards")
+        page = self.client.get("/assets")
         self.assertIn(b"Delete this dashboard? This cannot be undone.", page.data)
 
         response = self.client.post(f"/dashboards/{dashboard['id']}/delete")

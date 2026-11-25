@@ -23,6 +23,8 @@ def get_profile_settings(data_dir: str | Path, user_id: str | None) -> dict[str,
             "hidden_lists": [],
             "hidden_dashboards": [],
             "hidden_all_tasks": False,
+            "all_tasks_tags_enabled": False,
+            "all_tasks_attributes_enabled": False,
         }
     path = Path(data_dir) / "users" / user_id / "settings.json"
     settings = read_json(path)
@@ -30,6 +32,10 @@ def get_profile_settings(data_dir: str | Path, user_id: str | None) -> dict[str,
         "hidden_lists": list(settings.get("hidden_lists", [])),
         "hidden_dashboards": list(settings.get("hidden_dashboards", [])),
         "hidden_all_tasks": bool(settings.get("hidden_all_tasks", False)),
+        "all_tasks_tags_enabled": bool(settings.get("all_tasks_tags_enabled", False)),
+        "all_tasks_attributes_enabled": bool(
+            settings.get("all_tasks_attributes_enabled", False)
+        ),
     }
 
 
@@ -68,6 +74,27 @@ def set_all_tasks_visibility(
 
     def update(settings: dict[str, Any]) -> dict[str, Any]:
         settings["hidden_all_tasks"] = hidden
+        return settings
+
+    update_json(path, update)
+
+
+def set_all_tasks_view_setting(
+    data_dir: str | Path,
+    user_id: str,
+    *,
+    setting: str,
+    enabled: bool,
+) -> None:
+    if setting not in {"tags_enabled", "attributes_enabled"}:
+        raise ValueError("Unsupported All Tasks setting")
+    if type(enabled) is not bool:
+        raise ValueError("All Tasks setting must be a boolean")
+
+    path = Path(data_dir) / "users" / user_id / "settings.json"
+
+    def update(settings: dict[str, Any]) -> dict[str, Any]:
+        settings[f"all_tasks_{setting}"] = enabled
         return settings
 
     update_json(path, update)

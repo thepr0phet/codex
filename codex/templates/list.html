@@ -9,23 +9,649 @@
     {% include "navigation.html" %}
     <main class="page-shell">
         <div class="page-heading">
-            <div><p class="eyebrow">{{ "Derived view" if is_all_tasks else "List" }}</p><h1>{{ list_name }}</h1></div>
+            <div><h1>{{ list_name }}</h1></div>
+            <div class="list-heading-actions">
+                {% if is_blinders_view %}
+                <div class="blinders-actions">
+                    {% if tasks %}
+                    <form action="/blinders/clear" method="post">
+                        <button type="submit" class="secondary-button" onclick="return confirm('Clear Blinders for all tasks? You can undo this.')">Clear Blinders</button>
+                    </form>
+                    {% endif %}
+                    {% if blinders_undo_available %}
+                    <form action="/blinders/undo" method="post">
+                        <button type="submit" class="secondary-button">Undo clear</button>
+                    </form>
+                    {% endif %}
+                </div>
+                {% else %}
+                {% if not is_all_tasks %}
+                <form action="/lists/{{ list_id }}/mapping" method="post" class="list-mapping-form">
+                    <button
+                        type="submit"
+                        role="switch"
+                        aria-checked="{{ 'true' if mapping_enabled else 'false' }}"
+                        aria-label="Preset mapping"
+                        name="mapping_enabled"
+                        value="{{ 'false' if mapping_enabled else 'true' }}"
+                        class="list-mapping-switch">
+                        <span class="list-mapping-label">Preset mapping</span>
+                        <span class="list-mapping-track" aria-hidden="true"></span>
+                    </button>
+                </form>
+                {% endif %}
+                <details class="list-actions">
+                    <summary aria-label="{{ 'View settings' if is_all_tasks else 'List actions' }}" title="{{ 'View settings' if is_all_tasks else 'List actions' }}">&vellip;</summary>
+                    <div class="list-actions-menu">
+                        {% if not is_all_tasks %}
+                        {% set filter_fields = ["tag", "task_name", "status", "urgency", "blinders", "notes", "link", "preset_id", "project_id"] %}
+                        <details class="list-filter-editor">
+                            <summary>Edit filter</summary>
+                            <form action="/lists/{{ list_id }}/filter" method="post">
+                                <label>
+                                    Match
+                                    <select name="filter_field" class="filter-field-select">
+                                        <option value="tag" {% if list_filter.field == "tag" %}selected{% endif %}>Tag</option>
+                                        <option value="task_name" {% if list_filter.field == "task_name" %}selected{% endif %}>Task name</option>
+                                        <option value="attribute" {% if list_filter.field not in filter_fields %}selected{% endif %}>Custom attribute</option>
+                                        <option value="project_id" {% if list_filter.field == "project_id" %}selected{% endif %}>Project</option>
+                                        <option value="status" {% if list_filter.field == "status" %}selected{% endif %}>Status</option>
+                                        <option value="urgency" {% if list_filter.field == "urgency" %}selected{% endif %}>Urgency</option>
+                                        <option value="blinders" {% if list_filter.field == "blinders" %}selected{% endif %}>Blinders</option>
+                                        <option value="notes" {% if list_filter.field == "notes" %}selected{% endif %}>Notes</option>
+                                        <option value="link" {% if list_filter.field == "link" %}selected{% endif %}>Link</option>
+                                        <option value="preset_id" {% if list_filter.field == "preset_id" %}selected{% endif %}>Task type</option>
+                                    </select>
+                                </label>
+                                <input type="text" name="filter_attribute" maxlength="80" placeholder="Attribute name" value="{{ list_filter.field[10:] if list_filter.field.startswith('attribute:') else list_filter.field if list_filter.field not in filter_fields else '' }}">
+                                <select name="filter_operator" aria-label="Filter matching">
+                                    <option value="contains" {% if list_filter.operator == "contains" %}selected{% endif %}>Contains</option>
+                                    <option value="equals" {% if list_filter.operator == "equals" %}selected{% endif %}>Equals</option>
+                                </select>
+                                <div class="filter-text-value" {% if list_filter.field == "project_id" %}hidden{% endif %}>
+                                    <input type="text" name="filter_value" maxlength="200" required value="{{ list_filter.value }}">
+                                </div>
+                                <div class="filter-project-value" {% if list_filter.field != "project_id" %}hidden{% endif %}>
+                                    <label>
+                                        Project
+                                        <select name="filter_project">
+                                            {% for project in projects %}
+                                            <option value="{{ project.id }}" {% if project.id == list_filter.value %}selected{% endif %}>{{ project.name }}</option>
+                                            {% endfor %}
+                                        </select>
+                                    </label>
+                                </div>
+                                <button type="submit" class="text-button">Save filter</button>
+                            </form>
+                        </details>
+                        {% if list_filter.field != "project_id" %}
+                        <form action="/lists/{{ list_id }}/settings" method="post" class="list-default-project-form">
+                            <input type="hidden" name="setting" value="default_project_id">
+                            <label for="list-default-project">Project for new tasks</label>
+                            <select id="list-default-project" name="value" required>
+                                {% for project in projects %}
+                                <option value="{{ project.id }}" {% if project.id == selected_project_id %}selected{% endif %}>{{ project.name }}</option>
+                                {% endfor %}
+                            </select>
+                            <button type="submit" class="text-button">Save default project</button>
+                        </form>
+                        {% endif %}
+                        <form action="/lists/{{ list_id }}/settings" method="post">
+                            <input type="hidden" name="setting" value="status_buttons_enabled">
+                            <input type="hidden" name="value" value="{{ 'false' if status_buttons_enabled else 'true' }}">
+                            <button type="submit" class="text-button">
+                                {{ "Use dropdown status controls" if status_buttons_enabled else "Use colored status buttons" }}
+                            </button>
+                        </form>
+                        <form action="/lists/{{ list_id }}/settings" method="post">
+                            <input type="hidden" name="setting" value="notes_enabled">
+                            <input type="hidden" name="value" value="{{ 'false' if notes_enabled else 'true' }}">
+                            <button type="submit" class="text-button">
+                                {{ "Disable notes section" if notes_enabled else "Enable notes section" }}
+                            </button>
+                        </form>
+                        <form action="/lists/{{ list_id }}/settings" method="post">
+                            <input type="hidden" name="setting" value="link_enabled">
+                            <input type="hidden" name="value" value="{{ 'false' if link_enabled else 'true' }}">
+                            <button type="submit" class="text-button">
+                                {{ "Disable link section" if link_enabled else "Enable link section" }}
+                            </button>
+                        </form>
+                        {% endif %}
+                        {% for setting, enabled, label in [
+                            ("tags_enabled", tags_enabled, "tags"),
+                            ("attributes_enabled", attributes_enabled, "attributes")
+                        ] %}
+                        <form action="/lists/{{ list_id }}/settings" method="post">
+                            {% if is_project_view %}
+                            <input type="hidden" name="return_project_id" value="{{ selected_project_id }}">
+                            {% endif %}
+                            <input type="hidden" name="setting" value="{{ setting }}">
+                            <input type="hidden" name="value" value="{{ 'false' if enabled else 'true' }}">
+                            <button type="submit" class="text-button">
+                                {{ "Disable " if enabled else "Enable " }}{{ label }}
+                            </button>
+                        </form>
+                        {% endfor %}
+                        {% if not is_all_tasks %}
+                        <form action="/lists/{{ list_id }}/delete" method="post">
+                            <button
+                                type="submit"
+                                class="text-button"
+                                onclick="return confirm('Delete this saved filter? Tasks will remain in All Tasks.')">
+                                Delete filter
+                            </button>
+                        </form>
+                        {% endif %}
+                    </div>
+                </details>
+                {% endif %}
+            </div>
         </div>
+        {% if not is_blinders_view and projects %}
+            {% set create_target = "/lists/all/tasks" if is_all_tasks else "/lists/" ~ list_id ~ "/tasks" %}
+        <form action="{{ create_target }}" method="post" class="task-create-form {% if is_all_tasks %}task-create-form-all{% endif %}">
+            <label for="new-task-name">Add a task</label>
+            {% if is_project_view %}
+            <input type="hidden" name="return_project_id" value="{{ selected_project_id }}">
+            {% endif %}
+            <div>
+                <input id="new-task-name" type="text" name="task_name" required maxlength="200" placeholder="Task name" enterkeyhint="done">
+                <label class="sr-only" for="new-task-project">Project</label>
+                <select id="new-task-project" name="project_id" class="task-project-select" required>
+                    {% for project in projects %}
+                    <option value="{{ project.id }}" {% if project.id == selected_project_id %}selected{% endif %}>{{ project.name }}</option>
+                    {% endfor %}
+                </select>
+                <button type="submit" class="primary-button">Add task</button>
+            </div>
+            {% if tags_enabled or attributes_enabled %}
+            <details class="task-create-extra">
+                <summary>Additional fields</summary>
+                {% if tags_enabled %}
+                <label for="new-task-tags">Tags, separated by commas</label>
+                <input id="new-task-tags" type="text" name="tags" maxlength="1000">
+                {% endif %}
+                {% if attributes_enabled %}
+                <label for="new-task-attributes">Attributes, one key=value per line</label>
+                <textarea id="new-task-attributes" name="attributes" rows="2" maxlength="5000"></textarea>
+                {% endif %}
+            </details>
+            {% endif %}
+        </form>
+        {% elif not is_blinders_view %}
+        <p class="empty-state">Create a profile and Default project before adding tasks.</p>
+        {% endif %}
         {% if tasks %}
         <section class="task-table" aria-label="{{ list_name }} tasks">
             {% for task in tasks %}
-            <article class="task-row">
-                <div>
-                    <h2>{{ task.task_name }}</h2>
-                    {% if task.list_name %}<p>{{ task.list_name }}</p>{% endif %}
+            <article
+                class="task-row {% if task.pending_completion %}task-completion-pending{% endif %}"
+                {% if is_project_view %}data-return-project-id="{{ selected_project_id }}"{% endif %}
+                {% if is_blinders_view %}data-return-to-blinders="true"{% endif %}
+                {% if task.pending_completion %}
+                data-completion-expires="{{ task.pending_completion.expires_at * 1000 }}"
+                data-pending-outcome="{{ task.pending_completion.outcome|default('completed') }}"
+                {% endif %}>
+                <div class="task-main">
+                    <div class="task-title-row">
+                        <h2>{{ task.task_name }}</h2>
+                        <p class="task-project-name">{{ task.project_name }}</p>
+                        <form action="/lists/{{ task.list_id or list_id }}/tasks/{{ task.id }}/blinders" method="post" class="task-blinders-form">
+                            {% if is_project_view %}
+                            <input type="hidden" name="return_project_id" value="{{ selected_project_id }}">
+                            {% endif %}
+                            {% if is_blinders_view %}
+                            <input type="hidden" name="return_to_blinders" value="true">
+                            {% endif %}
+                            <label>
+                                <input type="checkbox" name="blinders" value="true" {% if task.blinders %}checked{% endif %} onchange="this.form.requestSubmit()">
+                                Blinders
+                            </label>
+                        </form>
+                        {% if task.list_name %}<p>{{ task.list_name }}</p>{% endif %}
+                        {% if task.mapped_preset %}
+                        <p class="task-preset-hint">Mapped to {{ task.mapped_preset.name }}</p>
+                        {% elif task.suggested_preset %}
+                        <p class="task-preset-hint">Suggested preset: {{ task.suggested_preset.name }}</p>
+                        {% endif %}
+                    </div>
+                    {% if task.tags_enabled and task.tags %}
+                    <p class="task-attributes">Tags: {{ task.tags|join(", ") }}</p>
+                    {% endif %}
+                    {% if task.attributes_enabled and task.attributes %}
+                    <p class="task-attributes">
+                        {% for key, value in task.attributes.items() %}{{ key }}: {{ value }}{% if not loop.last %}; {% endif %}{% endfor %}
+                    </p>
+                    {% endif %}
                 </div>
-                <span class="status-badge">{{ task.status|replace('_', ' ')|title }}</span>
+                <form action="/lists/{{ task.list_id or list_id }}/tasks/{{ task.id }}/status" method="post" class="task-status-form" data-current-status="{{ task.status }}">
+                    {% if is_project_view %}
+                    <input type="hidden" name="return_project_id" value="{{ selected_project_id }}">
+                    {% endif %}
+                    {% if is_blinders_view %}
+                    <input type="hidden" name="return_to_blinders" value="true">
+                    {% endif %}
+                    {% if task.status_buttons_enabled %}
+                    <input type="hidden" name="status" value="{{ task.status }}">
+                    <div class="task-status-buttons" role="group" aria-label="Status for {{ task.task_name }}">
+                        {% for status, label in [("completed", "Completed"), ("rejected", "Rejected"), ("on_hold", "On hold"), ("na", "N/A"), ("in_progress", "In progress")] %}
+                        <button
+                            type="submit"
+                            class="task-status-button task-status-{{ status }}"
+                            data-task-status="{{ status }}"
+                            aria-label="{{ label }}: {{ task.task_name }}"
+                            aria-pressed="{{ 'true' if task.status == status else 'false' }}"
+                            title="{{ label }}"></button>
+                        {% endfor %}
+                    </div>
+                    {% else %}
+                    <label class="sr-only" for="status-{{ task.id }}">Status for {{ task.task_name }}</label>
+                    <select id="status-{{ task.id }}" name="status" class="task-status-select" onchange="this.form.requestSubmit()">
+                        {% for status in ["in_progress", "na", "on_hold", "completed", "rejected"] %}
+                        <option value="{{ status }}" {% if task.status == status %}selected{% endif %}>{{ status|replace('_', ' ')|title }}</option>
+                        {% endfor %}
+                    </select>
+                    {% endif %}
+                    <span class="task-countdown" {% if not task.pending_completion %}aria-hidden="true"{% endif %}></span>
+                    {% if task.mapping_active and task.mapped_preset.variants %}
+                    <label class="sr-only" for="variant-{{ task.id }}">Difficulty variant for {{ task.task_name }}</label>
+                    <select id="variant-{{ task.id }}" name="variant_id" class="variant-select" title="Difficulty variant">
+                        {% for variant in task.mapped_preset.variants %}
+                        <option value="{{ variant.id }}" {% if (task.pending_completion and task.pending_completion.variant_id == variant.id) or (not task.pending_completion and loop.first) %}selected{% endif %}>
+                            {{ variant.name }}
+                        </option>
+                        {% endfor %}
+                    </select>
+                    {% else %}
+                    <span class="variant-select-slot" aria-hidden="true"></span>
+                    {% endif %}
+                </form>
+                <details class="task-actions">
+                    <summary aria-label="Task actions for {{ task.task_name }}" title="Task actions">&vellip;</summary>
+                    <div class="task-actions-menu">
+                        <form action="/lists/{{ task.list_id or list_id }}/tasks/{{ task.id }}/details" method="post" class="task-metadata-form">
+                            <input type="hidden" name="from_all_tasks" value="{{ 'true' if is_all_tasks else 'false' }}">
+                            {% if is_project_view %}
+                            <input type="hidden" name="return_project_id" value="{{ selected_project_id }}">
+                            {% endif %}
+                            {% if is_blinders_view %}
+                            <input type="hidden" name="return_to_blinders" value="true">
+                            {% endif %}
+                            <label for="project-{{ task.id }}">Project</label>
+                            <select id="project-{{ task.id }}" name="project_id" required>
+                                {% for project in projects %}
+                                <option value="{{ project.id }}" {% if task.project_id == project.id %}selected{% endif %}>{{ project.name }}</option>
+                                {% endfor %}
+                            </select>
+                            {% if task.tags_enabled %}
+                            <label for="tags-{{ task.id }}">Tags, separated by commas</label>
+                            <input id="tags-{{ task.id }}" type="text" name="tags" maxlength="1000" value="{{ task.tags|join(', ') }}">
+                            {% endif %}
+                            {% if task.attributes_enabled %}
+                            <label for="attributes-{{ task.id }}">Attributes, one key=value per line</label>
+                            <textarea id="attributes-{{ task.id }}" name="attributes" rows="3" maxlength="5000">{% for key, value in task.attributes.items() %}{{ key }}={{ value }}{% if not loop.last %}
+{% endif %}{% endfor %}</textarea>
+                            {% endif %}
+                            <button type="submit" class="text-button">Save task details</button>
+                        </form>
+                        {% if task.pending_completion %}
+                        <form action="/lists/{{ task.list_id or list_id }}/tasks/{{ task.id }}/undo" method="post" class="task-undo-form">
+                            {% if is_project_view %}
+                            <input type="hidden" name="return_project_id" value="{{ selected_project_id }}">
+                            {% endif %}
+                            {% if is_blinders_view %}
+                            <input type="hidden" name="return_to_blinders" value="true">
+                            {% endif %}
+                            <button type="submit" class="secondary-button">Undo {{ "rejection" if task.pending_completion.outcome == "rejected" else "completion" }}</button>
+                            <span>{{ "Rejecting" if task.pending_completion.outcome == "rejected" else "Completing" }} shortly</span>
+                        </form>
+                        {% endif %}
+                        {% if task.mapping_enabled is not sameas false and task.list_mapping_enabled is not sameas false %}
+                        <form action="/lists/{{ task.list_id or list_id }}/tasks/{{ task.id }}/mapping" method="post" class="task-mapping-form">
+                            {% if is_project_view %}
+                            <input type="hidden" name="return_project_id" value="{{ selected_project_id }}">
+                            {% endif %}
+                            {% if is_blinders_view %}
+                            <input type="hidden" name="return_to_blinders" value="true">
+                            {% endif %}
+                            <label class="sr-only" for="preset-{{ task.id }}">Preset mapping for {{ task.task_name }}</label>
+                            <select id="preset-{{ task.id }}" name="preset_id" class="task-mapping-select">
+                                <option value="">Unmapped</option>
+                                {% for preset in presets %}
+                                <option value="{{ preset.id }}" {% if task.mapped_preset and task.mapped_preset.id == preset.id %}selected{% endif %}>{{ preset.name }}</option>
+                                {% endfor %}
+                            </select>
+                            <button type="submit" class="text-button">Save mapping</button>
+                        </form>
+                        {% if task.suggested_preset %}
+                        <form action="/lists/{{ task.list_id or list_id }}/tasks/{{ task.id }}/mapping" method="post">
+                            {% if is_project_view %}
+                            <input type="hidden" name="return_project_id" value="{{ selected_project_id }}">
+                            {% endif %}
+                            {% if is_blinders_view %}
+                            <input type="hidden" name="return_to_blinders" value="true">
+                            {% endif %}
+                            <button type="submit" class="text-button" name="preset_id" value="{{ task.suggested_preset.id }}">
+                                Map {{ task.suggested_preset.name }}
+                            </button>
+                        </form>
+                        {% endif %}
+                        {% endif %}
+                        {% if task.mapped_preset %}
+                        <form action="/lists/{{ task.list_id or list_id }}/tasks/{{ task.id }}/mapping" method="post">
+                            {% if is_project_view %}
+                            <input type="hidden" name="return_project_id" value="{{ selected_project_id }}">
+                            {% endif %}
+                            {% if is_blinders_view %}
+                            <input type="hidden" name="return_to_blinders" value="true">
+                            {% endif %}
+                            <button type="submit" class="text-button" name="preset_id" value="">Unmap task</button>
+                        </form>
+                        {% endif %}
+                        <form action="/lists/{{ task.list_id or list_id }}/tasks/{{ task.id }}/mapping" method="post">
+                            {% if is_project_view %}
+                            <input type="hidden" name="return_project_id" value="{{ selected_project_id }}">
+                            {% endif %}
+                            {% if is_blinders_view %}
+                            <input type="hidden" name="return_to_blinders" value="true">
+                            {% endif %}
+                            <input type="hidden" name="mapping_enabled" value="{{ 'false' if task.mapping_enabled is not sameas false else 'true' }}">
+                            <button type="submit" class="text-button">
+                                {{ "Disable task mapping" if task.mapping_enabled is not sameas false else "Enable task mapping" }}
+                            </button>
+                        </form>
+                    </div>
+                </details>
+                {% if task.notes_enabled or task.link_enabled %}
+                <div class="task-details">
+                    {% if task.notes_enabled %}
+                    <form action="/lists/{{ task.list_id or list_id }}/tasks/{{ task.id }}/details" method="post" class="task-detail-form">
+                        <input type="hidden" name="from_all_tasks" value="{{ 'true' if is_all_tasks else 'false' }}">
+                        {% if is_project_view %}
+                        <input type="hidden" name="return_project_id" value="{{ selected_project_id }}">
+                        {% endif %}
+                        {% if is_blinders_view %}
+                        <input type="hidden" name="return_to_blinders" value="true">
+                        {% endif %}
+                        <label for="notes-{{ task.id }}">Notes</label>
+                        <textarea id="notes-{{ task.id }}" name="notes" rows="2" maxlength="5000">{{ task.notes }}</textarea>
+                        <button type="submit" class="text-button">Save notes</button>
+                    </form>
+                    {% endif %}
+                    {% if task.link_enabled %}
+                    <form action="/lists/{{ task.list_id or list_id }}/tasks/{{ task.id }}/details" method="post" class="task-detail-form">
+                        <input type="hidden" name="from_all_tasks" value="{{ 'true' if is_all_tasks else 'false' }}">
+                        {% if is_project_view %}
+                        <input type="hidden" name="return_project_id" value="{{ selected_project_id }}">
+                        {% endif %}
+                        {% if is_blinders_view %}
+                        <input type="hidden" name="return_to_blinders" value="true">
+                        {% endif %}
+                        <label for="link-{{ task.id }}">Link</label>
+                        <input id="link-{{ task.id }}" type="url" name="link" maxlength="2048" placeholder="https://example.com" value="{{ task.link }}">
+                        {% if task.link and task.safe_link %}<a href="{{ task.link }}" target="_blank" rel="noopener noreferrer">Open link</a>{% endif %}
+                        <button type="submit" class="text-button">Save link</button>
+                    </form>
+                    {% endif %}
+                </div>
+                {% endif %}
             </article>
             {% endfor %}
         </section>
         {% else %}
+        {% if is_blinders_view %}
+        <p class="empty-state">No tasks are currently marked Blinders.</p>
+        {% else %}
         <p class="empty-state">This view has no tasks yet.</p>
         {% endif %}
+        {% endif %}
     </main>
+    <script>
+        const CompletionAudioContext =
+            window.AudioContext || window.webkitAudioContext;
+        let completionAudioContext;
+        let completionRefreshTimer;
+        let completionCountdownTimer;
+
+        function primeCompletionAudio() {
+            if (!CompletionAudioContext) return Promise.resolve(null);
+            completionAudioContext ||= new CompletionAudioContext();
+            const context = completionAudioContext;
+            const oscillator = context.createOscillator();
+            const gain = context.createGain();
+            gain.gain.value = 0;
+            oscillator.connect(gain);
+            gain.connect(context.destination);
+            oscillator.start();
+            oscillator.stop(context.currentTime + 0.01);
+            return context.state === "running" ? Promise.resolve(context) : context.resume();
+        }
+
+        async function playCompletionTone() {
+            const context = completionAudioContext;
+            if (!context) return;
+            if (context.state !== "running") await context.resume();
+            if (context.state !== "running") {
+                throw new Error("Audio context did not resume");
+            }
+            const oscillator = context.createOscillator();
+            const gain = context.createGain();
+            const now = context.currentTime;
+            oscillator.frequency.value = 660;
+            gain.gain.setValueAtTime(0.08, now);
+            gain.gain.linearRampToValueAtTime(0, now + 0.2);
+            oscillator.connect(gain);
+            gain.connect(context.destination);
+            oscillator.start(now);
+            oscillator.stop(now + 0.21);
+            await new Promise((resolve) => {
+                oscillator.addEventListener("ended", resolve, {once: true});
+                window.setTimeout(resolve, 400);
+            });
+        }
+
+        function schedulePendingCompletion(row, pending) {
+            if (!pending) {
+                window.location.reload();
+                return;
+            }
+            row.classList.add("task-completion-pending");
+            row.dataset.completionExpires = String(pending.expires_at * 1000);
+            row.dataset.pendingOutcome = pending.outcome || "completed";
+            row.dataset.playCompletionSound =
+                row.dataset.pendingOutcome === "completed" ? "true" : "false";
+            const countdown = row.querySelector(".task-countdown");
+            countdown.removeAttribute("aria-hidden");
+            row.querySelectorAll(".task-status-button").forEach((button) => {
+                button.setAttribute(
+                    "aria-pressed",
+                    button.dataset.taskStatus === row.dataset.pendingOutcome ? "true" : "false"
+                );
+            });
+            let undoForm = row.querySelector(".task-undo-form");
+            if (!undoForm) {
+                const statusForm = row.querySelector(".task-status-form");
+                const actionsMenu = row.querySelector(".task-actions-menu");
+                undoForm = document.createElement("form");
+                undoForm.action = statusForm.action.replace(/\/status$/, "/undo");
+                undoForm.method = "post";
+                undoForm.className = "task-undo-form";
+                if (row.dataset.returnProjectId) {
+                    const returnProject = document.createElement("input");
+                    returnProject.type = "hidden";
+                    returnProject.name = "return_project_id";
+                    returnProject.value = row.dataset.returnProjectId;
+                    undoForm.append(returnProject);
+                }
+                if (row.dataset.returnToBlinders === "true") {
+                    const returnToBlinders = document.createElement("input");
+                    returnToBlinders.type = "hidden";
+                    returnToBlinders.name = "return_to_blinders";
+                    returnToBlinders.value = "true";
+                    undoForm.append(returnToBlinders);
+                }
+                const undoButton = document.createElement("button");
+                undoButton.type = "submit";
+                undoButton.className = "secondary-button";
+                const pendingLabel = document.createElement("span");
+                undoForm.append(undoButton, pendingLabel);
+                actionsMenu.prepend(undoForm);
+            }
+            undoForm.querySelector("button").textContent =
+                row.dataset.pendingOutcome === "rejected"
+                    ? "Undo rejection"
+                    : "Undo completion";
+            undoForm.querySelector("span").textContent =
+                row.dataset.pendingOutcome === "rejected"
+                    ? "Rejecting shortly"
+                    : "Completing shortly";
+            schedulePendingRefresh();
+        }
+
+        function updatePendingCountdowns() {
+            document.querySelectorAll("[data-completion-expires]").forEach((row) => {
+                const seconds = Math.max(
+                    0,
+                    Math.ceil((Number(row.dataset.completionExpires) - Date.now()) / 1000)
+                );
+                const countdown = row.querySelector(".task-countdown");
+                countdown.textContent = `${seconds}s`;
+                countdown.setAttribute(
+                    "aria-label",
+                    `${row.dataset.pendingOutcome === "rejected" ? "Rejecting" : "Completing"} in ${seconds} seconds`
+                );
+            });
+        }
+
+        function schedulePendingRefresh() {
+            window.clearTimeout(completionRefreshTimer);
+            window.clearInterval(completionCountdownTimer);
+            const pendingTasks = [
+                ...document.querySelectorAll("[data-completion-expires]"),
+            ];
+            if (!pendingTasks.length) return;
+            updatePendingCountdowns();
+            completionCountdownTimer = window.setInterval(updatePendingCountdowns, 250);
+            const expiresAt = Math.min(
+                ...pendingTasks.map((task) => Number(task.dataset.completionExpires))
+            );
+            completionRefreshTimer = window.setTimeout(async () => {
+                window.clearInterval(completionCountdownTimer);
+                if (pendingTasks.some(
+                    (task) =>
+                        task.dataset.playCompletionSound === "true" &&
+                        Number(task.dataset.completionExpires) <= Date.now()
+                )) {
+                    try {
+                        await playCompletionTone();
+                    } catch (error) {
+                        console.warn("Could not play completion sound", error);
+                    }
+                }
+                window.location.reload();
+            }, Math.max(0, expiresAt - Date.now()) + 100);
+        }
+
+        const actionMenus = document.querySelectorAll(".list-actions, .task-actions");
+
+        document.addEventListener("click", (event) => {
+            actionMenus.forEach((menu) => {
+                if (menu.open && !menu.contains(event.target)) {
+                    menu.open = false;
+                }
+            });
+        });
+
+        document.addEventListener("keydown", (event) => {
+            if (event.key !== "Escape") return;
+            const openMenus = [...actionMenus].filter((menu) => menu.open);
+            if (!openMenus.length) return;
+            event.preventDefault();
+            openMenus.forEach((menu) => {
+                menu.open = false;
+            });
+            openMenus[openMenus.length - 1].querySelector("summary").focus();
+        });
+
+        document.querySelectorAll(".task-status-form").forEach((form) => {
+            form.addEventListener("submit", async (event) => {
+                const statusControl = form.querySelector('[name="status"]');
+                const clickedStatus = event.submitter?.dataset.taskStatus;
+                if (clickedStatus) {
+                    statusControl.value = clickedStatus;
+                    form.querySelectorAll(".task-status-button").forEach((button) => {
+                        button.setAttribute(
+                            "aria-pressed",
+                            button.dataset.taskStatus === clickedStatus ? "true" : "false"
+                        );
+                    });
+                }
+                if (
+                    statusControl.value === "rejected" &&
+                    !window.confirm("Reject this task? You can undo for 3 seconds.")
+                ) {
+                    event.preventDefault();
+                    form.reset();
+                    form.querySelectorAll(".task-status-button").forEach((button) => {
+                        button.setAttribute(
+                            "aria-pressed",
+                            button.dataset.taskStatus === form.dataset.currentStatus
+                                ? "true"
+                                : "false"
+                        );
+                    });
+                    return;
+                }
+                if (!["completed", "rejected"].includes(statusControl.value)) return;
+                event.preventDefault();
+                const row = form.closest(".task-row");
+                const audioReady =
+                    statusControl.value === "completed"
+                        ? primeCompletionAudio()
+                        : Promise.resolve(null);
+                try {
+                    const response = await fetch(form.action, {
+                        method: "POST",
+                        body: new FormData(form),
+                        headers: {"X-Requested-With": "XMLHttpRequest"},
+                    });
+                    if (!response.ok) {
+                        throw new Error(`Task status request failed: ${response.status}`);
+                    }
+                    const result = await response.json();
+                    await audioReady;
+                    schedulePendingCompletion(row, result.pending_action);
+                } catch (error) {
+                    console.error("Could not start task completion", error);
+                    window.location.reload();
+                }
+            });
+        });
+
+        document.querySelectorAll('select[name="variant_id"]').forEach((select) => {
+            select.addEventListener("change", () => {
+                const form = select.closest(".task-status-form");
+                if (form.closest(".task-row").hasAttribute("data-completion-expires")) {
+                    form.requestSubmit();
+                }
+            });
+        });
+
+        document.querySelectorAll(".filter-field-select").forEach((select) => {
+            const form = select.closest("form");
+            const textValue = form.querySelector(".filter-text-value");
+            const projectValue = form.querySelector(".filter-project-value");
+            const updateFilterValue = () => {
+                const isProject = select.value === "project_id";
+                textValue.hidden = isProject;
+                projectValue.hidden = !isProject;
+            };
+            select.addEventListener("change", updateFilterValue);
+            updateFilterValue();
+        });
+
+        schedulePendingRefresh();
+    </script>
 </body>
 </html>

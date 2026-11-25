@@ -1,1 +1,268 @@
-"""Pending task completions and undo expiry."""
+"""Server-owned task completion windows and outcome logging."""
+
+import logging
+from pathlib import Path
+from threading import Event
+from time import time
+from typing import Any
+from uuid import uuid4
+
+from codex.services.points import eastern_timestamp
+from codex.services.presets import (
+    PresetError,
+    calculate_preset_points,
+    list_presets,
+)
+from codex.services.todo_lists import (
+    STATUS_VALUES,
+    TaskNotFoundError,
+    TodoListError,
+    _find_task,
+    get_list,
+    update_tasks_document,
+)
+from codex.services.users import list_users
+from codex.storage.csv_store import (
+    TASK_OUTCOMES_COLUMNS,
+    append_csv_row,
+    read_csv_rows,
+)
+
+
+_LOGGER = logging.getLogger(__name__)
+_DEFAULT_UNDO_WINDOW = 3.0
+
+
+class CompletionError(ValueError):
+    """Raised when a task completion or undo cannot be applied."""
+
+
+def _append_outcome_once(data_dir: Path, row: dict[str, str]) -> None:
+    path = data_dir / "task-outcomes.csv"
+    if any(
+        existing["entry_id"] == row["entry_id"] and existing["action"] != "delete"
+        for existing in read_csv_rows(path, TASK_OUTCOMES_COLUMNS)
+    ):
+        return
+    append_csv_row(path, TASK_OUTCOMES_COLUMNS, row)
+
+
+def _outcome_row(
+    *,
+    user_id: str,
+    task: dict[str, Any],
+    outcome: str,
+    entry_id: str,
+    points: float = 0,
+) -> dict[str, str]:
+    return {
+        "row_id": str(uuid4()),
+        "timestamp_et": eastern_timestamp(),
+        "user_id": user_id,
+        "entry_id": entry_id,
+        "task_id": task["id"],
+        "task_name": task["task_name"],
+        "outcome": outcome,
+        "points": f"{points:.2f}".rstrip("0").rstrip("."),
+        "action": "add",
+    }
+
+
+def set_task_status(
+    data_dir: str | Path,
+    user_id: str,
+    list_id: str,
+    task_id: str,
+    status: str,
+    *,
+    variant_id: str | None = None,
+    now: float | None = None,
+    undo_window_seconds: float = _DEFAULT_UNDO_WINDOW,
+) -> dict[str, Any]:
+    """Apply a status change, deferring completion and rejection."""
+    normalized = status.strip().lower() if isinstance(status, str) else ""
+    if normalized not in STATUS_VALUES:
+        raise TodoListError(f"Status must be one of {', '.join(STATUS_VALUES)}")
+    current_time = time() if now is None else now
+    root = Path(data_dir)
+    view = get_list(root, user_id, list_id)
+    result: dict[str, Any] = {}
+    presets: list[dict[str, Any]] | None = None
+
+    def completion_points(task: dict[str, Any]) -> float:
+        nonlocal presets
+        if (
+            not view.get("mapping_enabled", True)
+            or not task.get("mapping_enabled", True)
+            or not task.get("preset_id")
+        ):
+            return 0
+        if presets is None:
+            presets = list_presets(root)
+        preset = next(
+            (item for item in presets if item["id"] == task["preset_id"]),
+            None,
+        )
+        if preset is None:
+            raise CompletionError("The mapped preset no longer exists")
+        try:
+            return calculate_preset_points(
+                preset,
+                variant_id=variant_id or None,
+            )
+        except PresetError as error:
+            raise CompletionError(str(error)) from error
+
+    def update(document: dict[str, Any]) -> dict[str, Any]:
+        pending = document.setdefault("pending_completions", {})
+        task = _find_task(document, task_id)
+
+        if normalized in {"completed", "rejected"}:
+            existing = pending.get(task_id)
+            if (
+                normalized == "completed"
+                and existing
+                and existing.get("outcome", "completed") == "completed"
+            ):
+                existing["points"] = completion_points(task)
+                existing["variant_id"] = variant_id or ""
+                result.update(task)
+                result["pending_completion"] = existing
+                result["pending_action"] = existing
+                return document
+            if (
+                normalized == "completed"
+                and task["status"] == "completed"
+                and not existing
+            ):
+                result.update(task)
+                result["pending_completion"] = None
+                result["pending_action"] = None
+                return document
+            previous_status = (
+                existing["previous_status"] if existing else task["status"]
+            )
+            action = {
+                "entry_id": str(uuid4()) if normalized == "completed" else task_id,
+                "outcome": normalized,
+                "previous_status": previous_status,
+                "expires_at": current_time + undo_window_seconds,
+                "variant_id": variant_id or "",
+                "points": 0,
+            }
+            if normalized == "completed":
+                action["points"] = completion_points(task)
+            task["status"] = normalized
+            pending[task_id] = action
+            result.update(task)
+            result["pending_completion"] = (
+                action if normalized == "completed" else None
+            )
+            result["pending_action"] = action
+            return document
+
+        task["status"] = normalized
+        pending.pop(task_id, None)
+        result.update(task)
+        result["pending_completion"] = None
+        result["pending_action"] = None
+        return document
+
+    update_tasks_document(root, user_id, update)
+    return result
+
+
+def undo_task_completion(
+    data_dir: str | Path,
+    user_id: str,
+    list_id: str,
+    task_id: str,
+    *,
+    now: float | None = None,
+) -> dict[str, Any]:
+    """Cancel an unexpired task action and restore its previous status."""
+    current_time = time() if now is None else now
+    get_list(data_dir, user_id, list_id)
+    result: dict[str, Any] = {}
+
+    def update(document: dict[str, Any]) -> dict[str, Any]:
+        pending = document.setdefault("pending_completions", {})
+        action = pending.get(task_id)
+        if action is None:
+            raise CompletionError("This task action is no longer pending")
+        if action["expires_at"] <= current_time:
+            raise CompletionError("The undo window has expired")
+        task = _find_task(document, task_id)
+        task["status"] = action["previous_status"]
+        del pending[task_id]
+        result.update(task)
+        return document
+
+    try:
+        update_tasks_document(data_dir, user_id, update)
+    except TaskNotFoundError as error:
+        raise CompletionError("This task no longer exists") from error
+    return result
+
+
+def finalize_expired_completions(
+    data_dir: str | Path,
+    *,
+    now: float | None = None,
+) -> int:
+    """Record and remove tasks whose server-side status window expired."""
+    root = Path(data_dir)
+    current_time = time() if now is None else now
+    finalized = 0
+
+    for user in list_users(root):
+        finalized_for_user = 0
+
+        def update(document: dict[str, Any]) -> dict[str, Any]:
+            nonlocal finalized_for_user
+            pending = document.setdefault("pending_completions", {})
+            tasks_by_id = {task["id"]: task for task in document["tasks"]}
+            expired = [
+                (task_id, completion)
+                for task_id, completion in pending.items()
+                if completion["expires_at"] <= current_time
+            ]
+            for task_id, completion in expired:
+                task = tasks_by_id.get(task_id)
+                if task is not None:
+                    outcome = completion.get("outcome", "completed")
+                    _append_outcome_once(
+                        root,
+                        _outcome_row(
+                            user_id=user["id"],
+                            task=task,
+                            outcome=outcome,
+                            entry_id=completion["entry_id"],
+                            points=float(completion.get("points", 0)),
+                        ),
+                    )
+                    document["tasks"].remove(task)
+                del pending[task_id]
+                finalized_for_user += 1
+            return document
+
+        update_tasks_document(root, user["id"], update)
+        finalized += finalized_for_user
+
+    return finalized
+
+
+def run_completion_worker(
+    data_dir: str | Path,
+    *,
+    interval_seconds: float = 0.25,
+    stop_event: Event | None = None,
+) -> None:
+    """Finalize expired completions continuously for the running server."""
+    stopping = stop_event or Event()
+    while not stopping.is_set():
+        try:
+            finalize_expired_completions(data_dir)
+        except Exception:
+            _LOGGER.exception("Could not finalize expired task completions")
+        stopping.wait(interval_seconds)

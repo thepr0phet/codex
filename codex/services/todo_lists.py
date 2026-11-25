@@ -1,13 +1,20 @@
 """Storage-backed to-do lists and tasks."""
 
 from collections.abc import Callable
+import math
 from pathlib import Path
 from typing import Any
 from uuid import UUID, uuid4
 
 from codex.services.users import UserNotFoundError, list_users
-from codex.services.workspace import set_profile_visibility
+from codex.services.projects import (
+    ProjectError,
+    get_default_project_id,
+    get_project,
+)
+from codex.services.workspace import get_profile_settings, set_profile_visibility
 from codex.storage.json_store import (
+    atomic_write_json,
     create_json_if_absent,
     delete_json,
     list_json_files,
@@ -19,6 +26,19 @@ from codex.storage.locking import ensure_directory, file_lock
 
 URGENCY_VALUES = ("low", "medium", "high", "critical")
 STATUS_VALUES = ("na", "in_progress", "on_hold", "completed", "rejected")
+ALL_TASKS_ID = "all"
+FILTER_OPERATORS = ("equals", "contains")
+BUILTIN_FILTER_FIELDS = {
+    "tag",
+    "task_name",
+    "status",
+    "urgency",
+    "blinders",
+    "notes",
+    "link",
+    "preset_id",
+    "project_id",
+}
 _SECTION_ORDER = {
     "in_progress": 0,
     "na": 1,
@@ -27,7 +47,19 @@ _SECTION_ORDER = {
     "rejected": 4,
 }
 _URGENCY_ORDER = {value: index for index, value in enumerate(reversed(URGENCY_VALUES))}
-_TASK_FIELDS = {"task_name", "urgency", "status", "blinders", "notes", "link"}
+_TASK_FIELDS = {
+    "task_name",
+    "urgency",
+    "status",
+    "blinders",
+    "notes",
+    "link",
+    "tags",
+    "attributes",
+    "preset_id",
+    "project_id",
+    "mapping_enabled",
+}
 
 
 class TodoListError(ValueError):
@@ -40,6 +72,13 @@ class TodoListNotFoundError(TodoListError):
 
 class TaskNotFoundError(TodoListError):
     """Raised when the requested task does not exist."""
+
+
+def _require_project(data_dir: str | Path, user_id: str, project_id: str) -> None:
+    try:
+        get_project(data_dir, user_id, project_id)
+    except ProjectError as error:
+        raise TodoListError(str(error)) from error
 
 
 def _clean_text(value: str, label: str) -> str:
@@ -94,7 +133,22 @@ def _validate_list(document: dict[str, Any], list_id: str, path: Path) -> None:
         raise TodoListError(f"List ID does not match its filename: {path}")
     if not isinstance(document.get("name"), str) or not document["name"].strip():
         raise TodoListError(f"Invalid list name in {path}")
-    tasks = document.get("tasks")
+    if "mapping_enabled" in document and type(document["mapping_enabled"]) is not bool:
+        raise TodoListError(f"Invalid mapping_enabled value in {path}")
+    for setting in (
+        "status_buttons_enabled",
+        "notes_enabled",
+        "link_enabled",
+        "tags_enabled",
+        "attributes_enabled",
+    ):
+        if setting in document and type(document[setting]) is not bool:
+            raise TodoListError(f"Invalid {setting} value in {path}")
+    if "default_project_id" in document and not _is_uuid4(
+        document["default_project_id"]
+    ):
+        raise TodoListError(f"Invalid default project in {path}")
+    tasks = document.get("tasks", [])
     if not isinstance(tasks, list) or not all(isinstance(task, dict) for task in tasks):
         raise TodoListError(f"Invalid tasks collection in {path}")
 
@@ -112,7 +166,52 @@ def _validate_list(document: dict[str, Any], list_id: str, path: Path) -> None:
             raise TodoListError(f"Invalid Blinders value in {path}")
         if not isinstance(task.get("notes"), str) or not isinstance(task.get("link"), str):
             raise TodoListError(f"Invalid task notes or link in {path}")
+        if "tags" in task and (
+            not isinstance(task["tags"], list)
+            or not all(isinstance(tag, str) and tag.strip() for tag in task["tags"])
+        ):
+            raise TodoListError(f"Invalid task tags in {path}")
+        if "attributes" in task and (
+            not isinstance(task["attributes"], dict)
+            or not all(
+                isinstance(key, str)
+                and key.strip()
+                and isinstance(value, str)
+                for key, value in task["attributes"].items()
+            )
+        ):
+            raise TodoListError(f"Invalid task attributes in {path}")
+        if "preset_id" in task and not isinstance(task["preset_id"], str):
+            raise TodoListError(f"Invalid task preset ID in {path}")
+        if (
+            "mapping_enabled" in task
+            and type(task["mapping_enabled"]) is not bool
+        ):
+            raise TodoListError(f"Invalid task mapping setting in {path}")
         task_ids.add(task["id"])
+    pending = document.get("pending_completions", {})
+    if not isinstance(pending, dict):
+        raise TodoListError(f"Invalid pending completions in {path}")
+    for task_id, completion in pending.items():
+        if (
+            task_id not in task_ids
+            or not isinstance(completion, dict)
+            or not _is_uuid4(completion.get("entry_id"))
+            or completion.get("previous_status")
+            not in {"na", "in_progress", "on_hold", "completed"}
+            or completion.get("outcome", "completed")
+            not in {"completed", "rejected"}
+            or type(completion.get("expires_at")) not in (int, float)
+            or not math.isfinite(completion["expires_at"])
+            or not isinstance(completion.get("variant_id", ""), str)
+            or type(completion.get("points", 0)) not in (int, float)
+            or not math.isfinite(completion.get("points", 0))
+            or completion.get("points", 0) < 0
+        ):
+            raise TodoListError(f"Invalid pending completion in {path}")
+    filter_rule = document.get("filter")
+    if filter_rule is not None:
+        _validate_filter(filter_rule, path)
 
 
 def _read_list(path: Path, list_id: str) -> dict[str, Any]:
@@ -124,14 +223,426 @@ def _read_list(path: Path, list_id: str) -> dict[str, Any]:
     return document
 
 
+def _validate_filter(filter_rule: Any, path: Path) -> None:
+    if (
+        not isinstance(filter_rule, dict)
+        or not isinstance(filter_rule.get("field"), str)
+        or not filter_rule["field"].strip()
+        or filter_rule["field"] != filter_rule["field"].strip()
+        or len(filter_rule["field"]) > 90
+        or (
+            filter_rule["field"].startswith("attribute:")
+            and not filter_rule["field"][10:].strip()
+        )
+        or filter_rule.get("operator") not in FILTER_OPERATORS
+        or not isinstance(filter_rule.get("value"), str)
+        or not filter_rule["value"].strip()
+        or filter_rule["value"] != filter_rule["value"].strip()
+        or len(filter_rule["value"]) > 200
+    ):
+        raise TodoListError(f"Invalid list filter in {path}")
+
+
+def _normalize_tags(value: Any) -> list[str]:
+    if isinstance(value, str):
+        if len(value) > 1000:
+            raise TodoListError("Tags cannot exceed 1000 characters")
+        source = value.split(",")
+    elif isinstance(value, list) and all(isinstance(tag, str) for tag in value):
+        source = value
+    else:
+        raise TodoListError("Tags must be comma-separated text")
+
+    tags: list[str] = []
+    seen: set[str] = set()
+    for raw_tag in source:
+        tag = raw_tag.strip()
+        if not tag:
+            continue
+        if len(tag) > 80:
+            raise TodoListError("Tags cannot exceed 80 characters")
+        key = tag.casefold()
+        if key not in seen:
+            tags.append(tag)
+            seen.add(key)
+    if len(tags) > 50:
+        raise TodoListError("A task cannot have more than 50 tags")
+    return tags
+
+
+def _normalize_attributes(value: Any) -> dict[str, str]:
+    if isinstance(value, str):
+        pairs: list[tuple[str, str]] = []
+        for line in value.splitlines():
+            if not line.strip():
+                continue
+            if "=" not in line:
+                raise TodoListError("Attributes must use one key=value pair per line")
+            pairs.append(tuple(line.split("=", 1)))
+        source = pairs
+    elif isinstance(value, dict) and all(
+        isinstance(key, str) and isinstance(item, str)
+        for key, item in value.items()
+    ):
+        source = list(value.items())
+    else:
+        raise TodoListError("Attributes must be key=value text or a text mapping")
+
+    attributes: dict[str, str] = {}
+    seen: set[str] = set()
+    for raw_key, raw_value in source:
+        key = raw_key.strip()
+        item = raw_value.strip()
+        if not key:
+            raise TodoListError("Attribute names must not be empty")
+        if len(key) > 80 or len(item) > 500:
+            raise TodoListError("Attribute names or values are too long")
+        normalized_key = key.casefold()
+        if normalized_key in seen:
+            raise TodoListError(f"Duplicate attribute {key!r}")
+        attributes[key] = item
+        seen.add(normalized_key)
+    if len(attributes) > 50:
+        raise TodoListError("A task cannot have more than 50 attributes")
+    return attributes
+
+
+def _task_matches_filter(task: dict[str, Any], filter_rule: dict[str, str]) -> bool:
+    field = filter_rule["field"]
+    expected = filter_rule["value"]
+    operator = filter_rule["operator"]
+    if field == "tag":
+        return any(tag.casefold() == expected.casefold() for tag in task.get("tags", []))
+
+    core_values = {
+        "task_name": task.get("task_name", ""),
+        "urgency": task.get("urgency", ""),
+        "status": task.get("status", ""),
+        "blinders": str(task.get("blinders", "")).lower(),
+        "notes": task.get("notes", ""),
+        "link": task.get("link", ""),
+        "preset_id": task.get("preset_id", ""),
+        "project_id": task.get("project_id", ""),
+    }
+    if field.startswith("attribute:"):
+        attribute_field = field[10:]
+        attributes = task.get("attributes", {})
+        actual = next(
+            (
+                value
+                for key, value in attributes.items()
+                if key.casefold() == attribute_field.casefold()
+            ),
+            "",
+        )
+    elif field in core_values:
+        actual = str(core_values[field])
+    else:
+        attributes = task.get("attributes", {})
+        actual = next(
+            (
+                value
+                for key, value in attributes.items()
+                if key.casefold() == field.casefold()
+            ),
+            "",
+        )
+    if operator == "equals":
+        return actual.casefold() == expected.casefold()
+    return expected.casefold() in actual.casefold()
+
+
+def _task_view(
+    document: dict[str, Any],
+    tasks_document: dict[str, Any],
+    list_id: str,
+) -> dict[str, Any]:
+    filter_rule = document.get("filter")
+    all_pending = tasks_document["pending_completions"]
+    tasks = [
+        dict(task)
+        for task in tasks_document["tasks"]
+        if filter_rule is None
+        or _task_matches_filter(
+            {
+                **task,
+                "status": all_pending.get(task["id"], {}).get(
+                    "previous_status",
+                    task["status"],
+                )
+                if task["id"] in all_pending
+                else task["status"],
+            },
+            filter_rule,
+        )
+    ]
+    task_ids = {task["id"] for task in tasks}
+    pending = {
+        task_id: dict(action)
+        for task_id, action in all_pending.items()
+        if task_id in task_ids
+    }
+    for task in tasks:
+        if task["id"] in pending:
+            task["pending_completion"] = pending[task["id"]]
+    view = {
+        **document,
+        "tasks": tasks,
+        "pending_completions": pending,
+        "id": list_id,
+    }
+    if list_id == ALL_TASKS_ID:
+        view["blinders_undo_task_ids"] = list(
+            tasks_document.get("blinders_undo_task_ids", [])
+        )
+    view.setdefault("tags_enabled", False)
+    view.setdefault("attributes_enabled", False)
+    return view
+
+
+def _ensure_task_model(data_dir: Path, user_id: str) -> None:
+    lists_dir = _user_lists_dir(data_dir, user_id)
+    profile_dir = lists_dir.parent
+    tasks_path = profile_dir / "tasks.json"
+    marker_path = profile_dir / "task-model.json"
+
+    with file_lock(profile_dir / "task-model"):
+        default_project_id = get_default_project_id(data_dir, user_id)
+        if marker_path.exists():
+            marker = read_json(marker_path)
+            if marker.get("ready") is not True:
+                raise TodoListError(f"Invalid task model marker in {marker_path}")
+            if not tasks_path.is_file():
+                raise TodoListError(f"Missing canonical task store in {profile_dir}")
+            tasks_document = read_json(tasks_path)
+            _validate_tasks_document(tasks_document, tasks_path)
+            if tasks_document["schema_version"] < 3:
+                def migrate_tasks(document: dict[str, Any]) -> dict[str, Any]:
+                    if document["schema_version"] == 1:
+                        for task in document["tasks"]:
+                            task.setdefault("project_id", default_project_id)
+                        document["schema_version"] = 2
+                    document.setdefault("blinders_undo_task_ids", [])
+                    document["schema_version"] = 3
+                    _validate_tasks_document(document, tasks_path)
+                    return document
+
+                update_json(tasks_path, migrate_tasks)
+            return
+
+        list_documents = [
+            _read_list(path, path.stem)
+            for path in list_json_files(lists_dir)
+        ]
+        if tasks_path.exists():
+            tasks_document = read_json(tasks_path)
+            _validate_tasks_document(tasks_document, tasks_path)
+        else:
+            tasks_document = {
+                "schema_version": 2,
+                "tasks": [],
+                "pending_completions": {},
+                "blinders_undo_task_ids": [],
+            }
+
+        tasks_by_id = {task["id"]: dict(task) for task in tasks_document["tasks"]}
+        for task in tasks_by_id.values():
+            task.setdefault("project_id", default_project_id)
+        pending = dict(tasks_document["pending_completions"])
+        for todo_list in list_documents:
+            name = todo_list["name"]
+            for old_task in todo_list.get("tasks", []):
+                task = dict(old_task)
+                task["tags"] = _normalize_tags([*task.get("tags", []), name])
+                task.setdefault("attributes", {})
+                task.setdefault("project_id", default_project_id)
+                existing = tasks_by_id.get(task["id"])
+                if existing:
+                    old_tags = existing.get("tags", [])
+                    existing_core = {key: value for key, value in existing.items() if key != "tags"}
+                    task_core = {key: value for key, value in task.items() if key != "tags"}
+                    if existing_core != task_core:
+                        raise TodoListError(
+                            f"Conflicting copies of task {task['id']} during migration"
+                        )
+                    existing["tags"] = _normalize_tags([*old_tags, *task["tags"]])
+                else:
+                    tasks_by_id[task["id"]] = task
+            for task_id, action in todo_list.get("pending_completions", {}).items():
+                existing_action = pending.get(task_id)
+                if existing_action is not None and existing_action != action:
+                    raise TodoListError(
+                        f"Conflicting pending actions for task {task_id} during migration"
+                    )
+                pending[task_id] = action
+
+        tasks_document = {
+            "schema_version": 3,
+            "tasks": list(tasks_by_id.values()),
+            "pending_completions": pending,
+            "blinders_undo_task_ids": list(
+                tasks_document.get("blinders_undo_task_ids", [])
+            ),
+        }
+        _validate_tasks_document(tasks_document, tasks_path)
+        atomic_write_json(tasks_path, tasks_document)
+
+        for path, todo_list in zip(list_json_files(lists_dir), list_documents):
+            def migrate_list(document: dict[str, Any]) -> dict[str, Any]:
+                document.setdefault(
+                    "filter",
+                    {
+                        "field": "tag",
+                        "operator": "contains",
+                        "value": document["name"],
+                    },
+                )
+                document.pop("tasks", None)
+                document.pop("pending_completions", None)
+                return document
+
+            update_json(path, migrate_list, document_type="user_list")
+
+        atomic_write_json(marker_path, {"schema_version": 1, "ready": True})
+
+
+def _validate_tasks_document(document: dict[str, Any], path: Path) -> None:
+    version = document.get("schema_version")
+    if type(version) is not int or version not in {1, 2, 3}:
+        raise TodoListError(f"Invalid canonical task store in {path}")
+    tasks = document.get("tasks")
+    pending = document.get("pending_completions", {})
+    if not isinstance(tasks, list) or not isinstance(pending, dict):
+        raise TodoListError(f"Invalid canonical task store in {path}")
+    blinders_undo_task_ids = document.get("blinders_undo_task_ids", [])
+    if version >= 3 and (
+        not isinstance(blinders_undo_task_ids, list)
+        or not all(_is_uuid4(task_id) for task_id in blinders_undo_task_ids)
+        or len(blinders_undo_task_ids) != len(set(blinders_undo_task_ids))
+    ):
+        raise TodoListError(f"Invalid Blinders undo snapshot in {path}")
+    task_ids: set[str] = set()
+    for task in tasks:
+        if not isinstance(task, dict):
+            raise TodoListError(f"Invalid task in {path}")
+        _validate_task(task, task_ids, path)
+        if version >= 2 and not _is_uuid4(task.get("project_id")):
+            raise TodoListError(f"Invalid task project in {path}")
+    for task_id, action in pending.items():
+        if (
+            task_id not in task_ids
+            or not isinstance(action, dict)
+            or not _is_uuid4(action.get("entry_id"))
+            or action.get("previous_status")
+            not in {"na", "in_progress", "on_hold", "completed"}
+            or action.get("outcome", "completed") not in {"completed", "rejected"}
+            or type(action.get("expires_at")) not in (int, float)
+            or not math.isfinite(action["expires_at"])
+            or not isinstance(action.get("variant_id", ""), str)
+            or type(action.get("points", 0)) not in (int, float)
+            or not math.isfinite(action.get("points", 0))
+            or action.get("points", 0) < 0
+        ):
+            raise TodoListError(f"Invalid pending task action in {path}")
+
+
+def _validate_task(task: dict[str, Any], task_ids: set[str], path: Path) -> None:
+    if not _is_uuid4(task.get("id")) or task["id"] in task_ids:
+        raise TodoListError(f"Invalid or duplicate task ID in {path}")
+    if not isinstance(task.get("task_name"), str) or not task["task_name"].strip():
+        raise TodoListError(f"Invalid task name in {path}")
+    if task.get("urgency") not in URGENCY_VALUES:
+        raise TodoListError(f"Invalid task urgency in {path}")
+    if task.get("status") not in STATUS_VALUES:
+        raise TodoListError(f"Invalid task status in {path}")
+    if type(task.get("blinders")) is not bool:
+        raise TodoListError(f"Invalid Blinders value in {path}")
+    if not isinstance(task.get("notes"), str) or not isinstance(task.get("link"), str):
+        raise TodoListError(f"Invalid task notes or link in {path}")
+    if not isinstance(task.get("tags", []), list) or not all(
+        isinstance(tag, str) and tag.strip() for tag in task.get("tags", [])
+    ):
+        raise TodoListError(f"Invalid task tags in {path}")
+    if not isinstance(task.get("attributes", {}), dict) or not all(
+        isinstance(key, str)
+        and key.strip()
+        and isinstance(value, str)
+        for key, value in task.get("attributes", {}).items()
+    ):
+        raise TodoListError(f"Invalid task attributes in {path}")
+    if "preset_id" in task and not isinstance(task["preset_id"], str):
+        raise TodoListError(f"Invalid task preset ID in {path}")
+    if "mapping_enabled" in task and type(task["mapping_enabled"]) is not bool:
+        raise TodoListError(f"Invalid task mapping setting in {path}")
+    task_ids.add(task["id"])
+
+
+def _tasks_path(data_dir: Path, user_id: str) -> Path:
+    return _user_lists_dir(data_dir, user_id).parent / "tasks.json"
+
+
+def _read_tasks_document(data_dir: Path, user_id: str) -> dict[str, Any]:
+    _ensure_task_model(data_dir, user_id)
+    path = _tasks_path(data_dir, user_id)
+    document = read_json(path)
+    document.setdefault("pending_completions", {})
+    _validate_tasks_document(document, path)
+    return document
+
+
+def update_tasks_document(
+    data_dir: str | Path,
+    user_id: str,
+    updater: Callable[[dict[str, Any]], dict[str, Any]],
+) -> dict[str, Any]:
+    """Atomically mutate the user's canonical task collection."""
+    root = Path(data_dir)
+    _ensure_task_model(root, user_id)
+    path = _tasks_path(root, user_id)
+
+    def apply(document: dict[str, Any]) -> dict[str, Any]:
+        document.setdefault("pending_completions", {})
+        _validate_tasks_document(document, path)
+        updated = updater(document)
+        _validate_tasks_document(updated, path)
+        return updated
+
+    try:
+        return update_json(path, apply)
+    except FileNotFoundError as error:
+        raise TodoListError(f"Missing canonical task store in {path.parent}") from error
+
+
 def create_list(
     data_dir: str | Path,
     user_id: str,
     name: str,
+    *,
+    filter_field: str = "tag",
+    filter_operator: str = "contains",
+    filter_value: str = "",
 ) -> dict[str, Any]:
-    """Create an empty list for a user."""
+    """Create a saved task view with one attribute filter."""
     root = Path(data_dir)
+    _ensure_task_model(root, user_id)
     cleaned_name = _clean_text(name, "List name")
+    field = _clean_text(filter_field, "Filter field")
+    if field not in BUILTIN_FILTER_FIELDS and not field.startswith("attribute:"):
+        field = f"attribute:{field}"
+    if not isinstance(filter_operator, str):
+        raise TodoListError("Filter operator must be text")
+    operator = filter_operator.strip().lower()
+    if not isinstance(filter_value, str):
+        raise TodoListError("Filter value must be text")
+    value = filter_value.strip()
+    if not value:
+        value = cleaned_name
+    filter_rule = {"field": field, "operator": operator, "value": value}
+    _validate_filter(filter_rule, Path("new list"))
+    default_project_id = get_default_project_id(root, user_id)
+    if field == "project_id":
+        _require_project(root, user_id, value)
+        default_project_id = value
     lists_dir = _user_lists_dir(root, user_id)
     result: dict[str, Any] = {}
 
@@ -147,35 +658,68 @@ def create_list(
                 "schema_version": 1,
                 "id": list_id,
                 "name": cleaned_name,
-                "tasks": [],
+                "filter": filter_rule,
+                "default_project_id": default_project_id,
+                "mapping_enabled": True,
+                "status_buttons_enabled": True,
+                "notes_enabled": False,
+                "link_enabled": False,
+                "tags_enabled": False,
+                "attributes_enabled": False,
             }
             if create_json_if_absent(lists_dir / f"{list_id}.json", document):
-                result.update(document)
+                result.update({**document, "tasks": [], "pending_completions": {}})
                 return result
 
 
 def list_lists(data_dir: str | Path, user_id: str) -> list[dict[str, Any]]:
     """Return a user's lists sorted by case-insensitive name."""
-    lists_dir = _user_lists_dir(Path(data_dir), user_id)
+    root = Path(data_dir)
+    _ensure_task_model(root, user_id)
+    lists_dir = _user_lists_dir(root, user_id)
+    tasks_document = _read_tasks_document(root, user_id)
     documents = [
-        _read_list(path, path.stem)
+        _task_view(
+            _read_list(path, path.stem),
+            tasks_document,
+            path.stem,
+        )
         for path in list_json_files(lists_dir)
     ]
     return sorted(documents, key=lambda document: document["name"].casefold())
 
 
 def get_list(data_dir: str | Path, user_id: str, list_id: str) -> dict[str, Any]:
-    """Return one list by stable ID."""
+    """Return a saved view and its matching tasks."""
+    root = Path(data_dir)
+    if list_id == ALL_TASKS_ID:
+        _ensure_task_model(root, user_id)
+        settings = get_profile_settings(root, user_id)
+        document = {
+            "schema_version": 1,
+            "id": ALL_TASKS_ID,
+            "name": "All Tasks",
+            "mapping_enabled": True,
+            "status_buttons_enabled": True,
+            "notes_enabled": False,
+            "link_enabled": False,
+            "tags_enabled": settings["all_tasks_tags_enabled"],
+            "attributes_enabled": settings["all_tasks_attributes_enabled"],
+        }
+        return _task_view(document, _read_tasks_document(root, user_id), list_id)
     if not _is_uuid4(list_id):
         raise TodoListNotFoundError(f"No list exists with ID {list_id!r}")
-    lists_dir = _user_lists_dir(Path(data_dir), user_id)
-    return _read_list(lists_dir / f"{list_id}.json", list_id)
+    _ensure_task_model(root, user_id)
+    lists_dir = _user_lists_dir(root, user_id)
+    document = _read_list(lists_dir / f"{list_id}.json", list_id)
+    return _task_view(document, _read_tasks_document(root, user_id), list_id)
 
 
 def delete_list(data_dir: str | Path, user_id: str, list_id: str) -> None:
-    """Delete a user's list and remove its navigation visibility preference."""
+    """Delete a saved view without deleting its matching tasks."""
     if not _is_uuid4(list_id):
         raise TodoListNotFoundError(f"No list exists with ID {list_id!r}")
+    _ensure_task_model(Path(data_dir), user_id)
     lists_dir = _user_lists_dir(Path(data_dir), user_id)
     if not delete_json(lists_dir / f"{list_id}.json"):
         raise TodoListNotFoundError(f"No list exists with ID {list_id!r}")
@@ -199,8 +743,12 @@ def add_task(
     blinders: bool = False,
     notes: str = "",
     link: str = "",
+    tags: str | list[str] = "",
+    attributes: str | dict[str, str] | None = None,
+    preset_id: str = "",
+    project_id: str | None = None,
 ) -> dict[str, Any]:
-    """Add a task using the approved initial field set and defaults."""
+    """Add a task to All Tasks, applying a saved view's filter when selected."""
     cleaned_name = _clean_text(task_name, "Task name")
     normalized_urgency = _normalize_urgency(urgency)
     normalized_status = _normalize_status(status)
@@ -208,6 +756,26 @@ def add_task(
         raise TodoListError("Blinders must be a boolean")
     if not isinstance(notes, str) or not isinstance(link, str):
         raise TodoListError("Notes and link must be text")
+    if not isinstance(preset_id, str):
+        raise TodoListError("Preset ID must be text")
+    normalized_tags = _normalize_tags(tags)
+    normalized_attributes = _normalize_attributes(attributes or {})
+    todo_list = get_list(data_dir, user_id, list_id) if list_id != ALL_TASKS_ID else None
+    view_project_id = (
+        todo_list.get("default_project_id")
+        or (
+            todo_list.get("filter", {}).get("value")
+            if todo_list.get("filter", {}).get("field") == "project_id"
+            else ""
+        )
+        if todo_list
+        else ""
+    )
+    selected_project_id = (
+        project_id
+        or view_project_id
+        or get_default_project_id(data_dir, user_id)
+    )
 
     task = {
         "id": str(uuid4()),
@@ -217,15 +785,101 @@ def add_task(
         "blinders": blinders,
         "notes": notes,
         "link": link,
+        "tags": normalized_tags,
+        "attributes": normalized_attributes,
+        "preset_id": preset_id,
+        "project_id": selected_project_id,
+        "mapping_enabled": True,
     }
 
-    _update_list(data_dir, user_id, list_id, lambda document: _append_task(document, task))
+    if todo_list:
+        filter_rule = todo_list.get("filter")
+        if filter_rule:
+            _apply_filter_to_new_task(task, filter_rule)
+    _require_project(data_dir, user_id, task["project_id"])
+    _validate_task(task, set(), Path("new task"))
+    update_tasks_document(
+        data_dir,
+        user_id,
+        lambda document: _append_global_task(document, task),
+    )
     return dict(task)
 
 
-def _append_task(document: dict[str, Any], task: dict[str, Any]) -> dict[str, Any]:
+def _append_global_task(
+    document: dict[str, Any],
+    task: dict[str, Any],
+) -> dict[str, Any]:
     document["tasks"].append(task)
     return document
+
+
+def clear_blinders(data_dir: str | Path, user_id: str) -> int:
+    """Clear Blinders flags and persist the exact set for one-step undo."""
+    cleared = 0
+
+    def apply(document: dict[str, Any]) -> dict[str, Any]:
+        nonlocal cleared
+        snapshot = []
+        for task in document["tasks"]:
+            if task["blinders"]:
+                snapshot.append(task["id"])
+                task["blinders"] = False
+        cleared = len(snapshot)
+        document["blinders_undo_task_ids"] = snapshot
+        return document
+
+    update_tasks_document(data_dir, user_id, apply)
+    return cleared
+
+
+def undo_clear_blinders(data_dir: str | Path, user_id: str) -> int:
+    """Restore the exact Blinders set captured by the most recent clear."""
+    restored = 0
+
+    def apply(document: dict[str, Any]) -> dict[str, Any]:
+        nonlocal restored
+        snapshot = set(document.get("blinders_undo_task_ids", []))
+        if not snapshot:
+            return document
+        for task in document["tasks"]:
+            task["blinders"] = task["id"] in snapshot
+            restored += task["blinders"]
+        document["blinders_undo_task_ids"] = []
+        return document
+
+    update_tasks_document(data_dir, user_id, apply)
+    return restored
+
+
+def _apply_filter_to_new_task(task: dict[str, Any], filter_rule: dict[str, str]) -> None:
+    field = filter_rule["field"]
+    value = filter_rule["value"]
+    if field == "tag":
+        task["tags"] = _normalize_tags([*task["tags"], value])
+    elif field.startswith("attribute:"):
+        task["attributes"][field[10:]] = value
+    elif field == "task_name":
+        if not _task_matches_filter(task, filter_rule):
+            raise TodoListError(
+                "Task name must match this list's filter to add it from this view"
+            )
+    elif field == "status":
+        task["status"] = _normalize_status(value)
+    elif field == "urgency":
+        task["urgency"] = _normalize_urgency(value)
+    elif field == "project_id":
+        task["project_id"] = value
+    elif field == "blinders":
+        if value.casefold() not in {"true", "false"}:
+            raise TodoListError("A Blinders filter must be true or false")
+        task["blinders"] = value.casefold() == "true"
+    elif field in {"notes", "link", "preset_id"}:
+        task[field] = value
+    else:
+        task["attributes"][field] = value
+    if not _task_matches_filter(task, filter_rule):
+        raise TodoListError("Could not apply this list's filter to the new task")
 
 
 def update_task(
@@ -241,15 +895,22 @@ def update_task(
         raise TodoListError(f"Unsupported task fields: {', '.join(sorted(unknown_fields))}")
 
     normalized = _normalize_task_changes(changes)
+    if "project_id" in normalized:
+        _require_project(data_dir, user_id, normalized["project_id"])
     updated: dict[str, Any] = {}
+
+    if list_id != ALL_TASKS_ID:
+        get_list(data_dir, user_id, list_id)
 
     def apply(document: dict[str, Any]) -> dict[str, Any]:
         task = _find_task(document, task_id)
         task.update(normalized)
+        if "status" in normalized and normalized["status"] != "completed":
+            document.setdefault("pending_completions", {}).pop(task_id, None)
         updated.update(task)
         return document
 
-    _update_list(data_dir, user_id, list_id, apply)
+    update_tasks_document(data_dir, user_id, apply)
     return updated
 
 
@@ -259,17 +920,44 @@ def remove_task(
     list_id: str,
     task_id: str,
 ) -> dict[str, Any]:
-    """Remove and return a task from its list."""
+    """Remove and return a task from the canonical collection."""
     removed: dict[str, Any] = {}
+
+    if list_id != ALL_TASKS_ID:
+        get_list(data_dir, user_id, list_id)
 
     def apply(document: dict[str, Any]) -> dict[str, Any]:
         task = _find_task(document, task_id)
         document["tasks"].remove(task)
+        document.setdefault("pending_completions", {}).pop(task_id, None)
         removed.update(task)
         return document
 
-    _update_list(data_dir, user_id, list_id, apply)
+    update_tasks_document(data_dir, user_id, apply)
     return removed
+
+
+def reassign_project_tasks(
+    data_dir: str | Path,
+    user_id: str,
+    source_project_id: str,
+    destination_project_id: str,
+) -> int:
+    """Move every task in one project into another project."""
+    _require_project(data_dir, user_id, source_project_id)
+    _require_project(data_dir, user_id, destination_project_id)
+    moved = 0
+
+    def apply(document: dict[str, Any]) -> dict[str, Any]:
+        nonlocal moved
+        for task in document["tasks"]:
+            if task["project_id"] == source_project_id:
+                task["project_id"] = destination_project_id
+                moved += 1
+        return document
+
+    update_tasks_document(data_dir, user_id, apply)
+    return moved
 
 
 def list_tasks(data_dir: str | Path, user_id: str, list_id: str) -> list[dict[str, Any]]:
@@ -290,6 +978,17 @@ def _update_list(
     list_id: str,
     updater: Callable[[dict[str, Any]], dict[str, Any]],
 ) -> None:
+    update_list_document(data_dir, user_id, list_id, updater)
+
+
+def update_list_document(
+    data_dir: str | Path,
+    user_id: str,
+    list_id: str,
+    updater: Callable[[dict[str, Any]], dict[str, Any]],
+) -> dict[str, Any]:
+    """Atomically mutate one saved-view document."""
+    _ensure_task_model(Path(data_dir), user_id)
     if not _is_uuid4(list_id):
         raise TodoListNotFoundError(f"No list exists with ID {list_id!r}")
     lists_dir = _user_lists_dir(Path(data_dir), user_id)
@@ -297,10 +996,12 @@ def _update_list(
 
     def apply(document: dict[str, Any]) -> dict[str, Any]:
         _validate_list(document, list_id, path)
-        return updater(document)
+        updated = updater(document)
+        _validate_list(updated, list_id, path)
+        return updated
 
     try:
-        update_json(path, apply, document_type="user_list")
+        return update_json(path, apply, document_type="user_list")
     except FileNotFoundError as error:
         raise TodoListNotFoundError(f"No list exists with ID {list_id!r}") from error
 
@@ -325,8 +1026,18 @@ def _normalize_task_changes(changes: dict[str, Any]) -> dict[str, Any]:
         normalized["urgency"] = _normalize_urgency(normalized["urgency"])
     if "status" in normalized:
         normalized["status"] = _normalize_status(normalized["status"])
+    if "preset_id" in normalized and not isinstance(normalized["preset_id"], str):
+        raise TodoListError("Preset ID must be text")
+    if "project_id" in normalized and not _is_uuid4(normalized["project_id"]):
+        raise TodoListError("Project ID must be a UUID")
+    if "mapping_enabled" in normalized and type(normalized["mapping_enabled"]) is not bool:
+        raise TodoListError("Mapping enabled must be a boolean")
     if "blinders" in normalized and type(normalized["blinders"]) is not bool:
         raise TodoListError("Blinders must be a boolean")
+    if "tags" in normalized:
+        normalized["tags"] = _normalize_tags(normalized["tags"])
+    if "attributes" in normalized:
+        normalized["attributes"] = _normalize_attributes(normalized["attributes"])
     for field in ("notes", "link"):
         if field in normalized and not isinstance(normalized[field], str):
             raise TodoListError(f"{field.title()} must be text")

@@ -1,0 +1,164 @@
+import tempfile
+import unittest
+from pathlib import Path
+
+from codex import create_app
+from codex.services.projects import (
+    DEFAULT_PROJECT_NAME,
+    ProjectError,
+    create_project,
+    delete_project,
+    get_default_project_id,
+    list_projects,
+    rename_project,
+)
+from codex.services.todo_lists import add_task, create_list, get_list
+from codex.services.users import create_user
+from codex.storage.json_store import read_json, write_json
+
+
+class ProjectTestCase(unittest.TestCase):
+    def setUp(self):
+        self.temporary_directory = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temporary_directory.cleanup)
+        self.data_dir = Path(self.temporary_directory.name)
+        self.user = create_user(self.data_dir, "Eli")
+
+    def test_default_project_exists_and_tasks_use_it_by_default(self):
+        projects = list_projects(self.data_dir, self.user["id"])
+        default = next(project for project in projects if project["is_default"])
+        task = add_task(self.data_dir, self.user["id"], "all", "Wash dishes")
+
+        self.assertEqual(default["name"], DEFAULT_PROJECT_NAME)
+        self.assertEqual(task["project_id"], default["id"])
+
+    def test_projects_can_be_renamed_and_deleted_with_task_reassignment(self):
+        project = create_project(self.data_dir, self.user["id"], "Housekeeping")
+        renamed = rename_project(
+            self.data_dir,
+            self.user["id"],
+            project["id"],
+            "Home",
+        )
+        self.assertEqual(renamed["name"], "Home")
+
+        default_id = get_default_project_id(self.data_dir, self.user["id"])
+        project_view = create_list(
+            self.data_dir,
+            self.user["id"],
+            "Home project tasks",
+            filter_field="project_id",
+            filter_value=project["id"],
+        )
+        task = add_task(
+            self.data_dir,
+            self.user["id"],
+            "all",
+            "Tidy kitchen",
+            project_id=project["id"],
+        )
+
+        delete_project(self.data_dir, self.user["id"], project["id"])
+
+        self.assertEqual(
+            get_list(self.data_dir, self.user["id"], "all")["tasks"][0]["project_id"],
+            default_id,
+        )
+        saved_view = get_list(self.data_dir, self.user["id"], project_view["id"])
+        self.assertEqual(saved_view["filter"]["value"], default_id)
+        self.assertEqual(saved_view["default_project_id"], default_id)
+        self.assertEqual([item["id"] for item in saved_view["tasks"]], [task["id"]])
+        self.assertNotIn(project["id"], {item["id"] for item in list_projects(self.data_dir, self.user["id"])})
+
+        with self.assertRaisesRegex(ProjectError, "cannot be deleted"):
+            delete_project(self.data_dir, self.user["id"], default_id)
+        with self.assertRaisesRegex(ProjectError, "cannot be renamed"):
+            rename_project(self.data_dir, self.user["id"], default_id, "Other")
+
+    def test_schema_one_task_store_migrates_existing_tasks_to_default_project(self):
+        task = add_task(self.data_dir, self.user["id"], "all", "Read")
+        task_store = self.data_dir / "users" / self.user["id"] / "tasks.json"
+        document = read_json(task_store)
+        document["schema_version"] = 1
+        document["tasks"][0].pop("project_id")
+        write_json(task_store, document)
+
+        migrated = get_list(self.data_dir, self.user["id"], "all")["tasks"][0]
+
+        self.assertEqual(migrated["id"], task["id"])
+        self.assertEqual(migrated["project_id"], get_default_project_id(self.data_dir, self.user["id"]))
+        self.assertEqual(read_json(task_store)["schema_version"], 3)
+
+    def test_assets_and_project_task_routes_support_project_creation_and_assignment(self):
+        app = create_app({"DATA_DIR": str(self.data_dir)})
+        client = app.test_client()
+        response = client.post("/projects", data={"name": "Work"})
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.headers["Location"], "/assets")
+
+        project = next(
+            project
+            for project in list_projects(self.data_dir, self.user["id"])
+            if project["name"] == "Work"
+        )
+        task_response = client.post(
+            "/lists/all/tasks",
+            data={
+                "task_name": "Prepare report",
+                "project_id": project["id"],
+                "return_project_id": project["id"],
+            },
+        )
+        self.assertEqual(
+            task_response.headers["Location"],
+            f"/lists/all?project_id={project['id']}",
+        )
+
+        page = client.get(task_response.headers["Location"]).get_data(as_text=True)
+        self.assertIn("Prepare report", page)
+        self.assertIn("Work", page)
+        self.assertIn("Enable tags", page)
+        self.assertIn("Enable attributes", page)
+        self.assertNotIn('id="new-task-tags"', page)
+
+        settings_response = client.post(
+            "/lists/all/settings",
+            data={"setting": "tags_enabled", "value": "true", "return_project_id": project["id"]},
+        )
+        self.assertEqual(
+            settings_response.headers["Location"],
+            f"/lists/all?project_id={project['id']}",
+        )
+        enabled_page = client.get(settings_response.headers["Location"]).get_data(as_text=True)
+        self.assertIn('id="new-task-tags"', enabled_page)
+
+    def test_list_can_configure_the_project_used_for_new_tasks(self):
+        app = create_app({"DATA_DIR": str(self.data_dir)})
+        client = app.test_client()
+        project = create_project(self.data_dir, self.user["id"], "Housekeeping")
+        todo_list = create_list(self.data_dir, self.user["id"], "Housekeeping")
+
+        setting_response = client.post(
+            f"/lists/{todo_list['id']}/settings",
+            data={
+                "setting": "default_project_id",
+                "value": project["id"],
+            },
+        )
+        self.assertEqual(setting_response.status_code, 302)
+
+        page = client.get(f"/lists/{todo_list['id']}").get_data(as_text=True)
+        self.assertIn('id="list-default-project"', page)
+        self.assertIn(f'<option value="{project["id"]}" selected>Housekeeping</option>', page)
+        task_response = client.post(
+            f"/lists/{todo_list['id']}/tasks",
+            data={"task_name": "Clean kitchen"},
+        )
+
+        self.assertEqual(task_response.status_code, 302)
+        task = get_list(self.data_dir, self.user["id"], "all")["tasks"][0]
+        self.assertEqual(task["project_id"], project["id"])
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -10,12 +10,14 @@ from codex.services.todo_lists import (
     TodoListError,
     TodoListNotFoundError,
     add_task,
+    clear_blinders,
     create_list,
     delete_list,
     get_list,
     list_lists,
     list_tasks,
     remove_task,
+    undo_clear_blinders,
     update_task,
 )
 from codex.services.users import create_user
@@ -143,6 +145,140 @@ class TodoListServiceTestCase(unittest.TestCase):
             updated,
         )
         self.assertEqual(list_tasks(self.data_dir, self.user["id"], todo_list["id"]), [])
+
+    def test_blinders_clear_undo_restores_exact_previous_set(self):
+        first = add_task(
+            self.data_dir,
+            self.user["id"],
+            "all",
+            "First",
+            blinders=True,
+        )
+        second = add_task(self.data_dir, self.user["id"], "all", "Second")
+
+        self.assertEqual(clear_blinders(self.data_dir, self.user["id"]), 1)
+        update_task(
+            self.data_dir,
+            self.user["id"],
+            "all",
+            second["id"],
+            blinders=True,
+        )
+
+        self.assertEqual(undo_clear_blinders(self.data_dir, self.user["id"]), 1)
+        tasks = {
+            task["id"]: task
+            for task in get_list(self.data_dir, self.user["id"], "all")["tasks"]
+        }
+        self.assertTrue(tasks[first["id"]]["blinders"])
+        self.assertFalse(tasks[second["id"]]["blinders"])
+        self.assertEqual(
+            get_list(self.data_dir, self.user["id"], "all")[
+                "blinders_undo_task_ids"
+            ],
+            [],
+        )
+
+    def test_lists_are_dynamic_views_of_one_shared_task_collection(self):
+        tag_view = create_list(
+            self.data_dir,
+            self.user["id"],
+            "Dishes",
+        )
+        person_view = create_list(
+            self.data_dir,
+            self.user["id"],
+            "Alex",
+            filter_field="Person",
+            filter_operator="equals",
+            filter_value="Alex",
+        )
+        task = add_task(
+            self.data_dir,
+            self.user["id"],
+            person_view["id"],
+            "Wash dishes",
+            tags="Dishes, Home",
+        )
+
+        self.assertEqual(
+            [item["id"] for item in list_tasks(self.data_dir, self.user["id"], tag_view["id"])],
+            [task["id"]],
+        )
+        self.assertEqual(
+            [item["id"] for item in list_tasks(self.data_dir, self.user["id"], person_view["id"])],
+            [task["id"]],
+        )
+        self.assertEqual(
+            [item["id"] for item in list_tasks(self.data_dir, self.user["id"], "all")],
+            [task["id"]],
+        )
+        delete_list(self.data_dir, self.user["id"], person_view["id"])
+        self.assertEqual(
+            [item["id"] for item in list_tasks(self.data_dir, self.user["id"], "all")],
+            [task["id"]],
+        )
+
+        update_task(
+            self.data_dir,
+            self.user["id"],
+            tag_view["id"],
+            task["id"],
+            tags=["Home"],
+            attributes={"Person": "Sam"},
+        )
+        self.assertEqual(list_tasks(self.data_dir, self.user["id"], tag_view["id"]), [])
+        self.assertEqual(
+            [item["id"] for item in list_tasks(self.data_dir, self.user["id"], "all")],
+            [task["id"]],
+        )
+
+    def test_legacy_list_tasks_migrate_to_canonical_store_and_tags(self):
+        from codex.storage.json_store import read_json, write_json
+
+        list_id = str(uuid.uuid4())
+        task_id = str(uuid.uuid4())
+        lists_dir = self.data_dir / "users" / self.user["id"] / "lists"
+        write_json(
+            lists_dir / f"{list_id}.json",
+            {
+                "schema_version": 1,
+                "id": list_id,
+                "name": "House",
+                "tasks": [
+                    {
+                        "id": task_id,
+                        "task_name": "Wash dishes",
+                        "urgency": "low",
+                        "status": "na",
+                        "blinders": False,
+                        "notes": "",
+                        "link": "",
+                        "preset_id": "",
+                        "mapping_enabled": True,
+                    }
+                ],
+                "pending_completions": {},
+                "mapping_enabled": True,
+                "status_buttons_enabled": True,
+                "notes_enabled": False,
+                "link_enabled": False,
+            },
+        )
+
+        migrated_view = get_list(self.data_dir, self.user["id"], list_id)
+        canonical_tasks = get_list(self.data_dir, self.user["id"], "all")["tasks"]
+        saved_list = read_json(lists_dir / f"{list_id}.json")
+
+        self.assertEqual([task["id"] for task in migrated_view["tasks"]], [task_id])
+        self.assertEqual([task["id"] for task in canonical_tasks], [task_id])
+        self.assertEqual(canonical_tasks[0]["tags"], ["House"])
+        self.assertEqual(canonical_tasks[0]["attributes"], {})
+        self.assertNotIn("tasks", saved_list)
+        self.assertEqual(
+            saved_list["filter"],
+            {"field": "tag", "operator": "contains", "value": "House"},
+        )
 
     def test_invalid_tasks_and_unknown_ids_are_rejected(self):
         todo_list = create_list(self.data_dir, self.user["id"], "Tasks")

@@ -13,7 +13,7 @@ class PointsError(ValueError):
     """Raised when a points entry is invalid or unavailable."""
 
 
-def _eastern_timestamp() -> str:
+def eastern_timestamp() -> str:
     utc_now = datetime.now(timezone.utc)
     year = utc_now.year
     dst_start = datetime(year, 3, 8, 7, tzinfo=timezone.utc)
@@ -76,7 +76,7 @@ def log_points_entry(
 
     row = {
         "row_id": str(uuid4()),
-        "timestamp_et": _eastern_timestamp(),
+        "timestamp_et": eastern_timestamp(),
         "user_id": user_id,
         "entry_id": str(uuid4()),
         "task_name": name,
@@ -105,7 +105,7 @@ def _append_revision(
     *,
     action: str,
 ) -> dict[str, str]:
-    row = {**entry, "row_id": str(uuid4()), "timestamp_et": _eastern_timestamp(), "action": action}
+    row = {**entry, "row_id": str(uuid4()), "timestamp_et": eastern_timestamp(), "action": action}
     append_csv_row(Path(data_dir) / "points-log.csv", POINTS_LOG_COLUMNS, row)
     return row
 

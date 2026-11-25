@@ -2,7 +2,7 @@
 
 Project plan. A self-hosted to-do list and points tracker. Completing tasks earns points, and common tasks can be logged in one tap. Points feed rechargeable dashboards. Two independent instances run: a Docker instance at home and a script instance at work (Windows). Multiple users per instance, no login, IP allow list for access control.
 
-Status: **Draft v0.22, named CODEX (Configurable Organizer for Daily Execution)**
+Status: **Draft v0.30, named CODEX (Configurable Organizer for Daily Execution)**
 
 **Approval gate:** the CSV column structure (5.8) is approved. The folder structure (Section 14) is approved.
 
@@ -107,6 +107,8 @@ This behaves the same on a fresh Mac checkout from GitHub, the Docker volume, an
 - The initial user backend supports creating, listing, and renaming users. Deleting users is deferred so existing references are not broken.
 - No login. The user picks their name in the UI. Anyone who can reach the server can switch users, so the allow list is the real security boundary.
 - Each user has their own lists, settings, and dashboards.
+- Each user has projects. Every task belongs to one project, defaulting to **Default**.
+- The Assets page lists user profiles, allows new profiles to be added, and lets the active browser switch profiles.
 - Tasks and presets also get stable IDs.
 
 ---
@@ -128,14 +130,14 @@ Some task types will have points assigned manually by the user to reflect effort
 
 ### 5.2 Difficulty variants
 
-A preset can have variants that multiply its points.
+A preset can have optional named size variants that multiply its points. When variants exist, the task selector offers only those variants; the first configured variant is selected by default. Presets without variants use their base points as the standard size.
 
 - Preset: **Dishes** (usual duration 2 minutes, effort 1 point/minute)
   - Quick (×1)
   - Above average (×2)
   - Huge (×3)
 
-When logging, the user picks the preset, then an optional variant. A huge load of dishes logs as Dishes, Huge.
+When logging, the user picks the preset, then chooses a variant if the preset defines sizes. A huge load of dishes logs as Dishes, Huge.
 
 ### 5.3 Logging a completed task
 
@@ -164,7 +166,11 @@ When logging, the user picks the preset, then an optional variant. A huge load o
 ### 5.5 Automatic matching
 
 - A flexible matcher (fuzzy or token-based) proposes a preset when a task is named.
-- Completing a mapped task logs points automatically.
+- Mapped preset badges (`Mapped to ...`) and suggested preset hints (`Suggested preset: ...`) appear inline beside the task name on the same horizontal row to preserve vertical space.
+- When mapping an unmapped task, the preset dropdown includes a search field for task types.
+- Completing a mapped task logs points automatically after the undo window expires.
+- Formula presets use usual minutes × effort points per minute × the selected variant multiplier. The user can change the selected variant before completion or during the undo window. Presets with configured variants never offer a Standard option; the first configured variant is selected by default. Presets without variants use the base 1× value.
+- Manual presets use their saved manual-points value × the selected variant multiplier.
 - One tap removes a wrong mapping.
 - Mapping can be disabled per list or per task.
 
@@ -182,7 +188,7 @@ When logging, the user picks the preset, then an optional variant. A huge load o
 - **Pending completions live on the server.** Setting a task to Completed creates a pending completion with an expiry (the undo window). The client only displays it. A page refresh, closed tab, or second device cannot lose or double-fire a completion.
 - **Undo** cancels the pending completion before it expires. Nothing is logged until it expires.
 - **Multiple tabs or devices:** if two clients act on the same task, the last write wins.
-- **Every completed task is recorded**, including ones with no preset mapping, which are recorded with 0 points. Completed tasks do not simply vanish after the animation.
+- **Every completed task is recorded**, including ones with no active preset mapping, which are recorded with 0 points. Completed tasks do not simply vanish after the animation.
 - **Rejected tasks** are removed from the list immediately and recorded with 0 points.
 
 ### 5.8 Log storage (CSV)
@@ -254,17 +260,20 @@ A widget-based system, similar in spirit to Splunk dashboards but without querie
 
 ### 7.1 Core task row
 
-Each task is a row, like a spreadsheet.
+Each task is a row, like a spreadsheet. To keep vertical height compact and fit more tasks on screen, each task row places the project label (e.g., **Default**), the **Blinders** checkbox, and any mapped or suggested preset hint inline next to the task name on the same flex-wrapped line rather than stacked beneath it, alongside tight vertical row padding and list gaps.
 
-Lists are stored per user as `lists/<list-id>.json`. A list has an immutable UUIDv4 ID, a non-empty name that is unique case-insensitively for that user, and an ordered array of tasks. Users start with no lists; lists are created explicitly.
+Tasks are stored once per user in the canonical All Tasks collection. All Tasks is the complete collection, not a copy of tasks in other lists. Each user starts with a **Default** project, and every task has a required project ID; users can create additional projects such as Housekeeping, Work, and Finances.
 
-Each task has an immutable UUIDv4 ID and the following initial fields: `task_name`, `urgency`, `status`, `blinders`, `notes`, and `link`. Urgency values are `low`, `medium`, `high`, and `critical` (default `low`). Status values are `na`, `in_progress`, `on_hold`, `completed`, and `rejected` (default `na`). Blinders defaults to false; notes and link default to empty strings.
+Lists are saved filters over All Tasks, stored per user as `lists/<list-id>.json`. A list has an immutable UUIDv4 ID and a non-empty name that is unique case-insensitively for that user. A task may appear in All Tasks and any number of Lists without being copied. Creating a task from a filtered List applies that List's filter. Existing per-list task membership migrates to tags, preserving the old views.
+
+Each task has an immutable UUIDv4 ID and the following initial fields: `task_name`, `project_id`, `urgency`, `status`, `blinders`, `notes`, `link`, tags, and custom attributes. Project defaults to the user's Default project. Urgency values are `low`, `medium`, `high`, and `critical` (default `low`). Status values are `na`, `in_progress`, `on_hold`, `completed`, and `rejected` (default `na`). Blinders defaults to false; notes and link default to empty strings. Tags and custom attributes are retained but hidden/disabled by default, and can be enabled in the All Tasks or individual List settings.
 
 For the initial list backend, sections are derived from status in the order In Progress, N/A, On Hold. Within a section, sort by urgency Critical to Low, keeping insertion order for ties. Custom columns, section configuration, and sorting rules are deferred to Phase 7. Completion/rejection logging and undo behavior remain deferred to Phase 5.
 
 | Column | Type | Notes |
 |---|---|---|
 | Task name | text | Triggers matching (5.5) |
+| Project | select | Required; defaults to Default |
 | Urgency | select | Default: Low, Medium, High, Critical (Critical is top) |
 | Status | select | Default: N/A, In Progress, On Hold, Completed, Rejected |
 | Blinders | checkbox | Shows the task in the Blinders tab |
@@ -288,23 +297,33 @@ Users can add, remove, and rename columns and options. Column types: text, numbe
 
 ### 7.4 Blinders
 
-- Tasks with Blinders checked appear in a separate Blinders tab.
+- Tasks with Blinders checked appear in a separate Blinders tab. The Blinders checkbox sits inline beside the task name on each task row to avoid adding a second row of height.
 - Same section and sort order, grouped by list.
 - A **Clear Blinders** button unchecks every currently Blinded task.
 - **Undo** restores exactly the set of tasks that was Blinded before clearing.
 
 ### 7.5 Multiple lists
 
-- Unlimited lists. Each has a name, columns, sections, and rules.
+- Unlimited saved Lists filter the canonical All Tasks collection by project, tags, task fields, statuses, or custom attributes.
+- Each saved List can choose the project assigned to new tasks created from that view.
 - Each list can enable or disable point mapping.
-- Lists are created from the Lists page, not the Overview page.
-- Users can delete a list from the list directory, with a confirmation prompt. The derived All Tasks view cannot be deleted.
+- Tags and custom attributes are optional per-view settings and are off by default.
+- Users can create and manage Projects, Dashboards, and Lists together on the Assets page. Overview is removed.
+- Deleting a saved List removes only the filter, not its tasks. All Tasks cannot be deleted.
+- The Default project cannot be renamed or deleted. Deleting another project moves its tasks and project-filter Lists to Default.
 
 ### 7.6 Linked (query) lists
 
 - A list can be a filtered live view of another list. Example: "Large Tasks" shows every task from "Master" where Size = Large.
 - Filters support AND/OR conditions.
 - Linked lists are views, not copies.
+
+### 7.7 Task reminders
+
+- A task can be scheduled to appear in its task views either once or on a recurring schedule.
+- Scheduled appearances work with the canonical All Tasks collection and its saved filtered Lists.
+- Reminder schedules control when a task becomes available in the list; they are separate from the sanity-check break reminder (5.6).
+- Recurrence options and how completing an occurrence affects the next one must be defined before implementation.
 
 ---
 
@@ -324,11 +343,13 @@ Stored in `settings.json`.
 
 - Colors, with light and dark modes
 - Fonts, per element type
-- Layout: density, column widths, section spacing
+- Layout: density, column widths, section spacing, and compact task rows (task metadata inline beside the task name to minimize Y-axis height)
 - Background image (upload or URL), with opacity and blur
 - Per-list overrides
 - The top bar stays visible while scrolling; the current page is indicated by a text-color change only.
-- The Log Points navigation link is at the far right, immediately left of Settings.
+- The top bar contains CODEX, the user's visible dashboards and Lists, a flexible divider, Assets, Log Points, Settings, and the profile control.
+- Assets combines Projects, Users, Dashboards, and Lists, in that order. The root route opens Assets; Overview is removed.
+- The Log Points navigation link is immediately left of Settings.
 - Feedback: log and complete sounds, animation delay (default 0.75 s), log animation style (slide or bullet, default slide), undo window (default 3 s)
 - Sanity check: enabled (default off), threshold (default 60 points), name (default "sanity check")
 - Access mode and IP allow list
@@ -379,7 +400,7 @@ The visual design of the wizard and the settings page is worked out with the imp
 4. **Data safety:** import/export and backups.
 5. **Completion and workspace usability:** server-side pending completions with 3-second hold and Undo, completion sound, matcher, mapping and un-mapping, outcomes log; keep the top bar visible while scrolling, put Log Points immediately left of Settings, allow list deletion, move Recent Entries below the task wall and controls, ensure the log tone plays fully after idle, allow double-click logging for configured tasks, and use preset usual duration with effort measured in points per minute.
 6. **Blinders:** checkbox and tab.
-7. **Multiple lists and columns:** custom columns, per-list rules.
+7. **Multiple lists, columns, and task reminders:** custom columns, per-list rules, and one-time or recurring scheduled task appearances.
 8. **Linked lists:** query and filter views.
 9. **Dashboard engine:** widget framework, grid placement, time range and filter controls, starter widgets.
 10. **Sanity check:** threshold, banner, configurable name, effort-aware points.
@@ -394,7 +415,7 @@ The visual design of the wizard and the settings page is worked out with the imp
 
 1. **Animation and sound tuning:** Defaults are 0.75 s before the slide and a 3 s undo window. Tune by feel once built.
 2. **Dashboard widgets:** Anything to add beyond the starter set in 6.3?
-3. **Mapped completions:** when a mapped task completes, does it log points from the preset's usual duration and effort rate, or prompt for a variant? And where do points come from for manual-mode presets?
+3. **Mapped completions (resolved):** formula presets use usual duration × effort rate × the selected variant; manual presets use saved manual points × the selected variant. The user can select a variant before completing or during the undo window. If variants exist, the first is selected by default and Standard is not offered; presets without variants use the base 1× value.
 
 ---
 
@@ -402,7 +423,7 @@ The visual design of the wizard and the settings page is worked out with the imp
 
 - Login and accounts
 - Advanced query language for dashboards
-- Calendar sync or reminders beyond the sanity check
+- Calendar sync
 - Real-time team collaboration
 - Native mobile apps and PWA install (phones use a dedicated browser app)
 - HTTPS or TLS in the app itself
@@ -442,6 +463,7 @@ codex/
 │   │   ├── points.py           # formula, variants
 │   │   ├── presets.py          # shared preset registration and calculation
 │   │   ├── dashboards.py       # per-user dashboard definitions
+│   │   ├── projects.py         # per-user projects and task grouping
 │   │   ├── workspace.py        # per-user navigation visibility
 │   │   ├── matcher.py          # fuzzy preset matching
 │   │   ├── completion.py       # pending completions, undo expiry
@@ -451,6 +473,7 @@ codex/
 │   ├── routes/                 # Flask blueprints
 │   │   ├── setup.py            # setup wizard
 │   │   ├── users.py
+│   │   ├── projects.py
 │   │   ├── lists.py
 │   │   ├── points.py
 │   │   ├── dashboards.py
@@ -467,6 +490,7 @@ codex/
 │   │
 │   ├── templates/              # HTML pages
 │   │   ├── index.html          # overview
+│   │   ├── assets.html         # Projects, Dashboards, and Lists
 │   │   ├── navigation.html     # shared top bar
 │   │   ├── list.html           # individual and All Tasks views
 │   │   ├── lists.html          # list directory and visibility
@@ -488,6 +512,8 @@ codex/
 │   ├── users/
 │   │   └── <user-id>/
 │   │       ├── settings.json
+│   │       ├── projects.json
+│   │       ├── tasks.json      # canonical All Tasks collection
 │   │       ├── lists/<list-id>.json
 │   │       └── dashboards.json
 │   ├── uploads/                # custom sounds, background images

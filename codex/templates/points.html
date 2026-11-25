@@ -17,6 +17,13 @@
 
         <section class="task-wall-layout">
             <section class="task-wall" aria-label="Task buttons">
+                <div class="task-search">
+                    <label for="task-search-input">Search tasks</label>
+                    <div class="task-search-controls">
+                        <input type="search" id="task-search-input" placeholder="Filter by task name">
+                        <button type="button" class="text-button" id="clear-task-search">Clear</button>
+                    </div>
+                </div>
                 {% if presets %}
                     {% for section_name, section_presets in presets|groupby("section") %}
                     <section class="task-section" aria-labelledby="section-{{ loop.index }}">
@@ -36,9 +43,9 @@
                                 aria-pressed="false">
                                 <span>{{ preset.name }}</span>
                                 {% if preset.mode == "manual" %}
-                                <small>{{ preset.manual_points }} pts</small>
+                                <small>{{ preset.manual_points }} pts/task</small>
                                 {% else %}
-                                <small>{{ preset.usual_minutes }} usual min · {{ preset.effort_multiplier }} pts/min</small>
+                                <small>{{ preset.usual_minutes }} usual min · {{ (preset.usual_minutes * preset.effort_multiplier)|round(2) }} estimated pts/task</small>
                                 {% endif %}
                             </button>
                             {% endfor %}
@@ -75,7 +82,7 @@
                         </label>
                         <label id="variant-field" hidden>
                             Difficulty
-                            <select name="variant_id" id="variant-select">
+                            <select name="variant_id" id="variant-select" class="points-variant-select">
                                 <option value="">Standard</option>
                                 {% for preset in presets %}
                                     {% for variant in preset.variants %}
@@ -94,9 +101,9 @@
                             Points
                             <input type="number" name="manual_points" id="manual-points" min="0" step="0.25" value="0" required>
                         </label>
-                        <p class="formula-note" id="formula-note" hidden>Minutes × points per minute × difficulty.</p>
+                        <p class="formula-note" id="formula-note" hidden></p>
                         <div class="points-preview" aria-live="polite">
-                            <span>Estimated points</span>
+                            <span id="points-preview-label">Estimated points</span>
                             <strong id="points-preview">0</strong>
                         </div>
                         <button type="submit" class="primary-button log-points-button" id="log-button">Log Points</button>
@@ -152,6 +159,7 @@
         const minutesField = document.querySelector("#minutes-spent");
         const pointsField = document.querySelector("#manual-points");
         const preview = document.querySelector("#points-preview");
+        const previewLabel = document.querySelector("#points-preview-label");
         const formulaNote = document.querySelector("#formula-note");
         const pointsForm = document.querySelector("#points-form");
         const logButton = document.querySelector("#log-button");
@@ -166,9 +174,16 @@
                 points = Number(selectedTask.dataset.effort) * minutes;
                 if (variant && variant.value) points *= Number(variant.dataset.multiplier);
                 pointsField.value = points.toFixed(2).replace(/\.?0+$/, "");
+                previewLabel.textContent = "Estimated points";
+                formulaNote.textContent =
+                    `${minutes} min × ${selectedTask.dataset.effort} points/min × difficulty`;
             } else {
                 const variant = variantSelect.selectedOptions[0];
                 if (variant && variant.value) points *= Number(variant.dataset.multiplier);
+                previewLabel.textContent = "Manual points";
+                formulaNote.textContent = variant && variant.value
+                    ? `Manual points × ${variant.dataset.multiplier} difficulty multiplier`
+                    : "";
             }
             preview.textContent = new Intl.NumberFormat(undefined, {maximumFractionDigits: 2}).format(points);
         }
@@ -204,6 +219,7 @@
             }
             if (!hasVariants) variantSelect.value = "";
             variantField.hidden = !button.dataset.presetId || !hasVariants;
+            variantSelect.dispatchEvent(new Event("change", {bubbles: true}));
             updatePreview();
             logButton.focus();
         }
@@ -218,30 +234,82 @@
         minutesField.addEventListener("input", updatePreview);
         pointsField.addEventListener("input", updatePreview);
 
+        const taskSearch = document.querySelector("#task-search-input");
+        const clearTaskSearch = document.querySelector("#clear-task-search");
+        function filterTasks() {
+            const query = taskSearch.value.trim().toLocaleLowerCase();
+            document.querySelectorAll(".task-section").forEach((section) => {
+                let visibleButtons = 0;
+                section.querySelectorAll(".task-button").forEach((button) => {
+                    const name = (button.dataset.name || "Custom task").toLocaleLowerCase();
+                    const visible = !query || name.includes(query);
+                    button.hidden = !visible;
+                    if (visible) visibleButtons += 1;
+                });
+                section.hidden = visibleButtons === 0;
+            });
+        }
+        taskSearch.addEventListener("input", filterTasks);
+        clearTaskSearch.addEventListener("click", () => {
+            taskSearch.value = "";
+            filterTasks();
+            taskSearch.focus();
+        });
+
+        const AudioContextConstructor = window.AudioContext || window.webkitAudioContext;
         let logAudioContext;
 
+        function getLogAudioContext() {
+            if (!AudioContextConstructor) return null;
+            logAudioContext ||= new AudioContextConstructor();
+            return logAudioContext;
+        }
+
+        async function unlockLogTone() {
+            const context = getLogAudioContext();
+            if (!context) return false;
+
+            const oscillator = context.createOscillator();
+            const gain = context.createGain();
+            gain.gain.value = 0;
+            oscillator.connect(gain);
+            gain.connect(context.destination);
+            oscillator.start();
+            oscillator.stop(context.currentTime + 0.01);
+            if (context.state !== "running") await context.resume();
+            if (context.state !== "running") return false;
+            return true;
+        }
+
+        ["pointerdown", "keydown"].forEach((eventName) => {
+            document.addEventListener(eventName, () => {
+                unlockLogTone().catch((error) => {
+                    console.warn("Could not unlock log audio", error);
+                });
+            }, {once: true});
+        });
+
         async function playLogTone() {
-            logAudioContext ||= new AudioContext();
-            if (logAudioContext.state !== "running") await logAudioContext.resume();
-            if (logAudioContext.state !== "running") {
-                throw new Error("Audio context did not resume");
-            }
+            if (!await unlockLogTone()) return false;
             const oscillator = logAudioContext.createOscillator();
             const gain = logAudioContext.createGain();
+            const now = logAudioContext.currentTime;
+            gain.gain.setValueAtTime(0.08, now);
+            gain.gain.setValueAtTime(0.08, now + 0.12);
+            gain.gain.linearRampToValueAtTime(0, now + 0.16);
             oscillator.frequency.value = 880;
-            gain.gain.value = 0.08;
             oscillator.connect(gain);
             gain.connect(logAudioContext.destination);
-            oscillator.start();
-            oscillator.stop(logAudioContext.currentTime + 0.12);
+            oscillator.start(now);
+            oscillator.stop(now + 0.17);
             await new Promise((resolve) => {
                 oscillator.addEventListener("ended", resolve, {once: true});
-                window.setTimeout(resolve, 250);
+                window.setTimeout(resolve, 400);
             });
+            return true;
         }
 
         pointsForm.addEventListener("submit", async (event) => {
-            if (!window.AudioContext) return;
             event.preventDefault();
             try {
                 await playLogTone();
@@ -253,8 +321,6 @@
 
         const loggedEntry = document.querySelector(".just-logged");
         if (loggedEntry) {
-            const entriesList = loggedEntry.closest(".entries-list");
-            entriesList.scrollTop = entriesList.scrollHeight;
             window.setTimeout(() => {
                 if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
                     loggedEntry.remove();

@@ -14,28 +14,23 @@ class AppTestCase(unittest.TestCase):
         self.app = create_app({"DATA_DIR": self.data_directory.name})
         self.client = self.app.test_client()
 
-    def test_index_returns_dashboard(self):
+    def test_index_redirects_to_assets(self):
         response = self.client.get("/")
 
-        self.assertEqual(response.status_code, 200)
-        self.assertIn(b"CODEX", response.data)
-        self.assertIn(b"class=\"dashboard-sidebar\"", response.data)
-        self.assertIn(b"class=\"lists-workspace\"", response.data)
-        self.assertNotIn(b"New list", response.data)
-        self.assertNotIn(b"Create first list", response.data)
-        self.assertNotIn(b"Today", response.data)
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.headers["Location"], "/assets")
         self.assertTrue(self.app.config["SETUP_REQUIRED"])
 
     def test_host_only_rejects_remote_address(self):
         self.app.config["ACCESS_MODE"] = "host_only"
-        response = self.client.get("/", environ_overrides={"REMOTE_ADDR": "192.0.2.10"})
+        response = self.client.get("/assets", environ_overrides={"REMOTE_ADDR": "192.0.2.10"})
 
         self.assertEqual(response.status_code, 403)
         self.assertEqual(response.data, b"Forbidden")
 
     def test_host_only_accepts_loopback_address(self):
         self.app.config["ACCESS_MODE"] = "host_only"
-        response = self.client.get("/", environ_overrides={"REMOTE_ADDR": "127.0.0.1"})
+        response = self.client.get("/assets", environ_overrides={"REMOTE_ADDR": "127.0.0.1"})
 
         self.assertEqual(response.status_code, 200)
 
@@ -44,21 +39,21 @@ class AppTestCase(unittest.TestCase):
             with self.subTest(allowed_ip=allowed_ip):
                 self.app.config["ACCESS_MODE"] = "allow_list"
                 self.app.config["ALLOWED_IPS"] = [allowed_ip]
-                response = self.client.get("/", environ_overrides={"REMOTE_ADDR": "192.0.2.10"})
+                response = self.client.get("/assets", environ_overrides={"REMOTE_ADDR": "192.0.2.10"})
 
                 self.assertEqual(response.status_code, 200)
 
     def test_allow_list_rejects_address_outside_list(self):
         self.app.config["ACCESS_MODE"] = "allow_list"
         self.app.config["ALLOWED_IPS"] = ["192.0.2.10"]
-        response = self.client.get("/", environ_overrides={"REMOTE_ADDR": "198.51.100.20"})
+        response = self.client.get("/assets", environ_overrides={"REMOTE_ADDR": "198.51.100.20"})
 
         self.assertEqual(response.status_code, 403)
 
     def test_allow_list_has_no_entries_by_default(self):
         self.app.config["ACCESS_MODE"] = "allow_list"
         self.app.config["ALLOWED_IPS"] = []
-        response = self.client.get("/", environ_overrides={"REMOTE_ADDR": "127.0.0.1"})
+        response = self.client.get("/assets", environ_overrides={"REMOTE_ADDR": "127.0.0.1"})
 
         self.assertEqual(response.status_code, 403)
 
@@ -67,17 +62,30 @@ class AppTestCase(unittest.TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertIn(b"Register a task type", response.data)
-        self.assertIn(b"Quick point preview", response.data)
+        self.assertIn(b"Estimated points for usual duration", response.data)
         self.assertIn(b"Download export", response.data)
         self.assertIn(b"Restore and replace data", response.data)
 
-    def test_dashboard_layout_places_settings_right_and_lists_in_center(self):
-        response = self.client.get("/")
+    def test_assets_page_combines_projects_dashboards_and_lists(self):
+        response = self.client.get("/assets")
 
         self.assertEqual(response.status_code, 200)
-        self.assertIn(b'class="dashboard-sidebar"', response.data)
-        self.assertIn(b'class="lists-workspace"', response.data)
-        self.assertIn(b'class="settings-link"', response.data)
+        self.assertIn(b"Projects", response.data)
+        self.assertIn(b"Dashboards", response.data)
+        self.assertIn(b"Lists", response.data)
+        self.assertNotIn(b"Overview", response.data)
+        self.assertIn(b'class="settings-link ', response.data)
+        markup = response.get_data(as_text=True)
+        first_divider = markup.index('class="nav-divider"')
+        second_divider = markup.index('class="nav-divider"', first_divider + 1)
+        self.assertLess(markup.index('class="brand"'), first_divider)
+        self.assertLess(first_divider, markup.index('class="nav-links"'))
+        self.assertLess(markup.index('class="nav-links"'), markup.index('class="nav-spacer"'))
+        self.assertLess(markup.index('class="nav-spacer"'), second_divider)
+        self.assertLess(second_divider, markup.index('class="assets-nav'))
+        css = Path("codex/static/css/app.css").read_text(encoding="utf-8")
+        divider_rule = css.split(".nav-divider {", 1)[1].split("}", 1)[0]
+        self.assertIn("height: 36px;", divider_rule)
 
     def test_preset_gui_can_create_and_remove_a_preset(self):
         create_response = self.client.post(
@@ -145,8 +153,8 @@ class AppTestCase(unittest.TestCase):
 
     def test_log_points_link_is_immediately_before_settings(self):
         markup = self.client.get("/points").get_data(as_text=True)
-        log_points_position = markup.index('class="log-points-nav"')
-        settings_position = markup.index('class="settings-link"')
+        log_points_position = markup.index('class="log-points-nav')
+        settings_position = markup.index('class="settings-link')
         self.assertLess(log_points_position, settings_position)
 
     def test_real_lists_can_be_deleted_but_all_tasks_cannot(self):
@@ -155,16 +163,574 @@ class AppTestCase(unittest.TestCase):
 
         user = create_user(self.app.config["DATA_DIR"], "Eli")
         todo_list = create_list(self.app.config["DATA_DIR"], user["id"], "House")
-        page = self.client.get("/lists").get_data(as_text=True)
+        page = self.client.get("/assets").get_data(as_text=True)
 
-        self.assertIn("Delete this list and all its tasks?", page)
-        self.assertEqual(page.count("Delete list"), 1)
+        self.assertIn("Delete this saved filter?", page)
+        self.assertEqual(page.count("Delete filter"), 1)
 
         response = self.client.post(f"/lists/{todo_list['id']}/delete")
 
         self.assertEqual(response.status_code, 302)
         self.assertEqual(list_lists(self.app.config["DATA_DIR"], user["id"]), [])
         self.assertEqual(self.client.get(f"/lists/{todo_list['id']}").status_code, 404)
+
+        all_tasks_delete = self.client.post("/lists/all/delete")
+        self.assertEqual(all_tasks_delete.status_code, 400)
+
+    def test_list_detail_has_a_confirmed_delete_action(self):
+        from codex.services.todo_lists import create_list
+        from codex.services.users import create_user
+
+        user = create_user(self.app.config["DATA_DIR"], "Eli")
+        todo_list = create_list(self.app.config["DATA_DIR"], user["id"], "House")
+
+        page = self.client.get(f"/lists/{todo_list['id']}").get_data(as_text=True)
+        self.assertIn(f'action="/lists/{todo_list["id"]}/delete"', page)
+        self.assertIn("Delete this saved filter?", page)
+
+    def test_list_task_routes_support_completion_undo_and_rejection(self):
+        from codex.services.completion import finalize_expired_completions
+        from codex.services.todo_lists import create_list, get_list
+        from codex.services.users import create_user
+        from codex.storage.csv_store import TASK_OUTCOMES_COLUMNS, read_csv_rows
+
+        user = create_user(self.app.config["DATA_DIR"], "Eli")
+        todo_list = create_list(self.app.config["DATA_DIR"], user["id"], "House")
+        add_response = self.client.post(
+            f"/lists/{todo_list['id']}/tasks",
+            data={"task_name": "Wash dishes"},
+        )
+        self.assertEqual(add_response.status_code, 302)
+        task = get_list(
+            self.app.config["DATA_DIR"],
+            user["id"],
+            todo_list["id"],
+        )["tasks"][0]
+
+        complete_response = self.client.post(
+            f"/lists/{todo_list['id']}/tasks/{task['id']}/status",
+            data={"status": "completed"},
+            headers={"X-Requested-With": "XMLHttpRequest"},
+        )
+        self.assertEqual(complete_response.status_code, 200)
+        self.assertTrue(complete_response.is_json)
+        self.assertIn("expires_at", complete_response.json["pending_completion"])
+        page = self.client.get(f"/lists/{todo_list['id']}").get_data(as_text=True)
+        self.assertIn("Undo completion", page)
+        self.assertIn('class="task-countdown"', page)
+        self.assertIn(
+            'button.dataset.taskStatus === clickedStatus ? "true" : "false"',
+            page,
+        )
+        actions_menu_start = page.index('class="task-actions-menu">')
+        undo_form_position = page.index('class="task-undo-form"', actions_menu_start)
+        actions_menu_end = page.index("</div>", actions_menu_start)
+        self.assertLess(undo_form_position, actions_menu_end)
+
+        undo_response = self.client.post(
+            f"/lists/{todo_list['id']}/tasks/{task['id']}/undo"
+        )
+        self.assertEqual(undo_response.status_code, 302)
+        self.assertEqual(
+            get_list(
+                self.app.config["DATA_DIR"],
+                user["id"],
+                todo_list["id"],
+            )["tasks"][0]["status"],
+            "na",
+        )
+
+        reject_response = self.client.post(
+            f"/lists/{todo_list['id']}/tasks/{task['id']}/status",
+            data={"status": "rejected"},
+            headers={"X-Requested-With": "XMLHttpRequest"},
+        )
+        self.assertEqual(reject_response.status_code, 200)
+        self.assertEqual(reject_response.json["pending_action"]["outcome"], "rejected")
+        page = self.client.get(f"/lists/{todo_list['id']}").get_data(as_text=True)
+        self.assertIn("Undo rejection", page)
+        self.assertIn('data-pending-outcome="rejected"', page)
+
+        undo_rejection_response = self.client.post(
+            f"/lists/{todo_list['id']}/tasks/{task['id']}/undo"
+        )
+        self.assertEqual(undo_rejection_response.status_code, 302)
+        self.assertEqual(
+            get_list(
+                self.app.config["DATA_DIR"],
+                user["id"],
+                todo_list["id"],
+            )["tasks"][0]["status"],
+            "na",
+        )
+
+        reject_response = self.client.post(
+            f"/lists/{todo_list['id']}/tasks/{task['id']}/status",
+            data={"status": "rejected"},
+            headers={"X-Requested-With": "XMLHttpRequest"},
+        )
+        self.assertEqual(reject_response.status_code, 200)
+        finalize_expired_completions(
+            self.app.config["DATA_DIR"],
+            now=reject_response.json["pending_action"]["expires_at"],
+        )
+        outcomes = read_csv_rows(
+            Path(self.app.config["DATA_DIR"]) / "task-outcomes.csv",
+            TASK_OUTCOMES_COLUMNS,
+        )
+        self.assertEqual(len(outcomes), 1)
+        self.assertEqual(outcomes[0]["outcome"], "rejected")
+
+    def test_blinders_tab_toggle_clear_and_undo(self):
+        from codex.services.todo_lists import add_task, get_list
+        from codex.services.users import create_user
+
+        user = create_user(self.app.config["DATA_DIR"], "Eli")
+        first = add_task(
+            self.app.config["DATA_DIR"],
+            user["id"],
+            "all",
+            "Wash dishes",
+            blinders=True,
+        )
+        second = add_task(self.app.config["DATA_DIR"], user["id"], "all", "Sweep")
+
+        page = self.client.get("/lists/all").get_data(as_text=True)
+        self.assertIn('href="/blinders"', page)
+        self.assertIn(f'action="/lists/all/tasks/{second["id"]}/blinders"', page)
+        blinders_page = self.client.get("/blinders").get_data(as_text=True)
+        self.assertIn("Wash dishes", blinders_page)
+        self.assertNotIn(">Sweep<", blinders_page)
+        self.assertIn("Clear Blinders", blinders_page)
+
+        toggle = self.client.post(
+            f"/lists/all/tasks/{second['id']}/blinders",
+            data={"blinders": "true"},
+        )
+        self.assertEqual(toggle.headers["Location"], "/lists/all")
+
+        clear = self.client.post("/blinders/clear")
+        self.assertEqual(clear.headers["Location"], "/blinders")
+        empty_page = self.client.get("/blinders").get_data(as_text=True)
+        self.assertIn("No tasks are currently marked Blinders.", empty_page)
+        self.assertIn("Undo clear", empty_page)
+
+        undo = self.client.post("/blinders/undo")
+        self.assertEqual(undo.headers["Location"], "/blinders")
+        tasks = {
+            task["id"]: task
+            for task in get_list(self.app.config["DATA_DIR"], user["id"], "all")[
+                "tasks"
+            ]
+        }
+        self.assertTrue(tasks[first["id"]]["blinders"])
+        self.assertTrue(tasks[second["id"]]["blinders"])
+
+        uncheck = self.client.post(
+            f"/lists/all/tasks/{first['id']}/blinders",
+            data={"return_to_blinders": "true"},
+        )
+        self.assertEqual(uncheck.headers["Location"], "/blinders")
+        updated_tasks = {
+            task["id"]: task
+            for task in get_list(self.app.config["DATA_DIR"], user["id"], "all")[
+                "tasks"
+            ]
+        }
+        self.assertFalse(updated_tasks[first["id"]]["blinders"])
+        self.assertTrue(updated_tasks[second["id"]]["blinders"])
+
+    def test_list_tasks_can_be_mapped_and_mapping_can_be_disabled(self):
+        from codex.services.presets import create_preset
+        from codex.services.todo_lists import add_task, create_list, get_list
+        from codex.services.users import create_user
+
+        user = create_user(self.app.config["DATA_DIR"], "Eli")
+        todo_list = create_list(self.app.config["DATA_DIR"], user["id"], "House")
+        task = add_task(
+            self.app.config["DATA_DIR"],
+            user["id"],
+            todo_list["id"],
+            "Wash dishes",
+        )
+        preset = create_preset(
+            self.app.config["DATA_DIR"],
+            "Dishes",
+            usual_minutes=15,
+            effort_multiplier=1,
+            variants=[
+                {"name": "Small", "multiplier": 1},
+                {"name": "Large", "multiplier": 2},
+            ],
+        )
+
+        page = self.client.get(f"/lists/{todo_list['id']}").get_data(as_text=True)
+        self.assertIn("Suggested preset: Dishes", page)
+        self.assertIn(f'value="{preset["id"]}"', page)
+        self.assertIn('class="task-mapping-select"', page)
+        self.assertIn('role="switch"', page)
+        self.assertIn('aria-checked="true"', page)
+        self.assertIn('class="list-actions"', page)
+        self.assertIn("Delete filter", page)
+        self.assertIn('document.addEventListener("click"', page)
+        self.assertIn('document.addEventListener("keydown"', page)
+
+        map_response = self.client.post(
+            f"/lists/{todo_list['id']}/tasks/{task['id']}/mapping",
+            data={"preset_id": preset["id"]},
+        )
+        self.assertEqual(map_response.status_code, 302)
+        mapped_page = self.client.get(f"/lists/{todo_list['id']}").get_data(as_text=True)
+        self.assertNotIn(">Standard</option>", mapped_page)
+        self.assertIn("Small", mapped_page)
+        self.assertIn("Large", mapped_page)
+        self.assertIn(
+            f'<option value="{preset["variants"][0]["id"]}" selected>',
+            mapped_page,
+        )
+        stored_task = get_list(
+            self.app.config["DATA_DIR"],
+            user["id"],
+            todo_list["id"],
+        )["tasks"][0]
+        self.assertEqual(stored_task["preset_id"], preset["id"])
+
+        unmap_response = self.client.post(
+            f"/lists/{todo_list['id']}/tasks/{task['id']}/mapping",
+            data={"preset_id": ""},
+        )
+        self.assertEqual(unmap_response.status_code, 302)
+        self.assertEqual(
+            get_list(
+                self.app.config["DATA_DIR"],
+                user["id"],
+                todo_list["id"],
+            )["tasks"][0]["preset_id"],
+            "",
+        )
+        self.client.post(
+            f"/lists/{todo_list['id']}/tasks/{task['id']}/mapping",
+            data={"preset_id": preset["id"]},
+        )
+        task_mapping_response = self.client.post(
+            f"/lists/{todo_list['id']}/tasks/{task['id']}/mapping",
+            data={"mapping_enabled": "false"},
+        )
+        self.assertEqual(task_mapping_response.status_code, 302)
+        self.assertFalse(
+            get_list(
+                self.app.config["DATA_DIR"],
+                user["id"],
+                todo_list["id"],
+            )["tasks"][0]["mapping_enabled"]
+        )
+
+        disable_response = self.client.post(
+            f"/lists/{todo_list['id']}/mapping",
+            data={"mapping_enabled": "false"},
+        )
+        self.assertEqual(disable_response.status_code, 302)
+        self.assertFalse(
+            get_list(
+                self.app.config["DATA_DIR"],
+                user["id"],
+                todo_list["id"],
+            )["mapping_enabled"]
+        )
+        disabled_page = self.client.get(
+            f"/lists/{todo_list['id']}"
+        ).get_data(as_text=True)
+        self.assertIn('aria-checked="false"', disabled_page)
+        self.assertRegex(
+            disabled_page,
+            r'role="switch"[\s\S]*?aria-checked="false"[\s\S]*?'
+            r'name="mapping_enabled"[\s\S]*?value="true"',
+        )
+
+    def test_list_settings_enable_status_buttons_and_task_details(self):
+        from codex.services.todo_lists import add_task, create_list, get_list
+        from codex.services.users import create_user
+
+        user = create_user(self.app.config["DATA_DIR"], "Eli")
+        todo_list = create_list(self.app.config["DATA_DIR"], user["id"], "House")
+        task = add_task(
+            self.app.config["DATA_DIR"],
+            user["id"],
+            todo_list["id"],
+            "Wash dishes",
+        )
+
+        page = self.client.get(f"/lists/{todo_list['id']}").get_data(as_text=True)
+        self.assertIn('data-task-status="completed"', page)
+        self.assertIn('data-task-status="rejected"', page)
+        self.assertIn('data-task-status="on_hold"', page)
+        self.assertNotIn(f'name="notes"', page)
+        self.assertNotIn(f'name="link"', page)
+
+        for setting in ("notes_enabled", "link_enabled"):
+            response = self.client.post(
+                f"/lists/{todo_list['id']}/settings",
+                data={"setting": setting, "value": "true"},
+            )
+            self.assertEqual(response.status_code, 302)
+
+        details_page = self.client.get(
+            f"/lists/{todo_list['id']}"
+        ).get_data(as_text=True)
+        self.assertIn(f'id="notes-{task["id"]}"', details_page)
+        self.assertIn(f'id="link-{task["id"]}"', details_page)
+        self.assertIn('class="task-actions"', details_page)
+
+        notes_response = self.client.post(
+            f"/lists/{todo_list['id']}/tasks/{task['id']}/details",
+            data={"notes": "Clean the plates too"},
+        )
+        link_response = self.client.post(
+            f"/lists/{todo_list['id']}/tasks/{task['id']}/details",
+            data={"link": "https://example.com"},
+        )
+        self.assertEqual(notes_response.status_code, 302)
+        self.assertEqual(link_response.status_code, 302)
+        stored_task = get_list(
+            self.app.config["DATA_DIR"],
+            user["id"],
+            todo_list["id"],
+        )["tasks"][0]
+        self.assertEqual(stored_task["notes"], "Clean the plates too")
+        self.assertEqual(stored_task["link"], "https://example.com")
+
+        invalid_link = self.client.post(
+            f"/lists/{todo_list['id']}/tasks/{task['id']}/details",
+            data={"link": "javascript:alert(1)"},
+        )
+        self.assertEqual(invalid_link.status_code, 400)
+
+        dropdown_response = self.client.post(
+            f"/lists/{todo_list['id']}/settings",
+            data={"setting": "status_buttons_enabled", "value": "false"},
+        )
+        self.assertEqual(dropdown_response.status_code, 302)
+        dropdown_page = self.client.get(
+            f"/lists/{todo_list['id']}"
+        ).get_data(as_text=True)
+        self.assertIn(f'id="status-{task["id"]}" name="status"', dropdown_page)
+        self.assertNotIn('data-task-status="completed"', dropdown_page)
+
+    def test_all_tasks_creation_is_canonical_and_lists_apply_their_filter(self):
+        from codex.services.todo_lists import create_list, get_list
+        from codex.services.users import create_user
+
+        user = create_user(self.app.config["DATA_DIR"], "Eli")
+        todo_list = create_list(self.app.config["DATA_DIR"], user["id"], "House")
+
+        page = self.client.get("/lists/all").get_data(as_text=True)
+        lists_page = self.client.get("/assets").get_data(as_text=True)
+        self.assertIn('action="/lists/all/tasks"', page)
+        self.assertNotIn('id="task-list-id"', page)
+        self.assertNotIn("Add task to list", page)
+        self.assertNotIn('class="eyebrow">Workspace', lists_page)
+        self.assertNotIn("Derived view of every task", lists_page)
+
+        response = self.client.post(
+            "/lists/all/tasks",
+            data={"task_name": "Wash dishes", "list_id": todo_list["id"]},
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.headers["Location"], "/lists/all")
+        self.assertEqual(
+            get_list(
+                self.app.config["DATA_DIR"],
+                user["id"],
+                "all",
+            )["tasks"][0]["task_name"],
+            "Wash dishes",
+        )
+        self.assertEqual(
+            get_list(
+                self.app.config["DATA_DIR"],
+                user["id"],
+                todo_list["id"],
+            )["tasks"],
+            [],
+        )
+
+        list_response = self.client.post(
+            f"/lists/{todo_list['id']}/tasks",
+            data={"task_name": "Clean kitchen"},
+        )
+        self.assertEqual(list_response.status_code, 302)
+        self.assertEqual(list_response.headers["Location"], f"/lists/{todo_list['id']}")
+        self.assertEqual(
+            get_list(
+                self.app.config["DATA_DIR"],
+                user["id"],
+                todo_list["id"],
+            )["tasks"][0]["task_name"],
+            "Clean kitchen",
+        )
+
+        global_response = self.client.post(
+            "/lists/all/tasks",
+            data={"task_name": "Plan week"},
+        )
+        self.assertEqual(global_response.status_code, 302)
+        all_page = self.client.get("/lists/all").get_data(as_text=True)
+        self.assertIn("Plan week", all_page)
+        self.assertIn("Wash dishes", all_page)
+        self.assertNotIn(
+            "Plan week",
+            self.client.get(f"/lists/{todo_list['id']}").get_data(as_text=True),
+        )
+
+    def test_custom_attribute_filter_and_task_creation_apply_filter(self):
+        from codex.services.todo_lists import get_list, list_lists
+        from codex.services.users import create_user
+
+        user = create_user(self.app.config["DATA_DIR"], "Eli")
+        response = self.client.post(
+            "/lists",
+            data={
+                "name": "Alex's chores",
+                "filter_field": "attribute",
+                "filter_attribute": "Person",
+                "filter_operator": "equals",
+                "filter_value": "Alex",
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        todo_list = list_lists(self.app.config["DATA_DIR"], user["id"])[0]
+        self.assertEqual(
+            todo_list["filter"],
+            {"field": "attribute:Person", "operator": "equals", "value": "Alex"},
+        )
+
+        add_response = self.client.post(
+            f"/lists/{todo_list['id']}/tasks",
+            data={"task_name": "Wash dishes", "tags": "Home, Dishes"},
+        )
+        self.assertEqual(add_response.status_code, 302)
+        task = get_list(
+            self.app.config["DATA_DIR"],
+            user["id"],
+            todo_list["id"],
+        )["tasks"][0]
+        self.assertEqual(task["attributes"], {"Person": "Alex"})
+        self.assertEqual(task["tags"], ["Home", "Dishes"])
+        self.assertIn("Wash dishes", self.client.get("/lists/all").get_data(as_text=True))
+
+        filter_update = self.client.post(
+            f"/lists/{todo_list['id']}/filter",
+            data={
+                "filter_field": "tag",
+                "filter_operator": "contains",
+                "filter_value": "Home",
+            },
+        )
+        self.assertEqual(filter_update.status_code, 302)
+        self.assertEqual(
+            get_list(
+                self.app.config["DATA_DIR"],
+                user["id"],
+                todo_list["id"],
+            )["tasks"][0]["id"],
+            task["id"],
+        )
+
+        metadata_update = self.client.post(
+            f"/lists/all/tasks/{task['id']}/details",
+            data={
+                "tags": "Home, Work",
+                "attributes": "Person=Sam",
+                "from_all_tasks": "true",
+            },
+        )
+        self.assertEqual(metadata_update.status_code, 302)
+        self.assertEqual(
+            get_list(
+                self.app.config["DATA_DIR"],
+                user["id"],
+                "all",
+            )["tasks"][0]["attributes"],
+            {"Person": "Sam"},
+        )
+
+    def test_enabled_list_automatically_maps_tasks(self):
+        from codex.services.presets import create_preset
+        from codex.services.todo_lists import create_list, get_list
+        from codex.services.users import create_user
+
+        user = create_user(self.app.config["DATA_DIR"], "Eli")
+        todo_list = create_list(self.app.config["DATA_DIR"], user["id"], "House")
+        preset = create_preset(
+            self.app.config["DATA_DIR"],
+            "Dishes",
+            usual_minutes=15,
+            effort_multiplier=1,
+        )
+
+        self.client.post(
+            f"/lists/{todo_list['id']}/mapping",
+            data={"mapping_enabled": "false"},
+        )
+        self.client.post(
+            f"/lists/{todo_list['id']}/tasks",
+            data={"task_name": "Wash dishes"},
+        )
+        list_after_creation = get_list(
+            self.app.config["DATA_DIR"],
+            user["id"],
+            todo_list["id"],
+        )
+        self.assertEqual(list_after_creation["tasks"][0]["preset_id"], "")
+
+        self.client.post(
+            f"/lists/{todo_list['id']}/mapping",
+            data={"mapping_enabled": "true"},
+        )
+        list_after_enabling = get_list(
+            self.app.config["DATA_DIR"],
+            user["id"],
+            todo_list["id"],
+        )
+        self.assertEqual(
+            list_after_enabling["tasks"][0]["preset_id"],
+            preset["id"],
+        )
+
+        self.client.post(
+            f"/lists/{todo_list['id']}/tasks",
+            data={"task_name": "Dishes"},
+        )
+        list_after_second_creation = get_list(
+            self.app.config["DATA_DIR"],
+            user["id"],
+            todo_list["id"],
+        )
+        self.assertEqual(
+            list_after_second_creation["tasks"][1]["preset_id"],
+            preset["id"],
+        )
+
+    def test_points_page_has_task_search_and_hard_overscroll_styles(self):
+        markup = self.client.get("/points").get_data(as_text=True)
+        css = (Path("codex/static/css/app.css")).read_text(encoding="utf-8")
+
+        self.assertIn('id="task-search-input"', markup)
+        self.assertIn("id=\"clear-task-search\"", markup)
+        self.assertIn("overscroll-behavior-y: none", css)
+
+    def test_task_wall_shows_estimated_points_per_task(self):
+        from codex.services.presets import create_preset
+
+        create_preset(
+            self.app.config["DATA_DIR"],
+            "Dishes",
+            usual_minutes=2,
+            effort_multiplier=2,
+        )
+        page = self.client.get("/points").get_data(as_text=True)
+
+        self.assertIn("2.0 usual min · 4.0 estimated pts/task", page)
 
     def test_settings_can_create_and_download_archives(self):
         backup_response = self.client.post("/settings/backup")
@@ -244,6 +810,37 @@ class AppTestCase(unittest.TestCase):
             user["id"],
         )
 
+    def test_assets_lists_user_profiles_and_switches_to_selected_profile(self):
+        from codex.services.users import create_user
+
+        eli = create_user(self.app.config["DATA_DIR"], "Eli")
+        sam = create_user(self.app.config["DATA_DIR"], "Sam")
+
+        page = self.client.get("/assets").get_data(as_text=True)
+        self.assertIn('id="users-heading">Users</h2>', page)
+        self.assertIn("Eli", page)
+        self.assertIn("Sam", page)
+        self.assertIn("Current profile", page)
+        self.assertIn('action="/users/create"', page)
+
+        response = self.client.post(
+            "/users/select",
+            data={"user_id": sam["id"], "return_to": "/assets"},
+            environ_overrides={"REMOTE_ADDR": "127.0.0.1"},
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.headers["Location"], "/assets")
+
+        from codex.services.workspace import get_active_user_id
+        self.assertEqual(
+            get_active_user_id(self.app.config["DATA_DIR"], "127.0.0.1"),
+            sam["id"],
+        )
+        updated_page = self.client.get("/assets").get_data(as_text=True)
+        self.assertIn("Sam", updated_page)
+        self.assertIn("Switch to profile", updated_page)
+        self.assertNotEqual(eli["id"], sam["id"])
+
     def test_duplicate_member_name_keeps_user_on_current_gui(self):
         from codex.services.users import create_user
 
@@ -262,14 +859,14 @@ class AppTestCase(unittest.TestCase):
         self.assertIn(b"Log Points", page.data)
         self.assertIn(b"<details class=\"profile-switcher\" open>", page.data)
 
-    def test_lists_and_dashboards_have_dedicated_pages(self):
+    def test_legacy_manager_routes_redirect_to_assets(self):
         response = self.client.get("/lists")
-        self.assertEqual(response.status_code, 200)
-        self.assertIn(b"All Tasks", response.data)
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.headers["Location"], "/assets")
 
         dashboard_response = self.client.get("/dashboards")
-        self.assertEqual(dashboard_response.status_code, 200)
-        self.assertIn(b"Dashboards", dashboard_response.data)
+        self.assertEqual(dashboard_response.status_code, 302)
+        self.assertEqual(dashboard_response.headers["Location"], "/assets")
 
     def test_points_gui_logs_formula_entry(self):
         from codex.services.presets import create_folder, create_preset
@@ -302,7 +899,7 @@ class AppTestCase(unittest.TestCase):
         points_page = self.client.get("/points")
         self.assertIn(b"Chores", points_page.data)
         self.assertIn(b"2.0 usual min", points_page.data)
-        self.assertIn(b"2.0 pts/min", points_page.data)
+        self.assertIn(b"4.0 estimated pts/task", points_page.data)
         self.assertIn(b'class="task-button"', points_page.data)
         self.assertIn(b'title="Double-click to log this task"', points_page.data)
         markup = points_page.get_data(as_text=True)
@@ -375,6 +972,50 @@ class AppTestCase(unittest.TestCase):
         entry = list_points_entries(self.app.config["DATA_DIR"])[0]
         self.assertEqual(entry["points"], "6")
         self.assertEqual(entry["time_spent_minutes"], "3")
+
+    def test_task_row_renders_project_blinders_and_preset_inline_with_task_name(self):
+        from codex.services.presets import create_preset
+        from codex.services.todo_lists import add_task, create_list
+        from codex.services.users import create_user
+
+        user = create_user(self.app.config["DATA_DIR"], "Eli")
+        todo_list = create_list(self.app.config["DATA_DIR"], user["id"], "House")
+        add_task(
+            self.app.config["DATA_DIR"],
+            user["id"],
+            todo_list["id"],
+            "Wash dishes",
+        )
+        create_preset(
+            self.app.config["DATA_DIR"],
+            "Dishes",
+            usual_minutes=15,
+            effort_multiplier=1,
+        )
+
+        page = self.client.get(f"/lists/{todo_list['id']}").get_data(as_text=True)
+
+        self.assertNotIn('class="task-meta-row"', page)
+        title_row_start = page.index('class="task-title-row"')
+        title_row_end = page.index("</div>", title_row_start)
+        title_row = page[title_row_start:title_row_end]
+        self.assertIn("<h2>Wash dishes</h2>", title_row)
+        self.assertIn('<p class="task-project-name">Default</p>', title_row)
+        self.assertIn('class="task-blinders-form"', title_row)
+        self.assertIn("Blinders", title_row)
+        self.assertIn("Suggested preset: Dishes", title_row)
+        self.assertLess(
+            title_row.index("<h2>Wash dishes</h2>"),
+            title_row.index("Default"),
+        )
+        self.assertLess(
+            title_row.index("Default"),
+            title_row.index("Blinders"),
+        )
+        self.assertLess(
+            title_row.index("Blinders"),
+            title_row.index("Suggested preset: Dishes"),
+        )
 
 
 if __name__ == "__main__":

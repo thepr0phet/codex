@@ -9,15 +9,40 @@
     {% include "navigation.html" %}
     <main class="page-shell">
         <div class="page-heading">
-            <div><p class="eyebrow">Workspace</p><h1>Lists</h1></div>
-            <form action="/lists" method="post" class="inline-create">
+            <div><h1>Lists</h1></div>
+            <form action="/lists" method="post" class="inline-create list-create-form">
                 <input type="text" name="name" required maxlength="120" placeholder="New list name">
+                <details class="list-filter-create">
+                    <summary>Filter</summary>
+                    <div class="list-filter-create-menu">
+                        <label>
+                            Match
+                            <select name="filter_field">
+                                <option value="tag" selected>Tag</option>
+                                <option value="task_name">Task name</option>
+                                <option value="attribute">Custom attribute</option>
+                                <option value="status">Status</option>
+                                <option value="urgency">Urgency</option>
+                                <option value="blinders">Blinders</option>
+                                <option value="notes">Notes</option>
+                                <option value="link">Link</option>
+                                <option value="preset_id">Task type</option>
+                            </select>
+                        </label>
+                        <input type="text" name="filter_attribute" maxlength="80" placeholder="Attribute name">
+                        <select name="filter_operator" aria-label="Filter matching">
+                            <option value="contains" selected>Contains</option>
+                            <option value="equals">Equals</option>
+                        </select>
+                        <input type="text" name="filter_value" maxlength="200" placeholder="Match value (defaults to list name)">
+                    </div>
+                </details>
                 <button type="submit" class="primary-button compact-button">Create</button>
             </form>
         </div>
         <section class="page-grid">
             <article class="list-card">
-                <div><h2>All Tasks</h2><p>Derived view of every task</p></div>
+                <div><h2>All Tasks</h2></div>
                 <a class="secondary-button" href="/lists/all">Open</a>
                 <form action="/lists/all/hide" method="post">
                     <input type="hidden" name="hidden" value="{{ 'false' if hidden_all_tasks else 'true' }}">
@@ -36,8 +61,8 @@
                     <button
                         type="submit"
                         class="text-button"
-                        onclick="return confirm('Delete this list and all its tasks? This cannot be undone.')">
-                        Delete list
+                        onclick="return confirm('Delete this saved filter? Tasks will remain in All Tasks.')">
+                        Delete filter
                     </button>
                 </form>
             </article>

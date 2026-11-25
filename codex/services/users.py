@@ -41,6 +41,19 @@ def _ensure_profile(data_dir: Path, user_id: str) -> None:
         profile_dir / "dashboards.json",
         {"schema_version": 1},
     )
+    create_json_if_absent(
+        profile_dir / "projects.json",
+        {
+            "schema_version": 1,
+            "projects": [
+                {
+                    "id": str(uuid4()),
+                    "name": "Default",
+                    "is_default": True,
+                }
+            ],
+        },
+    )
 
 
 def list_users(data_dir: str | Path) -> list[dict[str, Any]]:

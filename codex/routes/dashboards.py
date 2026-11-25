@@ -8,6 +8,8 @@ from codex.services.dashboards import (
     delete_dashboard,
     list_dashboards,
 )
+from codex.services.projects import list_projects
+from codex.services.todo_lists import ALL_TASKS_ID, list_lists, get_list
 from codex.services.workspace import (
     get_active_user_id,
     get_profile_settings,
@@ -20,11 +22,30 @@ dashboards_bp = Blueprint("dashboards", __name__)
 
 @dashboards_bp.get("/dashboards")
 def dashboards_index():
+    return redirect("/assets")
+
+
+@dashboards_bp.get("/assets")
+def assets_index():
     data_dir = request.environ["DATA_DIR"]
     user_id = get_active_user_id(data_dir, request.remote_addr)
     visibility = get_profile_settings(data_dir, user_id)
+    projects = list_projects(data_dir, user_id) if user_id else []
     dashboards = list_dashboards(data_dir, user_id) if user_id else []
-    return render_template("dashboards.html", dashboards=dashboards, visibility=visibility)
+    todo_lists = list_lists(data_dir, user_id) if user_id else []
+    tasks = get_list(data_dir, user_id, ALL_TASKS_ID)["tasks"] if user_id else []
+    project_counts = {
+        project["id"]: sum(task["project_id"] == project["id"] for task in tasks)
+        for project in projects
+    }
+    return render_template(
+        "assets.html",
+        projects=projects,
+        project_counts=project_counts,
+        dashboards=dashboards,
+        lists=todo_lists,
+        visibility=visibility,
+    )
 
 
 @dashboards_bp.post("/dashboards")
@@ -53,7 +74,7 @@ def hide_dashboard(dashboard_id: str):
         item_id=dashboard_id,
         hidden=request.form.get("hidden", "true") == "true",
     )
-    return redirect(request.referrer or "/dashboards")
+    return redirect(request.referrer or "/assets")
 
 
 @dashboards_bp.post("/dashboards/<dashboard_id>/delete")
@@ -66,7 +87,7 @@ def remove_dashboard(dashboard_id: str):
         delete_dashboard(data_dir, user_id, dashboard_id)
     except DashboardNotFoundError as error:
         abort(404, str(error))
-    return redirect("/dashboards")
+    return redirect("/assets")
 
 
 @dashboards_bp.get("/dashboards/<dashboard_id>")

@@ -18,7 +18,8 @@ Stop and get approval before doing any of these. Ask one decision at a time, giv
 - **Security-relevant choices**: anything touching access control, what the server listens on, how files are written, or what leaves the machine.
 - **Deviating from the plan** for any reason, including a better idea you found while building.
 - **Destructive actions**: deleting user data, rewriting history, force-pushing, or removing files you did not create.
-- **Force-pushing or rewriting history.** Normal pushes follow the Git rules below and do not need a separate question in chat.
+- **Force-pushing or rewriting history.** Normal pushes follow the Git rules below.
+- **Running any shell/terminal commands**: always ask Eli for approval in chat before running commands (including tests, git commands, and restarting the webapp).
 
 ### Just do it (small decisions)
 
@@ -50,16 +51,16 @@ Do not ask about these. Make a sensible choice and keep moving. If it is notable
 - **Keep the layout documented.** `plan.md` section 14 is the canonical approved folder/file map. Update it when the approved structure changes.
 - **Same code everywhere:** it must run on macOS (development), Linux (home Docker), and Windows (work script). The work instance cannot use Docker, so everything must also run as a plain Python script. Prefer dependencies that install with plain `pip`.
 - **Work in plan phase order** unless Eli says otherwise. Do not start a phase while the previous one has unfinished items, unless the work is independent.
-- **Test as you go:** add tests for formulas, matching, file locking, migrations, and bootstrap. Run them before calling a feature done.
+- **Test as you go:** add tests for formulas, matching, file locking, migrations, and bootstrap. Run them (with Eli's approval) before calling a feature done.
+- **Restart the webapp after every change:** each time you modify application code, templates, or static files, restart the local web server (`python3 run.py`, stopping any previously running `run.py` instance) once Eli approves running the command, so the running app stays current.
 
 ### Git
 
-- Commit at logical checkpoints with clear messages (one feature or fix per commit).
-- **Try to push at reasonable checkpoints.** Run `git push` after a feature step is finished, tests pass, and the work is committed. Do not wait to be asked, and do not let many commits pile up unpushed.
-- **Eli's approval is the tool's approval prompt.** Each push goes through the CLI's permission prompt, so Eli approves or declines it there. Do not ask for permission in chat first.
+- Commit at logical checkpoints with clear messages (one feature or fix per commit), and always commit and push after completing a change and verifying tests pass.
+- **Ask Eli for approval before running git commands**, and let any CLI permission prompt proceed after approval. Do not let uncommitted or unpushed work pile up.
 - **If a push is declined, accept it.** Do not retry right away, do not look for another way to push, and do not change permission settings. Keep working, and mention the unpushed commits in the session log so they get offered again at the next checkpoint.
 - Never force-push.
-- Before every commit, confirm no data files are staged.
+- Before every commit, confirm no data files (or `.DS_Store`) are staged.
 
 ---
 
@@ -67,24 +68,10 @@ Do not ask about these. Make a sensible choice and keep moving. If it is notable
 
 Update this section every time work starts, changes, or stops. Only items actually being worked on belong here.
 
-**Current focus:** *Phase 4 is complete. Phase 5 has unresolved user-reported GUI issues; treat them as open until each is fixed and verified in the app.*
+**Current focus:** *Phase 6 Blinders and compact inline task-row layout are complete. Remaining roadmap work includes richer List rules and the newly planned one-time/recurring task reminders.*
 
 | Feature | Plan section | Phase | Started | What is done | Next step | Blocked on |
 |---|---|---|---|---|---|---|
-| Workspace usability follow-up | 5.3, 7.5, 9 | 5 | 2026-11-23 | Previous changes were committed, but the user reports list deletion, Recent Entries, the Overview list button, first beep, and top overscroll are still not fixed in the app | Work through the first-next-session checklist below; verify each behavior in the running app before marking done |  |
-| Log Points task search | 5.3 | 5 | 2026-11-23 | User requested a search bar for large task collections | Add a task-name filter to the task wall and verify clearing it restores all tasks |  |
-| Points unit clarity | 5.1, 5.4 | 5 | 2026-11-23 | Formula stores usual minutes and effort points/minute; user reports the points/minute vs points/task distinction still needs attention | Verify labels, preview, and logged totals agree: usual/entered minutes × points/minute × variant |  |
-
-**First next session (unresolved items, in order):**
-1. Remove any create/new-list button from Overview and verify the rendered page.
-2. Fix and verify deletion of ordinary lists, with confirmation; All Tasks must remain non-deletable.
-3. Fix Recent Entries layout/animation so logging does not overlap or awkwardly reflow other entries.
-4. Fix and verify the truncated first beep after idle in a real browser.
-5. Prevent top overscroll from revealing a white gap above the sticky green navigation bar.
-6. Verify points-per-minute versus points-per-task labels and calculations in Settings, the task wall, preview, and saved log entries.
-7. Add and verify the Log Points task-name search/filter.
-
-Do not treat prior implementation attempts as complete until these behaviors are confirmed in the running app.
 
 **Rules for this table:**
 - Add a row when work on a feature starts. Remove the row (and update the feature board in section 4) when it is finished or paused.
@@ -111,15 +98,19 @@ Status values: **Not started**, **In progress**, **Waiting on approval**, **Done
 | 3 | Presets, formula and manual points, variants | 5.1, 5.2, 5.4 | Done | Settings can edit presets and manage task folders; schema v3 added task-wall folders |
 | 3 | CSV logging, Enter-to-log, slide animation, log sound | 5.3, 8 | Done | Append-only logging with an uninterrupted 75/25 task wall, sectioned buttons, right-side details/history, and focused Enter-to-log |
 | 4 | Import/export and backups | 5.9 | Done | Settings supports ZIP backup/export and validated replacement restore with safety backup; existing backups are preserved |
-| 5 | Workspace usability follow-up | 5.3, 7.5, 9 | In progress | User reports the Overview list button, list deletion, Recent Entries, first beep, and top overscroll remain unresolved; see first-next-session checklist |
-| 5 | Log Points task search | 5.3 | Not started | Add a task-name filter for large preset collections |
+| 5 | Workspace usability follow-up | 5.3, 7.5, 9 | Done | Overview has no list-create control; real-list deletion is confirmed and All Tasks is protected; Recent Entries is full-width; overscroll is hard-stopped; first-interaction audio unlock is implemented |
+| 5 | Log Points task search | 5.3 | Done | Task-name filter with clear action filters presets and hides empty sections |
 | 5 | Preset usual-duration and effort-rate formula | 5.1, 5.4 | Done | Schema v4 stores usual minutes; blank task time uses that estimate and effort multiplier is points/minute |
-| 5 | Points-per-minute versus points-per-task clarity | 5.1, 5.4 | In progress | Verify formula labels, preview, and saved points all distinguish and agree on rate versus per-task total |
-| 5 | Server-side pending completions, 3-second hold, Undo | 5.7, 7.2 | Not started | |
-| 5 | Completion sound, matcher, mapping and un-mapping | 5.5 | Not started | Mapped-completion variant question still open |
-| 5 | Task outcomes log (completed and rejected) | 5.8 | Not started | CSV structure approved |
-| 6 | Blinders checkbox, tab, Clear Blinders and Undo | 7.4 | Not started | Clear unchecks all currently Blinded tasks; Undo restores the previous set |
-| 7 | Multiple lists, custom columns, per-list rules | 7.5, 7.1 | Not started | Basic list deletion scheduled for Phase 5 |
+| 5 | Points-per-minute versus points-per-task clarity | 5.1, 5.4 | Done | Settings and Log Points distinguish effort rate, usual/actual minutes, manual points, variants, and estimated totals |
+| 5 | Server-side pending completions, 3-second hold, Undo | 5.7, 7.2 | Done | Persistent expiry metadata, background finalizer, last-write-wins status changes, and cancellation before expiry |
+| 5 | Task outcomes log (completed and rejected) | 5.8 | Done | Append-only CSV rows for completed and rejected tasks, including zero-point completions |
+| 5 | Completion sound | 8 | Done | Default tone plays when the server-owned completion window expires; configurable WAV and preview remain part of Settings |
+| 5 | Matcher, mapping and un-mapping | 5.5 | Done | Token/fuzzy suggestions, one-action map/unmap, list/task enable switches, and selected-variant point logging |
+| 6 | Blinders checkbox, tab, Clear Blinders and Undo | 7.4 | Done | Added the task checkbox and tab; tasks are grouped by Project because Lists are saved filters. Clear and exact-set Undo are persisted in task-store schema v3 |
+| 7 | Multiple lists, custom columns, per-list rules | 7.5, 7.1 | In progress | Canonical All Tasks, saved filtered Lists, project assignment, and tag/attribute view settings implemented; custom columns and richer per-list rules remain |
+| 7 | Compact inline task-row layout | 5.5, 7.1, 7.4, 9 | Done | Moved project label (e.g. Default), Blinders checkbox, list badge, and mapped/suggested preset hint inline next to the task name (`.task-title-row`) and tightened task-row padding and list gaps to reduce Y-axis height |
+| 7 | Projects and Assets workspace | 4, 7, 9 | Done | Per-user Projects, Users, Default project, project task views, combined Assets page, requested navigation, and migration are implemented and verified |
+| 7 | One-time and recurring task reminders | 7.7 | Not started | Scheduled task appearances are planned; define recurrence and completion behavior before implementation |
 | 8 | Linked (query) lists | 7.6 | Not started | |
 | 9 | Dashboard engine, grid, filters, time range | 6 | Not started | Dashboard directory supports create, hide, and confirmed deletion; widget engine remains unstarted |
 | 9 | Starter widgets | 6.3 | Not started | |
@@ -167,13 +158,18 @@ Record every approved big decision here, newest at the bottom.
 | 2026-11-23 | Presets store usual minutes; effort multiplier is points per minute; existing base-value numbers are reinterpreted as usual minutes (schema v4) | Eli |
 | 2026-11-23 | List creation is available on the Lists page, not Overview | Eli |
 | 2026-11-23 | Scrolling must hard-stop at the top without revealing a white gap above the sticky green navigation bar | Eli |
+| 2026-11-24 | Mapped formula completions use usual minutes × effort points/minute × selected variant; manual presets use saved manual points × selected variant; default is standard 1× and variant can be chosen during the undo window | Eli |
+| 2026-11-24 | Every task belongs to a per-user Project and defaults to Default; deleting a non-default Project reassigns its tasks and project-filter Lists to Default | Eli |
+| 2026-11-24 | Add task reminders that make tasks appear in their views once or on a recurring schedule; define recurrence/completion rules before implementation | Eli |
+| 2026-11-24 | Place each task's project label (Default), Blinders checkbox, and mapped/suggested preset hint inline next to the task name with tighter task-row padding and gaps to save Y-axis space | Eli |
+| 2026-11-24 | Ask Eli for approval before running any terminal commands; always commit, push to GitHub, and restart the local `run.py` webapp after making changes | Eli |
 
 ---
 
 ## 6. Open Questions and Pending Approvals
 
-- **Mapped completions:** whether a completed mapped task logs points from usual duration and effort rate or prompts for a variant, and where points come from for manual-mode presets (plan section 12, item 4).
 - **Dashboard widgets beyond the starter set** (plan section 12, item 2).
+- **Task reminder recurrence behavior:** define schedule options and how completing one occurrence affects the next (plan section 7.7).
 
 Move items to the Decision Log when resolved.
 
@@ -185,6 +181,16 @@ Newest first. One short entry per work session: what was done, what was decided,
 
 | Date | Summary |
 |---|---|
+| 2026-11-24 | Replaced the stacked `.task-meta-row` under each task heading with an inline `.task-title-row` flex container in `codex/templates/list.html` and `codex/static/css/app.css` so the project label (e.g., `Default`), `Blinders` checkbox, optional list label, and mapped/suggested preset hint render beside the task name instead of below it. Tightened `.task-row` vertical padding (`6px 12px`), `.task-table` row gap (`6px`), and Blinders label gap (`4px`) to substantially reduce per-task Y-axis height while keeping wrap fallback for long names and narrow screens. Added a rendered-HTML regression test in `tests/test_app.py` (all 97 tests pass), documented the compact inline layout in `plan.md` (v0.30) and `DEVELOPMENT.md`, and documented the workflow rules to ask before running commands, commit/push on GitHub, and restart the `run.py` webapp after every change. |
+| 2026-11-24 | Completed Phase 6 Blinders with a task checkbox, Project-grouped tab, Clear, and persisted exact-set Undo; task store migrated to schema v3. Added one-time and recurring task appearances to plan.md v0.29 for the user's next requested feature. All 96 tests pass. |
+| 2026-11-24 | Removed the Standard option from mapped task size selectors when custom sizes exist; the first configured size is selected by default. Presets without sizes retain their base 1× behavior. |
+| 2026-11-24 | Added an in-dropdown search field to unmapped task preset selectors. It filters task types as the user types and supports arrow/Enter selection; other custom dropdowns are unchanged. Aligned top-bar link heights and matched the Assets dividers' vertical size and spacing. |
+| 2026-11-24 | Removed the List picker from All Tasks task creation so it always adds to the canonical collection; Lists apply their filters when tasks are created from their views. Added user profiles to Assets for viewing, adding, and switching, plus horizontal section dividers. All 94 tests pass. |
+| 2026-11-24 | Moved the navigation divider beside Assets, narrowed project selectors to give task names more room, added a per-List default project setting for new tasks, and made the new-List filter menu dismiss on outside click or Escape. All 93 tests pass; restarted the local server. |
+| 2026-11-24 | Implemented Projects as the required task grouping, canonical All Tasks with saved List filters, optional tags/attributes, combined Assets management, and the requested navigation. Confirmed project deletion moves tasks and affected project filters to Default. Schema migration and route regressions are covered; all 92 tests pass. Restarted the local server and verified Assets and All Tasks return successfully. |
+| 2026-11-24 | Finished Phase 5 completion sound and preset matching/mapping. Mapped formula tasks use usual duration × effort × selected variant; manual tasks use saved points × variant. Updated plan to v0.23; 80 tests pass. Phase 6 Blinders is next. |
+| 2026-11-24 | User confirmed the prior GUI fixes in the running app. Implemented Phase 5 list task creation/status controls, persistent 3-second completion undo, background expiry processing, and append-only completed/rejected outcomes. All 73 tests pass. Next: completion sound and matching/mapping after resolving the mapped-completion policy. |
+| 2026-11-24 | Fixed the remaining Phase 5 GUI checklist: task-name search, points-unit clarity, All Tasks delete guard, full-width Recent Entries, hard overscroll, and first-interaction log audio unlock. Added rendered-page/route regressions; all 64 tests pass. |
 | 2026-11-23 | User reports the Overview list button, list deletion, Recent Entries behavior, first beep, and top overscroll remain unresolved. Added them as the first next-session fix/verification checklist; added Log Points search and explicit points/minute versus points/task clarity to plan.md v0.22. |
 | 2026-11-23 | Completed Phase 5 GUI changes and the schema v4 preset-duration formula: existing base values now mean usual minutes, effort is points/minute, and blank time uses the preset estimate. Added list deletion, sticky navigation, full-width Recent Entries, double-click logging, first-beep handling, and removed list creation from Overview. All 63 tests pass; top overscroll hard-stop is planned next. |
 | 2026-11-23 | Completed preset editing/folders and schema v3; placed the animated newest history entry at the bottom; added confirmed dashboard deletion and a text-color-only active nav state. Implemented ZIP backup/export/validated replace-restore with preserved backups and a 1 GiB cap. All 60 tests pass. Phase 5 awaits mapped-completion policy. |

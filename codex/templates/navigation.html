@@ -1,22 +1,24 @@
 <nav class="top-nav" aria-label="Primary navigation">
-    <a class="brand" href="/">CODEX</a>
+    <a class="brand" href="/assets">CODEX</a>
+    <span class="nav-divider" aria-hidden="true"></span>
     <div class="nav-links">
-        <a href="/" {% if request.path == "/" %}aria-current="page"{% endif %}>Overview</a>
-        <a href="/lists" {% if request.path == "/lists" %}aria-current="page"{% endif %}>Lists</a>
-        <a href="/dashboards" {% if request.path == "/dashboards" %}aria-current="page"{% endif %}>Dashboards</a>
         {% if not hidden_all_tasks %}
         <a href="/lists/all" {% if request.path == "/lists/all" %}aria-current="page"{% endif %}>All Tasks</a>
         {% endif %}
-        {% for todo_list in visible_lists %}
-        <a href="/lists/{{ todo_list.id }}" {% if request.path == "/lists/" ~ todo_list.id %}aria-current="page"{% endif %}>{{ todo_list.name }}</a>
-        {% endfor %}
+        <a href="/blinders" {% if request.path == "/blinders" %}aria-current="page"{% endif %}>Blinders</a>
         {% for dashboard in visible_dashboards %}
         <a href="/dashboards/{{ dashboard.id }}" {% if request.path == "/dashboards/" ~ dashboard.id %}aria-current="page"{% endif %}>{{ dashboard.name }}</a>
         {% endfor %}
+        {% for todo_list in visible_lists %}
+        <a href="/lists/{{ todo_list.id }}" {% if request.path == "/lists/" ~ todo_list.id %}aria-current="page"{% endif %}>{{ todo_list.name }}</a>
+        {% endfor %}
     </div>
+    <span class="nav-spacer" aria-hidden="true"></span>
     <div class="top-actions">
-        <a class="log-points-nav" href="/points" {% if request.path == "/points" %}aria-current="page"{% endif %}>Log Points</a>
-        <a class="settings-link" href="/settings" {% if request.path == "/settings" %}aria-current="page"{% endif %}>Settings</a>
+        <span class="nav-divider" aria-hidden="true"></span>
+        <a class="assets-nav nav-action" href="/assets" {% if request.path == "/assets" %}aria-current="page"{% endif %}>Assets</a>
+        <a class="log-points-nav nav-action nav-action-divider" href="/points" {% if request.path == "/points" %}aria-current="page"{% endif %}>Log Points</a>
+        <a class="settings-link nav-action nav-action-divider" href="/settings" {% if request.path == "/settings" %}aria-current="page"{% endif %}>Settings</a>
         {% if users %}
         <details class="profile-switcher" {% if request.args.get("member_error") %}open{% endif %}>
             <summary aria-label="Switch member">
@@ -52,6 +54,7 @@
         {% endif %}
     </div>
 </nav>
+<script src="{{ url_for('static', filename='js/custom-select.js') }}" defer></script>
 {% if request.args.get("member_error") %}
 <div class="profile-error" role="alert">{{ request.args.get("member_error") }}</div>
 {% endif %}

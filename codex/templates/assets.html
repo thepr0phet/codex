@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Assets - CODEX</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+</head>
+<body>
+    {% include "navigation.html" %}
+    <main class="page-shell">
+        <div class="page-heading">
+            <div><h1>Assets</h1></div>
+        </div>
+
+        <section class="asset-section" aria-labelledby="projects-heading">
+            <div class="asset-section-heading">
+                <h2 id="projects-heading">Projects</h2>
+                <form action="/projects" method="post" class="inline-create">
+                    <input type="text" name="name" required maxlength="120" placeholder="New project">
+                    <button type="submit" class="primary-button compact-button">Create</button>
+                </form>
+            </div>
+            <div class="page-grid">
+                {% for project in projects %}
+                <article class="list-card asset-card">
+                    <div>
+                        <h3>{{ project.name }}</h3>
+                        <p>{{ project_counts[project.id] }} tasks</p>
+                    </div>
+                    <a class="secondary-button" href="/projects/{{ project.id }}/tasks">View tasks</a>
+                    {% if not project.is_default %}
+                    <details class="asset-card-actions">
+                        <summary>Project actions</summary>
+                        <div>
+                            <form action="/projects/{{ project.id }}/rename" method="post" class="inline-create">
+                                <input type="text" name="name" required maxlength="120" value="{{ project.name }}" aria-label="Project name">
+                                <button type="submit" class="text-button">Rename</button>
+                            </form>
+                            <form action="/projects/{{ project.id }}/delete" method="post">
+                                <button
+                                    type="submit"
+                                    class="text-button"
+                                    onclick="return confirm('Delete this project? Its tasks will be moved to Default.')">
+                                    Delete project
+                                </button>
+                            </form>
+                        </div>
+                    </details>
+                    {% else %}
+                    <p class="asset-default-label">Default project</p>
+                    {% endif %}
+                </article>
+                {% else %}
+                <p class="empty-state">Create a profile to start organizing projects.</p>
+                {% endfor %}
+            </div>
+        </section>
+
+        <section class="asset-section" aria-labelledby="users-heading">
+            <div class="asset-section-heading">
+                <h2 id="users-heading">Users</h2>
+                <form action="/users/create" method="post" class="inline-create">
+                    <input type="hidden" name="return_to" value="/assets">
+                    <input type="text" name="display_name" required maxlength="80" placeholder="New user">
+                    <button type="submit" class="primary-button compact-button">Add user</button>
+                </form>
+            </div>
+            <div class="page-grid">
+                {% for user in users %}
+                <article class="list-card asset-card">
+                    <div>
+                        <h3>{{ user.display_name }}</h3>
+                        <p>{{ "Current profile" if user.id == active_user_id else "User profile" }}</p>
+                    </div>
+                    {% if user.id == active_user_id %}
+                    <span class="asset-current-label">Active</span>
+                    {% else %}
+                    <form action="/users/select" method="post">
+                        <input type="hidden" name="user_id" value="{{ user.id }}">
+                        <input type="hidden" name="return_to" value="/assets">
+                        <button type="submit" class="secondary-button">Switch to profile</button>
+                    </form>
+                    {% endif %}
+                </article>
+                {% else %}
+                <p class="empty-state">No user profiles yet.</p>
+                {% endfor %}
+            </div>
+        </section>
+
+        <section class="asset-section" aria-labelledby="dashboards-heading">
+            <div class="asset-section-heading">
+                <h2 id="dashboards-heading">Dashboards</h2>
+                <form action="/dashboards" method="post" class="inline-create">
+                    <input type="text" name="name" required maxlength="120" placeholder="New dashboard">
+                    <button type="submit" class="primary-button compact-button">Create</button>
+                </form>
+            </div>
+            <div class="page-grid">
+                {% for dashboard in dashboards %}
+                <article class="list-card">
+                    <div><h3>{{ dashboard.name }}</h3><p>Dashboard page</p></div>
+                    <a class="secondary-button" href="/dashboards/{{ dashboard.id }}">Open</a>
+                    <form action="/dashboards/{{ dashboard.id }}/hide" method="post">
+                        <input type="hidden" name="hidden" value="{{ 'false' if dashboard.id in visibility.hidden_dashboards else 'true' }}">
+                        <button type="submit" class="text-button">{{ 'Show' if dashboard.id in visibility.hidden_dashboards else 'Hide' }} in top bar</button>
+                    </form>
+                    <form action="/dashboards/{{ dashboard.id }}/delete" method="post">
+                        <button
+                            type="submit"
+                            class="text-button"
+                            onclick="return confirm('Delete this dashboard? This cannot be undone.')">
+                            Delete dashboard
+                        </button>
+                    </form>
+                </article>
+                {% else %}
+                <p class="empty-state">No dashboards created yet.</p>
+                {% endfor %}
+            </div>
+        </section>
+
+        <section class="asset-section" aria-labelledby="lists-heading">
+            <div class="asset-section-heading">
+                <h2 id="lists-heading">Lists</h2>
+                <form action="/lists" method="post" class="inline-create list-create-form">
+                    <input type="text" name="name" required maxlength="120" placeholder="New list">
+                    <details class="list-filter-create">
+                        <summary>Filter</summary>
+                        <div class="list-filter-create-menu">
+                            <label>
+                                Match
+                                <select name="filter_field" class="filter-field-select">
+                                    <option value="tag" selected>Tag</option>
+                                    <option value="task_name">Task name</option>
+                                    <option value="attribute">Custom attribute</option>
+                                    <option value="project_id">Project</option>
+                                    <option value="status">Status</option>
+                                    <option value="urgency">Urgency</option>
+                                    <option value="blinders">Blinders</option>
+                                    <option value="notes">Notes</option>
+                                    <option value="link">Link</option>
+                                    <option value="preset_id">Task type</option>
+                                </select>
+                            </label>
+                            <input type="text" name="filter_attribute" maxlength="80" placeholder="Attribute name">
+                            <select name="filter_operator" aria-label="Filter matching">
+                                <option value="contains" selected>Contains</option>
+                                <option value="equals">Equals</option>
+                            </select>
+                            <div class="filter-text-value">
+                                <input type="text" name="filter_value" maxlength="200" placeholder="Match value (defaults to list name)">
+                            </div>
+                            <div class="filter-project-value" hidden>
+                                <label>
+                                    Project
+                                    <select name="filter_project">
+                                        {% for project in projects %}
+                                        <option value="{{ project.id }}">{{ project.name }}</option>
+                                        {% endfor %}
+                                    </select>
+                                </label>
+                            </div>
+                        </div>
+                    </details>
+                    <button type="submit" class="primary-button compact-button">Create</button>
+                </form>
+            </div>
+            <div class="page-grid">
+                <article class="list-card">
+                    <div><h3>All Tasks</h3><p>Every active task</p></div>
+                    <a class="secondary-button" href="/lists/all">Open</a>
+                    <form action="/lists/all/hide" method="post">
+                        <input type="hidden" name="hidden" value="{{ 'false' if visibility.hidden_all_tasks else 'true' }}">
+                        <button type="submit" class="text-button">{{ 'Show' if visibility.hidden_all_tasks else 'Hide' }} in top bar</button>
+                    </form>
+                </article>
+                {% for todo_list in lists %}
+                <article class="list-card">
+                    <div><h3>{{ todo_list.name }}</h3><p>{{ todo_list.tasks|length }} tasks</p></div>
+                    <a class="secondary-button" href="/lists/{{ todo_list.id }}">Open</a>
+                    <form action="/lists/{{ todo_list.id }}/hide" method="post">
+                        <input type="hidden" name="hidden" value="{{ 'false' if todo_list.id in visibility.hidden_lists else 'true' }}">
+                        <button type="submit" class="text-button">{{ 'Show' if todo_list.id in visibility.hidden_lists else 'Hide' }} in top bar</button>
+                    </form>
+                    <form action="/lists/{{ todo_list.id }}/delete" method="post">
+                        <button
+                            type="submit"
+                            class="text-button"
+                            onclick="return confirm('Delete this saved filter? Tasks will remain in All Tasks.')">
+                            Delete filter
+                        </button>
+                    </form>
+                </article>
+                {% else %}
+                <p class="empty-state">No saved filters created yet.</p>
+                {% endfor %}
+            </div>
+        </section>
+    </main>
+    <script>
+        const listFilterMenus = document.querySelectorAll(".list-filter-create");
+        document.addEventListener("click", (event) => {
+            listFilterMenus.forEach((menu) => {
+                if (menu.open && !menu.contains(event.target)) {
+                    menu.open = false;
+                }
+            });
+        });
+        document.addEventListener("keydown", (event) => {
+            if (event.key !== "Escape") return;
+            const openMenus = [...listFilterMenus].filter((menu) => menu.open);
+            if (!openMenus.length) return;
+            event.preventDefault();
+            openMenus.forEach((menu) => {
+                menu.open = false;
+            });
+            openMenus[openMenus.length - 1].querySelector("summary").focus();
+        }, true);
+
+        document.querySelectorAll(".filter-field-select").forEach((select) => {
+            const form = select.closest("form");
+            const textValue = form.querySelector(".filter-text-value");
+            const projectValue = form.querySelector(".filter-project-value");
+            const updateFilterValue = () => {
+                const isProject = select.value === "project_id";
+                textValue.hidden = isProject;
+                projectValue.hidden = !isProject;
+            };
+            select.addEventListener("change", updateFilterValue);
+            updateFilterValue();
+        });
+    </script>
+</body>
+</html>

@@ -131,7 +131,7 @@
                 </fieldset>
 
                 <div class="points-preview" aria-live="polite">
-                    <span>Quick point preview</span>
+                    <span id="point-preview-label">Estimated points for usual duration</span>
                     <strong id="point-preview">1</strong>
                 </div>
                 <button type="submit" class="primary-button">Save preset</button>
@@ -151,7 +151,7 @@
                             {% if preset.mode == "manual" %}
                             {{ preset.manual_points }} pts
                             {% else %}
-                            {{ preset.effort_multiplier }} pts/min · {{ preset.usual_minutes }} usual min
+                            {{ preset.effort_multiplier }} pts/min · {{ preset.usual_minutes }} usual min · {{ preset.effort_multiplier * preset.usual_minutes }} estimated pts
                             {% endif %}
                         </strong>
                         {% if preset.variants %}
@@ -225,16 +225,19 @@
         const formulaFields = document.querySelector("#formula-fields");
         const manualFields = document.querySelector("#manual-fields");
         const preview = document.querySelector("#point-preview");
+        const previewLabel = document.querySelector("#point-preview-label");
         const form = document.querySelector(".preset-form");
 
         function updatePreview() {
             let points = 0;
             if (mode.value === "manual") {
                 points = Number(document.querySelector("#manual-points").value || 0);
+                previewLabel.textContent = "Manual points";
             } else {
                 points =
                     Number(document.querySelector("#usual-minutes").value || 0) *
                     Number(document.querySelector("#effort-multiplier").value || 0);
+                previewLabel.textContent = "Estimated points for usual duration";
             }
             preview.textContent = new Intl.NumberFormat(undefined, {
                 maximumFractionDigits: 2,
