@@ -68,7 +68,7 @@ Do not ask about these. Make a sensible choice and keep moving. If it is notable
 
 Update this section every time work starts, changes, or stops. Only items actually being worked on belong here.
 
-**Current focus:** *Fixing the manual Schedule once flow so it uses a recognized task-name date/time when the date field is blank.*
+**Current focus:** *No active implementation work. The relative-minute scheduling fix is committed locally as `47f10bd`; publishing remains blocked by unavailable GitHub HTTPS credentials.*
 
 | Feature | Plan section | Phase | Started | What is done | Next step | Blocked on |
 |---|---|---|---|---|---|---|
@@ -76,7 +76,6 @@ Update this section every time work starts, changes, or stops. Only items actual
 | Default Project deletion | 4, 5.4, 7.3 | 7 | 2026-11-27 | When other Projects exist, deletion promotes the alphabetically first survivor without renaming it and reassigns tasks, presets, and saved project views; the sole Project stays protected | Push commit when GitHub credentials are available | GitHub HTTPS credentials |
 | Top-bar divider placement | 9, 9.1 | 11 | 2026-11-27 | Divider is positioned at the horizontal center of the top bar independently of navigation item widths | Push commit when GitHub credentials are available | GitHub HTTPS credentials |
 | Task Status controls and levels | 7.1, 9.1 | 7 | 2026-11-27 | Added instance/List/Project availability, editable/reorderable intermediate levels and Project overrides with 10 colors; Completed and Rejected remain fixed terminal states. Fixed N/A reorder-arrow alignment and clipped selected-status outlines; Lists now start 16px inside their side of the centered divider. Commits `e6aa020` and `fda3915` exclude `.DS_Store`. | Push commits when GitHub credentials are available | GitHub HTTPS credentials |
-| Relative-minute schedule fallback | 7.7 | 7 | 2026-11-27 | Fixed an explicit “Schedule once” submission with a blank date field to use a recognized task-name phrase such as “in 10 minutes”; matched text is removed and the selected schedule action is preserved. Exact-phrase regression and parser tests pass. | Restart/verify the website, document, and commit | |
 
 **Rules for this table:**
 - Add a row when work on a feature starts. Remove the row (and update the feature board in section 4) when it is finished or paused.
@@ -199,7 +198,7 @@ Newest first. One short entry per work session: what was done, what was decided,
 
 | Date | Summary |
 |---|---|
-| 2026-11-27 | Fixed the Bad Request when using “Schedule once” with a natural-language task time and no manually selected date. The backend now parses the task-name phrase to fill the missing time while preserving the explicit action; added coverage for “in 10 minutes fold blacks” and confirmed 10 focused tests pass. Website restart and final commit remain. |
+| 2026-11-27 | Fixed the Bad Request when using “Schedule once” with a natural-language task time and no manually selected date. The backend now parses the task-name phrase to fill the missing time while preserving the explicit action; added coverage for “in 10 minutes fold blacks” and confirmed 10 focused tests pass. Restarted the website and verified its list and preview endpoints return HTTP 200. Committed as `47f10bd`; push remains blocked by unavailable GitHub HTTPS credentials. |
 | 2026-11-27 | Moved the schedule clock before Add task and added an original natural-language parser with live preview and automatic one-time/recurring scheduling. It recognizes common dates/times, relative phrases, weekdays, and supported recurrence rules; removes matched text; leaves ambiguous/multiple matches alone; and uses 8:00 AM local time when no time is given. All 136 tests pass; compile and diff checks pass. Restarted the website and verified the list and schedule-preview endpoints return HTTP 200. Committed as `575f353`; push remains blocked by unavailable GitHub HTTPS credentials. |
 | 2026-11-27 | Completed approved time-based task creation (one-time hidden-until-due and interval/daily/weekly/monthly recurrence, offline catch-up, server-local time, independent occurrences, and stop control); aligned N/A controls, fixed clipped Task Status selection, inset Lists from the centered navigation divider, and centered Settings content beside its sidebar. Full suite passed (125 tests). Website was already running and returned HTTP 200 for Settings and CSS. Committed as `9c4a717`; `.DS_Store` remains unrelated and unstaged. Push remains blocked by unavailable GitHub HTTPS credentials. |
 | 2026-11-27 | Fixed unequal N/A status editor input width by reserving a consistent controls column. Added Purple, Teal, Orange, Pink, and Indigo to the existing five status colors, including validation, settings dropdowns, and rendered task colors. Added regression assertions; focused test and compile check pass. Updated `plan.md` to v0.41, restarted and verified the site, and committed as `fda3915`. Push remains blocked by unavailable HTTPS credentials. |
