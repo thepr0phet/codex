@@ -72,7 +72,7 @@ Update this section every time work starts, changes, or stops. Only items actual
 
 | Feature | Plan section | Phase | Started | What is done | Next step | Blocked on |
 |---|---|---|---|---|---|---|
-| Dashboard point aggregation and Project filters | 6, 9 | 9 | 2026-11-27 | Fixed All-Projects totals, added task-outcome `project_id`, Project/time filters, section toggles, per-day/per-Project timechart, and project/task pie widgets | Run full tests, restart server, commit and push | GitHub push credentials |
+| Dashboard point aggregation and Project filters | 6, 9 | 9 | 2026-11-27 | Fixed All-Projects totals, added task-outcome `project_id`, Project/time filters, section toggles, per-day/per-Project timechart, and project/task pie widgets; commit 63523b7 created | Verify server behavior and use GitHub credentials for push | GitHub push credentials |
 
 **Rules for this table:**
 - Add a row when work on a feature starts. Remove the row (and update the feature board in section 4) when it is finished or paused.
@@ -191,6 +191,7 @@ Newest first. One short entry per work session: what was done, what was decided,
 
 | Date | Summary |
 |---|---|
+| 2026-11-27 | Full suite passed with 109 tests. Commit `63523b7` (`Complete dashboard project widgets and filters`) was created after fixing All-Projects totals, adding task-outcome Project IDs, dashboard section toggles, per-day/per-Project timechart data, and project/task pie data. GitHub push remains blocked by missing HTTPS credentials. |
 | 2026-11-27 | Fixed All-Projects point totals, added `project_id` to task outcomes with legacy CSV migration, dashboard Project/time filters, `⋮`-menu section toggles, per-day/per-Project timechart, and project/task pie charts. |
 | 2026-11-27 | Verified the dashboard implementation with 107 passing tests and committed it as c40f105 (`Implement dashboard project point filters`). The push could not authenticate with GitHub (`could not read Username for 'https://github.com'`), so the commit remains local until credentials are available. |
 | 2026-11-27 | Added real dashboard point aggregation: the engine reads latest add/edit/delete-resolved rows from both approved CSV logs, filters by active profile and Dashboard Project/time settings, resolves preset-backed rows to Projects, and renders Total Points, Recent Activity, and Points by Project. Added Dashboard filter controls and route/storage support plus a project-isolation test. |
