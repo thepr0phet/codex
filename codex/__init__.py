@@ -64,9 +64,64 @@ def create_app(test_config: dict | None = None) -> Flask:
                 for dashboard in list_dashboards(data_dir, user_id)
                 if dashboard["id"] not in visibility["hidden_dashboards"]
             ]
+        nav_items = [
+            {
+                "key": f"dashboard:{dashboard['id']}",
+                "kind": "dashboard",
+                "id": dashboard["id"],
+                "name": dashboard["name"],
+                "url": f"/dashboards/{dashboard['id']}",
+            }
+            for dashboard in visible_dashboards
+        ]
+        if not visibility["hidden_all_tasks"]:
+            nav_items.append({
+                "key": "list:all",
+                "kind": "list",
+                "id": "all",
+                "name": "All Tasks",
+                "url": "/lists/all",
+            })
+        nav_items.extend(
+            {
+                "key": f"list:{todo_list['id']}",
+                "kind": "list",
+                "id": todo_list["id"],
+                "name": todo_list["name"],
+                "url": f"/lists/{todo_list['id']}",
+            }
+            for todo_list in visible_lists
+        )
+        stored_order = visibility.get("top_nav_order", [])
+        order_rank = {
+            item_id: index for index, item_id in enumerate(stored_order)
+            if isinstance(item_id, str)
+        }
+        default_order_rank = {
+            item["key"]: index for index, item in enumerate(nav_items)
+        }
+        nav_items.sort(
+            key=lambda item: (
+                order_rank.get(
+                    item["key"],
+                    len(order_rank) + default_order_rank[item["key"]],
+                )
+            )
+        )
+        visible_dashboards.sort(
+            key=lambda item: order_rank.get(
+                f"dashboard:{item['id']}",
+                len(order_rank),
+            )
+        )
+        visible_lists.sort(
+            key=lambda item: order_rank.get(f"list:{item['id']}", len(order_rank))
+        )
         return {
             "visible_lists": visible_lists,
             "visible_dashboards": visible_dashboards,
+            "visible_nav_items": nav_items,
+            "navigation_divider_enabled": visibility["top_nav_divider_enabled"],
             "hidden_all_tasks": visibility["hidden_all_tasks"],
             "blinders_enabled": get_blinders_settings(data_dir)["enabled"],
             "active_user_id": user_id,

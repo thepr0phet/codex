@@ -32,9 +32,10 @@
     <section class="settings-card">
         <h3>Data filters</h3>
         <form action="/dashboards/{{ dashboard.id }}/settings" method="post" class="stacked-form">
+            {% set dashboard_widget_metrics = dashboard.widget_metrics|default({}) %}
             {% set dashboard_sections = dashboard.sections|default({}) %}
             <input type="hidden" name="setting" value="filters">
-            <input type="hidden" name="section_controls" value="true">
+            <input type="hidden" name="widget_controls" value="true">
             <input type="hidden" name="project_filter_enabled" value="true">
             <input type="hidden" name="return_to" value="{{ return_to }}">
             <fieldset class="dashboard-project-filter">
@@ -56,29 +57,31 @@
                     <option value="7d" {% if dashboard.time_range|default('all') == '7d' %}selected{% endif %}>Last 7 days</option>
                 </select>
             </label>
-            <fieldset class="dashboard-project-filter">
-                <legend>Dashboard sections</legend>
+            <fieldset class="dashboard-widget-settings">
+                <legend>Widget settings</legend>
                 {% for key, label in [
-                    ("total", "Total points"),
-                    ("projects", "Points by project"),
-                    ("timechart", "Points per day"),
-                    ("pie", "Pie chart"),
-                    ("recent", "Recent activity")
+                    ("projects", "Points Breakdown"),
+                    ("timechart", "Points per Day"),
+                    ("pie", "Pie Chart")
                 ] %}
-                <label class="toggle-setting-row">
-                    <input type="checkbox" name="section_{{ key }}" value="true"
-                        {% if key not in dashboard_sections or dashboard_sections[key] %}checked{% endif %}>
+                <label>
                     {{ label }}
+                    {% if key == "pie" %}
+                    {% set legacy_metric = dashboard.pie_group|default("project") %}
+                    {% else %}
+                    {% set legacy_metric = "project" %}
+                    {% endif %}
+                    {% set metric = dashboard_widget_metrics.get(key, legacy_metric) %}
+                    <select name="widget_{{ key }}">
+                        <option value="disabled" {% if metric == "disabled" or dashboard_sections.get(key) == false %}selected{% endif %}>Disabled</option>
+                        <option value="project" {% if metric == "project" and dashboard_sections.get(key) != false %}selected{% endif %}>Count by Project</option>
+                        <option value="task" {% if metric == "task" and dashboard_sections.get(key) != false %}selected{% endif %}>Count by Task Type</option>
+                        <option value="user" {% if metric == "user" and dashboard_sections.get(key) != false %}selected{% endif %}>Count by User</option>
+                        <option value="priority" {% if metric == "priority" and dashboard_sections.get(key) != false %}selected{% endif %}>Count by Priority</option>
+                    </select>
                 </label>
                 {% endfor %}
             </fieldset>
-            <label>
-                Pie chart groups
-                <select name="pie_group">
-                    <option value="project" {% if dashboard.pie_group|default('project') == 'project' %}selected{% endif %}>Project</option>
-                    <option value="task" {% if dashboard.pie_group|default('project') == 'task' %}selected{% endif %}>Task type</option>
-                </select>
-            </label>
             <button type="submit" class="secondary-button compact-button">Save filters</button>
         </form>
     </section>

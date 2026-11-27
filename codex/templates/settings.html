@@ -164,6 +164,65 @@
             {% else %}
             <div class="view-settings-stack">
                 <section class="settings-card">
+                    <h3>Top bar layout</h3>
+                    <p>Choose whether to separate Dashboards and Lists, and drag the visible items into your preferred order.</p>
+                    <form action="/settings/navigation" method="post" class="stacked-form" id="top-nav-order-form">
+                        <label class="blinders-checkbox-row">
+                            <input type="checkbox" name="top_nav_divider_enabled" value="true"
+                                {% if top_nav_divider_enabled %}checked{% endif %}>
+                            Show a center divider between Dashboards and Lists
+                        </label>
+                        <div class="top-nav-order-wrap">
+                            <table class="top-nav-order-table">
+                                <thead>
+                                    <tr><th>Move</th><th>Type</th><th>Name</th></tr>
+                                </thead>
+                                <tbody id="top-nav-order-body">
+                                    {% for item in nav_settings_items %}
+                                    <tr draggable="true">
+                                        <td class="top-nav-order-handle" aria-label="Drag to reorder">&vellip;</td>
+                                        <td>{{ item.type }}</td>
+                                        <td>
+                                            {{ item.name }}
+                                            <input type="hidden" name="nav_item_order" value="{{ item.key }}">
+                                        </td>
+                                    </tr>
+                                    {% else %}
+                                    <tr><td colspan="3">No visible Dashboards or Lists to order.</td></tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                        <button type="submit" class="secondary-button compact-button">Save top bar layout</button>
+                    </form>
+                    <script>
+                        (() => {
+                            const body = document.getElementById("top-nav-order-body");
+                            if (!body) return;
+                            let draggedRow = null;
+                            body.querySelectorAll("tr[draggable='true']").forEach((row) => {
+                                row.addEventListener("dragstart", (event) => {
+                                    draggedRow = row;
+                                    row.classList.add("is-dragging");
+                                    event.dataTransfer.effectAllowed = "move";
+                                    event.dataTransfer.setData("text/plain", row.textContent);
+                                });
+                                row.addEventListener("dragend", () => {
+                                    row.classList.remove("is-dragging");
+                                    draggedRow = null;
+                                });
+                                row.addEventListener("dragover", (event) => {
+                                    event.preventDefault();
+                                    if (!draggedRow || draggedRow === row) return;
+                                    const after = event.clientY > row.getBoundingClientRect().top + row.offsetHeight / 2;
+                                    body.insertBefore(draggedRow, after ? row.nextSibling : row);
+                                });
+                            });
+                        })();
+                    </script>
+                </section>
+
+                <section class="settings-card">
                     <h3>Lists</h3>
                     <p>All settings available in each list's &vellip; menu and dedicated list settings page.</p>
                     {% for item in list_settings_items %}

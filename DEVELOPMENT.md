@@ -68,11 +68,12 @@ Do not ask about these. Make a sensible choice and keep moving. If it is notable
 
 Update this section every time work starts, changes, or stops. Only items actually being worked on belong here.
 
-**Current focus:** *Dashboard project filters are now selectable in the dashboard `⋮` menu, with unchecked Projects excluded from all dashboard data.*
+**Current focus:** *Dashboard chart groupings, persistent widget arrangement, and profile-specific top-bar divider/order are in implementation.*
 
 | Feature | Plan section | Phase | Started | What is done | Next step | Blocked on |
 |---|---|---|---|---|---|---|
-| Dashboard point aggregation and Project filters | 6, 9 | 9 | 2026-11-27 | Dashboard `⋮` menu selects exactly which Projects count; unchecked Projects are excluded from all dashboard data. Commit b07fcdf created; targeted tests pass | Push b07fcdf when GitHub credentials are available | GitHub HTTPS credentials |
+| Dashboard chart widgets and filters | 6, 9 | 9 | 2026-11-27 | Pie rendering/legend fixed; each chart can be disabled or grouped by Project, Task Type, User, or Priority; widgets are draggable; task outcomes snapshot Criticality | Run dashboard, completion, migration, settings tests; restart website; commit/push | Approval to run tests/Git commands |
+| Top-bar layout controls | 9, 9.1 | 11 | 2026-11-27 | Settings now has per-profile divider and drag-reorder controls for visible Dashboards/Lists | Validate settings route and navigation ordering; restart website; commit/push | Approval to run tests/Git commands |
 
 **Rules for this table:**
 - Add a row when work on a feature starts. Remove the row (and update the feature board in section 4) when it is finished or paused.
@@ -116,8 +117,8 @@ Status values: **Not started**, **In progress**, **Waiting on approval**, **Done
 | 7 | Projects and Assets workspace | 4, 7, 9 | Done | Per-user Projects, Users, Default project, project task views, combined Assets page, requested navigation, and migration are implemented and verified |
 | 7 | One-time and recurring task reminders | 7.7 | Not started | Scheduled task appearances are planned; define recurrence and completion behavior before implementation |
 | 8 | Linked (query) lists | 7.6 | Not started | |
-| 9 | Dashboard engine, grid, filters, time range | 6 | In progress | Dashboard directory supports create, hide, and confirmed deletion; engine counts latest points/outcome rows, supports Project/all/7-day/30-day filtering, section toggles, per-day/per-Project timechart, and project/task pie widgets |
-| 9 | Starter widgets | 6.3 | Not started | |
+| 9 | Dashboard engine, grid, filters, time range | 6 | In progress | Dashboard data includes Project filters, configurable grouping, drag ordering, and per-day series; awaiting validation of full chart/settings behavior |
+| 9 | Starter widgets | 6.3 | In progress | Pie chart renders with bottom legend; chart grouping options cover Project, Task Type, User, and Priority |
 | 10 | Sanity check | 5.6 | Not started | |
 | 11 | Settings page | 9.1 | Done | Far-left sidebar with sections/dividers, Lists & Dashboards hub, dedicated List & Dashboard settings pages, and backend settings exposed |
 | 11 | Setup wizard | 9.2 | Not started | |
@@ -173,6 +174,7 @@ Record every approved big decision here, newest at the bottom.
 | 2026-11-25 | Added task User Assignment (`assigned_user_id` in `tasks.json` schema v4) and Task Criticality (exposing existing `urgency` levels `Low`/`Medium`/`High`/`Critical`), both off by default (`enabled: false`) using the same instance + per-list + per-project availability model as Blinders | Eli |
 | 2026-11-25 | Made criticality levels configurable instance-wide (`task_criticality.levels` in `settings.json`) and per Project (`criticality_levels` in `projects.json`) with priority ordering and color tiers (`danger`, `warning`, `info`, `neutral`), and added per-list creation defaults (`default_assigned_user_id`, `default_urgency`) in List Settings, `⋮` menus, Settings → Lists and Dashboards, and pre-selected create-task bar controls | Eli |
 | 2026-11-27 | Task-outcome CSV rows include `project_id`; existing outcome CSVs migrate by adding that column with blank values, while new completions store the task's Project ID | Eli |
+| 2026-11-27 | Dashboard chart widgets group by Project, Task Type, User (all profiles), or Priority; User means the profile that logged the entry, and missing historical/direct-entry Priority is Unspecified. Widget order lives in dashboard JSON; top-bar divider/order lives in per-profile settings; task-outcomes adds a `priority` snapshot with legacy migration | Eli |
 
 ---
 
@@ -191,6 +193,7 @@ Newest first. One short entry per work session: what was done, what was decided,
 
 | Date | Summary |
 |---|---|
+| 2026-11-27 | Fixed the blank pie chart and added a bottom color legend; added chart widget selectors for Disabled/Count by Project/Task Type/User/Priority, all-profile User charts, Criticality snapshots with task-outcome CSV migration, draggable dashboard widget order, and per-profile top-bar divider/order controls in Lists and Dashboards settings. Styled navigation links as real buttons and aligned dashboard filter checkboxes. Awaiting validation and commit. |
 | 2026-11-27 | Added Project checkboxes directly to each dashboard `⋮` menu. Only checked Projects contribute to total, recent activity, project totals, timechart, and pie widgets; selecting none returns zero points. The existing all-Projects behavior remains the default. Dashboard tests pass, the website was restarted, and commit `b07fcdf` was created. Push failed because GitHub HTTPS credentials are unavailable. |
 | 2026-11-27 | Full suite passed with 109 tests. Commit `63523b7` (`Complete dashboard project widgets and filters`) was created after fixing All-Projects totals, adding task-outcome Project IDs, dashboard section toggles, per-day/per-Project timechart data, and project/task pie data. GitHub push remains blocked by missing HTTPS credentials. |
 | 2026-11-27 | Fixed All-Projects point totals, added `project_id` to task outcomes with legacy CSV migration, dashboard Project/time filters, `⋮`-menu section toggles, per-day/per-Project timechart, and project/task pie charts. |

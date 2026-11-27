@@ -288,6 +288,7 @@ class CompletionServiceTestCase(unittest.TestCase):
 
         self.assertEqual(self.outcomes()[0]["points"], "15")
         self.assertEqual(self.outcomes()[0]["project_id"], self.task["project_id"])
+        self.assertEqual(self.outcomes()[0]["priority"], self.task["urgency"])
 
     def test_variant_can_be_changed_during_the_undo_window(self):
         preset = create_preset(

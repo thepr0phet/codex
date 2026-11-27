@@ -30,7 +30,7 @@
                         </form>
                         <form action="/dashboards/{{ dashboard_id }}/settings" method="post" class="dashboard-section-menu">
                             <input type="hidden" name="setting" value="filters">
-                            <input type="hidden" name="section_controls" value="true">
+                            <input type="hidden" name="widget_controls" value="true">
                             <input type="hidden" name="project_filter_enabled" value="true">
                             <input type="hidden" name="time_range" value="{{ dashboard.time_range|default('all') }}">
                             <fieldset class="dashboard-menu-projects">
@@ -46,27 +46,23 @@
                                 {% endfor %}
                                 <small>Unselected Projects are excluded. Selecting none counts no points.</small>
                             </fieldset>
-                            <strong>Dashboard sections</strong>
+                            <strong>Widget settings</strong>
                             {% for key, label in [
-                                ("total", "Total points"),
-                                ("projects", "Points by project"),
-                                ("timechart", "Points per day"),
-                                ("pie", "Pie chart"),
-                                ("recent", "Recent activity")
+                                ("projects", "Points Breakdown"),
+                                ("timechart", "Points per Day"),
+                                ("pie", "Pie Chart")
                             ] %}
-                            <label class="toggle-setting-row">
-                                <input type="checkbox" name="section_{{ key }}" value="true"
-                                    {% if dashboard_sections[key] %}checked{% endif %}>
-                                {{ label }}
-                            </label>
-                            {% endfor %}
                             <label>
-                                Pie chart groups
-                                <select name="pie_group">
-                                    <option value="project" {% if dashboard.pie_group|default('project') == 'project' %}selected{% endif %}>Project</option>
-                                    <option value="task" {% if dashboard.pie_group|default('project') == 'task' %}selected{% endif %}>Task type</option>
+                                {{ label }}
+                                <select name="widget_{{ key }}">
+                                    <option value="disabled" {% if dashboard_data.widget_metrics[key] == "disabled" %}selected{% endif %}>Disabled</option>
+                                    <option value="project" {% if dashboard_data.widget_metrics[key] == "project" %}selected{% endif %}>Count by Project</option>
+                                    <option value="task" {% if dashboard_data.widget_metrics[key] == "task" %}selected{% endif %}>Count by Task Type</option>
+                                    <option value="user" {% if dashboard_data.widget_metrics[key] == "user" %}selected{% endif %}>Count by User</option>
+                                    <option value="priority" {% if dashboard_data.widget_metrics[key] == "priority" %}selected{% endif %}>Count by Priority</option>
                                 </select>
                             </label>
+                            {% endfor %}
                             <button type="submit" class="text-button">Apply dashboard settings</button>
                         </form>
                         <form action="/dashboards/{{ dashboard_id }}/delete" method="post">
@@ -81,15 +77,15 @@
                 </details>
             </div>
         </div>
-        <section class="dashboard-grid">
-            {% if dashboard_sections.total %}
-            <article class="widget-card">
+        <section class="dashboard-grid" id="dashboard-grid">
+            {% for widget_key in widget_order %}
+            {% if widget_key == "total" and dashboard_sections.total %}
+            <article class="widget-card dashboard-widget" data-widget-id="total" draggable="true">
                 <h2>Total points</h2>
                 <strong class="dashboard-total">{{ "{:g}".format(dashboard_data.total_points) }}</strong>
             </article>
-            {% endif %}
-            {% if dashboard_sections.recent %}
-            <article class="widget-card">
+            {% elif widget_key == "recent" and dashboard_sections.recent %}
+            <article class="widget-card dashboard-widget" data-widget-id="recent" draggable="true">
                 <h2>Recent activity</h2>
                 {% if dashboard_data.recent_entries %}
                 <table class="dashboard-recent-table">
@@ -107,38 +103,41 @@
                 <p>No entries in this dashboard's filters.</p>
                 {% endif %}
             </article>
-            {% endif %}
-            {% if dashboard_sections.projects and dashboard_data.project_totals %}
-            <article class="widget-card">
-                <h2>Points by project</h2>
-                {% for project in dashboard_data.project_totals %}
+            {% elif widget_key == "projects" and dashboard_sections.projects %}
+            <article class="widget-card dashboard-widget" data-widget-id="projects" draggable="true">
+                <h2>Points by {{ widget_metric_labels[dashboard_data.widget_metrics.projects] }}</h2>
+                {% if dashboard_data.breakdown_totals %}
+                {% for item in dashboard_data.breakdown_totals %}
                 <div class="dashboard-project-total">
-                    <span>{{ project.name }}</span>
-                    <strong>{{ "{:g}".format(project.points) }}</strong>
+                    <span>{{ item.name }}</span>
+                    <strong>{{ "{:g}".format(item.points) }}</strong>
                 </div>
                 {% endfor %}
+                {% else %}
+                <p>No points in this dashboard's filters.</p>
+                {% endif %}
             </article>
-            {% endif %}
-            {% if dashboard_sections.timechart %}
-            <article class="widget-card dashboard-wide-widget">
-                <h2>Points per day per project</h2>
+            {% elif widget_key == "timechart" and dashboard_sections.timechart %}
+            <article class="widget-card dashboard-wide-widget dashboard-widget" data-widget-id="timechart" draggable="true">
+                <h2>Points per day by {{ widget_metric_labels[dashboard_data.widget_metrics.timechart] }}</h2>
                 <svg id="dashboard-timechart" class="dashboard-timechart" role="img" aria-label="Points per day by project"></svg>
+                <div id="dashboard-timechart-legend" class="dashboard-timechart-legend"></div>
             </article>
-            {% endif %}
-            {% if dashboard_sections.pie %}
-            <article class="widget-card">
-                <h2>Points by {{ "project" if dashboard.pie_group|default('project') == 'project' else "task type" }}</h2>
+            {% elif widget_key == "pie" and dashboard_sections.pie %}
+            <article class="widget-card dashboard-widget" data-widget-id="pie" draggable="true">
+                <h2>Points by {{ widget_metric_labels[dashboard_data.widget_metrics.pie] }}</h2>
                 <div class="dashboard-pie-layout">
                     <div id="dashboard-pie" class="dashboard-pie" role="img" aria-label="Points pie chart"></div>
                     <div class="dashboard-pie-legend" id="dashboard-pie-legend"></div>
                 </div>
             </article>
             {% endif %}
+            {% endfor %}
         </section>
+        <p id="dashboard-layout-status" class="dashboard-layout-status" aria-live="polite"></p>
     </main>
     <script>
         const dashboardDailyTotals = {{ dashboard_data.daily_totals|tojson }};
-        const dashboardProjectTotals = {{ dashboard_data.project_totals|tojson }};
         const dashboardPieTotals = {{ dashboard_data.pie_totals|tojson }};
 
         function formatNumber(value) {
@@ -148,6 +147,8 @@
         function drawTimechart() {
             const svg = document.getElementById("dashboard-timechart");
             if (!svg) return;
+            const legend = document.getElementById("dashboard-timechart-legend");
+            legend?.replaceChildren();
             svg.replaceChildren();
             if (!dashboardDailyTotals.length) {
                 svg.setAttribute("viewBox", "0 0 600 220");
@@ -201,20 +202,31 @@
             });
 
             names.forEach((name, seriesIndex) => {
+                const color = colors[seriesIndex % colors.length];
                 const points = dashboardDailyTotals.map((day, index) => `${x(index)},${y(day.series[name] || 0)}`).join(" ");
                 const polyline = document.createElementNS("http://www.w3.org/2000/svg", "polyline");
                 polyline.setAttribute("points", points);
                 polyline.setAttribute("fill", "none");
-                polyline.setAttribute("stroke", colors[seriesIndex % colors.length]);
+                polyline.setAttribute("stroke", color);
                 polyline.setAttribute("stroke-width", "3");
                 polyline.setAttribute("class", "dashboard-chart-series");
                 polyline.setAttribute("data-series", name);
                 svg.appendChild(polyline);
+                if (legend) {
+                    const item = document.createElement("span");
+                    const swatch = document.createElement("span");
+                    swatch.className = "dashboard-pie-swatch";
+                    swatch.style.backgroundColor = color;
+                    const label = document.createElement("span");
+                    label.textContent = name;
+                    item.append(swatch, label);
+                    legend.appendChild(item);
+                }
             });
         }
 
         function drawPie() {
-            const pie = document.getElementByById("dashboard-pie");
+            const pie = document.getElementById("dashboard-pie");
             const legend = document.getElementById("dashboard-pie-legend");
             if (!pie || !legend) return;
             legend.replaceChildren();
@@ -229,7 +241,14 @@
                 cursor += item.points / total * 360;
                 const color = colors[index % colors.length];
                 const legendRow = document.createElement("div");
-                legendRow.innerHTML = `<span class="dashboard-pie-swatch" style="background:${color}"></span><span>${item.name}</span><strong>${formatNumber(item.points)}</strong>`;
+                const swatch = document.createElement("span");
+                swatch.className = "dashboard-pie-swatch";
+                swatch.style.backgroundColor = color;
+                const name = document.createElement("span");
+                name.textContent = item.name;
+                const amount = document.createElement("strong");
+                amount.textContent = formatNumber(item.points);
+                legendRow.append(swatch, name, amount);
                 legend.appendChild(legendRow);
                 return `${color} ${start}deg ${cursor}deg`;
             });
@@ -238,6 +257,49 @@
 
         drawTimechart();
         drawPie();
+
+        const dashboardGrid = document.getElementById("dashboard-grid");
+        const layoutStatus = document.getElementById("dashboard-layout-status");
+        let draggedWidget = null;
+        dashboardGrid?.querySelectorAll(".dashboard-widget").forEach((widget) => {
+            widget.addEventListener("dragstart", (event) => {
+                draggedWidget = widget;
+                widget.classList.add("is-dragging");
+                event.dataTransfer.effectAllowed = "move";
+                event.dataTransfer.setData("text/plain", widget.dataset.widgetId);
+            });
+            widget.addEventListener("dragend", () => {
+                widget.classList.remove("is-dragging");
+                draggedWidget = null;
+            });
+            widget.addEventListener("dragover", (event) => {
+                event.preventDefault();
+                if (!draggedWidget || draggedWidget === widget) return;
+                const bounds = widget.getBoundingClientRect();
+                const after = event.clientY > bounds.top + bounds.height / 2;
+                dashboardGrid.insertBefore(draggedWidget, after ? widget.nextSibling : widget);
+            });
+            widget.addEventListener("drop", async (event) => {
+                event.preventDefault();
+                if (!draggedWidget) return;
+                const body = new URLSearchParams();
+                dashboardGrid.querySelectorAll(".dashboard-widget").forEach((item) => {
+                    body.append("widget_order", item.dataset.widgetId);
+                });
+                layoutStatus.textContent = "Saving widget order…";
+                try {
+                    const response = await fetch("/dashboards/{{ dashboard_id }}/layout", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+                        body,
+                    });
+                    if (!response.ok) throw new Error("Could not save dashboard layout.");
+                    layoutStatus.textContent = "Widget order saved.";
+                } catch (error) {
+                    layoutStatus.textContent = error.message;
+                }
+            });
+        });
 
         const actionMenus = document.querySelectorAll(".list-actions");
         document.addEventListener("click", (event) => {

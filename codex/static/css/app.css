@@ -755,8 +755,16 @@ body {
 }
 
 .secondary-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     border: 1px solid #bac5d0;
     background: #fff;
+    color: #18212b;
+    font: inherit;
+    line-height: 1.2;
+    padding: 0 14px;
+    text-decoration: none;
 }
 
 .primary-button {
@@ -1879,11 +1887,24 @@ body {
     font-size: 11px;
 }
 
+.dashboard-timechart-legend {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 6px 12px;
+    font-size: 0.78rem;
+}
+
+.dashboard-timechart-legend > span {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
 .dashboard-pie-layout {
     display: grid;
-    grid-template-columns: 180px minmax(0, 1fr);
-    align-items: center;
-    gap: 18px;
+    justify-items: center;
+    gap: 12px;
     margin-top: 12px;
 }
 
@@ -1895,13 +1916,16 @@ body {
 }
 
 .dashboard-pie-legend {
-    display: grid;
-    gap: 8px;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 6px 12px;
+    width: 100%;
+    font-size: 0.78rem;
 }
 
 .dashboard-pie-legend div {
-    display: grid;
-    grid-template-columns: 12px minmax(0, 1fr) auto;
+    display: inline-flex;
     align-items: center;
     gap: 8px;
 }
@@ -1916,6 +1940,80 @@ body {
     display: grid;
     gap: 7px;
     min-width: 220px;
+}
+
+.dashboard-project-filter .toggle-setting-row {
+    display: grid;
+    grid-template-columns: 16px minmax(0, 1fr);
+    align-items: center;
+    justify-content: start;
+    gap: 8px;
+    flex-direction: row;
+}
+
+.dashboard-project-filter .toggle-setting-row input[type="checkbox"] {
+    width: 16px;
+    height: 16px;
+    margin: 0;
+}
+
+.dashboard-widget-settings {
+    display: grid;
+    gap: 10px;
+    border: 0;
+    padding: 0;
+}
+
+.dashboard-widget-settings label {
+    display: grid;
+    gap: 5px;
+}
+
+.dashboard-widget {
+    cursor: grab;
+}
+
+.dashboard-widget.is-dragging {
+    opacity: 0.45;
+    cursor: grabbing;
+}
+
+.dashboard-layout-status {
+    min-height: 1.2em;
+    color: #526274;
+}
+
+.top-nav-order-table {
+    width: 100%;
+    border-collapse: collapse;
+}
+
+.top-nav-order-table th,
+.top-nav-order-table td {
+    padding: 9px 10px;
+    border-bottom: 1px solid #e6ebef;
+    text-align: left;
+}
+
+.top-nav-order-table tbody tr {
+    cursor: grab;
+}
+
+.top-nav-order-table tbody tr.is-dragging {
+    opacity: 0.4;
+}
+
+.top-nav-order-handle {
+    width: 40px;
+    color: #697789;
+    font-size: 1.2rem;
+}
+
+.nav-group-divider {
+    flex: 0 0 1px;
+    height: 26px;
+    margin: 0 5px;
+    background: #3a4653;
 }
 
 .dashboard-menu-projects {

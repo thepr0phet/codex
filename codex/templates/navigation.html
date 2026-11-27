@@ -2,18 +2,30 @@
     <a class="brand" href="/assets">CODEX</a>
     <span class="nav-divider" aria-hidden="true"></span>
     <div class="nav-links">
-        {% if not hidden_all_tasks %}
-        <a href="/lists/all" {% if request.path == "/lists/all" %}aria-current="page"{% endif %}>All Tasks</a>
+        {% if navigation_divider_enabled %}
+            {% if blinders_enabled %}
+            <a href="/blinders" {% if request.path == "/blinders" %}aria-current="page"{% endif %}>Blinders</a>
+            {% endif %}
+            {% for dashboard in visible_dashboards %}
+            <a href="/dashboards/{{ dashboard.id }}" {% if request.path == "/dashboards/" ~ dashboard.id %}aria-current="page"{% endif %}>{{ dashboard.name }}</a>
+            {% endfor %}
+            {% if visible_dashboards and (not hidden_all_tasks or visible_lists) %}
+            <span class="nav-group-divider" aria-hidden="true"></span>
+            {% endif %}
+            {% if not hidden_all_tasks %}
+            <a href="/lists/all" {% if request.path == "/lists/all" %}aria-current="page"{% endif %}>All Tasks</a>
+            {% endif %}
+            {% for todo_list in visible_lists %}
+            <a href="/lists/{{ todo_list.id }}" {% if request.path == "/lists/" ~ todo_list.id %}aria-current="page"{% endif %}>{{ todo_list.name }}</a>
+            {% endfor %}
+        {% else %}
+            {% if blinders_enabled %}
+            <a href="/blinders" {% if request.path == "/blinders" %}aria-current="page"{% endif %}>Blinders</a>
+            {% endif %}
+            {% for item in visible_nav_items %}
+            <a href="{{ item.url }}" {% if request.path == item.url %}aria-current="page"{% endif %}>{{ item.name }}</a>
+            {% endfor %}
         {% endif %}
-        {% if blinders_enabled %}
-        <a href="/blinders" {% if request.path == "/blinders" %}aria-current="page"{% endif %}>Blinders</a>
-        {% endif %}
-        {% for dashboard in visible_dashboards %}
-        <a href="/dashboards/{{ dashboard.id }}" {% if request.path == "/dashboards/" ~ dashboard.id %}aria-current="page"{% endif %}>{{ dashboard.name }}</a>
-        {% endfor %}
-        {% for todo_list in visible_lists %}
-        <a href="/lists/{{ todo_list.id }}" {% if request.path == "/lists/" ~ todo_list.id %}aria-current="page"{% endif %}>{{ todo_list.name }}</a>
-        {% endfor %}
     </div>
     <span class="nav-spacer" aria-hidden="true"></span>
     <div class="top-actions">

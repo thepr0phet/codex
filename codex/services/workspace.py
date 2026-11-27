@@ -33,6 +33,8 @@ def get_profile_settings(data_dir: str | Path, user_id: str | None) -> dict[str,
         return {
             "hidden_lists": [],
             "hidden_dashboards": [],
+            "top_nav_divider_enabled": False,
+            "top_nav_order": [],
             "hidden_all_tasks": False,
             "all_tasks_mapping_enabled": True,
             "all_tasks_status_buttons_enabled": True,
@@ -46,6 +48,11 @@ def get_profile_settings(data_dir: str | Path, user_id: str | None) -> dict[str,
     return {
         "hidden_lists": list(settings.get("hidden_lists", [])),
         "hidden_dashboards": list(settings.get("hidden_dashboards", [])),
+        "top_nav_divider_enabled": bool(settings.get("top_nav_divider_enabled", False)),
+        "top_nav_order": [
+            item for item in settings.get("top_nav_order", [])
+            if isinstance(item, str)
+        ],
         "hidden_all_tasks": bool(settings.get("hidden_all_tasks", False)),
         "all_tasks_mapping_enabled": bool(
             settings.get("all_tasks_mapping_enabled", True)
@@ -64,6 +71,43 @@ def get_profile_settings(data_dir: str | Path, user_id: str | None) -> dict[str,
             settings.get("all_tasks_attributes_enabled", False)
         ),
     }
+
+
+def set_profile_navigation(
+    data_dir: str | Path,
+    user_id: str,
+    *,
+    divider_enabled: bool,
+    item_order: list[str],
+    valid_item_order: list[str],
+) -> None:
+    if type(divider_enabled) is not bool:
+        raise ValueError("Navigation divider setting must be a boolean")
+    valid_ids = set(valid_item_order)
+    submitted: list[str] = []
+    for item_id in item_order:
+        if isinstance(item_id, str) and item_id in valid_ids and item_id not in submitted:
+            submitted.append(item_id)
+
+    path = Path(data_dir) / "users" / user_id / "settings.json"
+
+    def update(settings: dict[str, Any]) -> dict[str, Any]:
+        existing = settings.get("top_nav_order", [])
+        if not isinstance(existing, list):
+            existing = []
+        existing = [item for item in existing if isinstance(item, str)]
+        order = list(submitted)
+        order.extend(
+            item_id
+            for item_id in existing
+            if item_id in valid_ids and item_id not in order
+        )
+        order.extend(item_id for item_id in valid_item_order if item_id not in order)
+        settings["top_nav_divider_enabled"] = divider_enabled
+        settings["top_nav_order"] = order
+        return settings
+
+    update_json(path, update)
 
 
 def set_profile_visibility(

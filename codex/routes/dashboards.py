@@ -11,6 +11,7 @@ from codex.services.dashboards import (
     list_dashboards,
     rename_dashboard,
     update_dashboard_filters,
+    update_dashboard_widget_order,
 )
 from codex.dashboards.engine import dashboard_data
 from codex.services.projects import list_known_criticality_levels, list_projects
@@ -122,11 +123,26 @@ def dashboard_detail(dashboard_id: str):
     section_defaults = {
         "total": True,
         "recent": True,
-        "projects": True,
-        "timechart": True,
-        "pie": True,
+        "projects": dashboard.get("widget_metrics", {}).get(
+            "projects",
+            "disabled"
+            if dashboard.get("sections", {}).get("projects") is False
+            else "project",
+        ) != "disabled",
+        "timechart": dashboard.get("widget_metrics", {}).get(
+            "timechart",
+            "disabled"
+            if dashboard.get("sections", {}).get("timechart") is False
+            else "project",
+        ) != "disabled",
+        "pie": dashboard.get("widget_metrics", {}).get(
+            "pie",
+            "disabled"
+            if dashboard.get("sections", {}).get("pie") is False
+            else dashboard.get("pie_group", "project"),
+        ) != "disabled",
     }
-    sections = {**section_defaults, **dashboard.get("sections", {})}
+    sections = section_defaults
     return render_template(
         "dashboard.html",
         dashboard_id=dashboard["id"],
@@ -136,7 +152,35 @@ def dashboard_detail(dashboard_id: str):
         dashboard_data=data,
         dashboard_sections=sections,
         projects=projects,
+        widget_order=dashboard.get(
+            "widget_order",
+            ["total", "recent", "projects", "timechart", "pie"],
+        ),
+        widget_metric_labels={
+            "project": "Project",
+            "task": "Task Type",
+            "user": "User",
+            "priority": "Priority",
+        },
     )
+
+
+@dashboards_bp.post("/dashboards/<dashboard_id>/layout")
+def update_dashboard_layout(dashboard_id: str):
+    data_dir = request.environ["DATA_DIR"]
+    user_id = get_active_user_id(data_dir, request.remote_addr)
+    if user_id is None:
+        abort(400, "No active user")
+    try:
+        update_dashboard_widget_order(
+            data_dir,
+            user_id,
+            dashboard_id,
+            request.form.getlist("widget_order"),
+        )
+    except DashboardNotFoundError as error:
+        abort(404, str(error))
+    return "", 204
 
 
 @dashboards_bp.get("/dashboards/<dashboard_id>/settings")
@@ -177,7 +221,6 @@ def update_dashboard_settings(dashboard_id: str):
                 request.form.get("value", ""),
             )
         elif setting == "filters":
-            section_keys = ("total", "recent", "projects", "timechart", "pie")
             update_dashboard_filters(
                 data_dir,
                 user_id,
@@ -188,11 +231,10 @@ def update_dashboard_settings(dashboard_id: str):
                     "true",
                 ) == "true",
                 time_range=request.form.get("time_range", "all"),
-                pie_group=request.form.get("pie_group", "project"),
-                sections={
-                    key: "true" in request.form.getlist(f"section_{key}")
-                    for key in section_keys
-                } if request.form.get("section_controls") == "true" else None,
+                widget_metrics={
+                    key: request.form.get(f"widget_{key}", "disabled")
+                    for key in ("projects", "timechart", "pie")
+                } if request.form.get("widget_controls") == "true" else None,
             )
         else:
             abort(400, "Unknown dashboard setting")

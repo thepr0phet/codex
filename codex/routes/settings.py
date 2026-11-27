@@ -49,6 +49,7 @@ from codex.services.workspace import (
     update_sanity_check_settings,
     update_scoped_feature_settings,
     update_setup_complete,
+    set_profile_navigation,
 )
 from codex.storage.backup import (
     BackupError,
@@ -262,6 +263,44 @@ def _settings_context(data_dir: str, *, active_section: str = "general") -> dict
         }
         for dashboard in user_dashboards
     ]
+    nav_settings_items = []
+    if user_id:
+        nav_settings_items.extend(
+            {
+                "key": f"dashboard:{dashboard['id']}",
+                "type": "Dashboard",
+                "name": dashboard["name"],
+            }
+            for dashboard in user_dashboards
+            if dashboard["id"] not in visibility["hidden_dashboards"]
+        )
+        if not visibility["hidden_all_tasks"]:
+            nav_settings_items.append({
+                "key": "list:all",
+                "type": "List",
+                "name": "All Tasks",
+            })
+        nav_settings_items.extend(
+            {
+                "key": f"list:{todo_list['id']}",
+                "type": "List",
+                "name": todo_list["name"],
+            }
+            for todo_list in user_lists
+            if todo_list["id"] not in visibility["hidden_lists"]
+        )
+        order_rank = {
+            key: index for index, key in enumerate(visibility["top_nav_order"])
+        }
+        default_rank = {
+            item["key"]: index for index, item in enumerate(nav_settings_items)
+        }
+        nav_settings_items.sort(
+            key=lambda item: order_rank.get(
+                item["key"],
+                len(order_rank) + default_rank[item["key"]],
+            )
+        )
     default_levels = instance_settings["task_criticality"]["levels"]
     project_criticality_items = [
         {
@@ -295,6 +334,8 @@ def _settings_context(data_dir: str, *, active_section: str = "general") -> dict
         "projects": user_projects,
         "list_settings_items": list_items,
         "dashboard_settings_items": dashboard_items,
+        "nav_settings_items": nav_settings_items,
+        "top_nav_divider_enabled": visibility["top_nav_divider_enabled"],
         "has_active_user": user_id is not None,
         "data_dir_path": str(data_dir),
         "bind_host": current_app.config.get("BIND_HOST", "127.0.0.1"),
@@ -360,11 +401,42 @@ def settings_page():
     elif saved == "ip-users":
         section = "general"
         success = "IP-to-user mapping updated."
+    elif saved == "navigation":
+        section = "lists-dashboards"
+        success = "Top bar layout saved."
     return render_template(
         "settings.html",
         **_settings_context(data_dir, active_section=section),
         success=success,
     )
+
+
+@settings_bp.post("/settings/navigation")
+def save_navigation_settings():
+    data_dir = request.environ["DATA_DIR"]
+    user_id = get_active_user_id(data_dir, request.remote_addr)
+    if user_id is None:
+        abort(400, "Create a user before configuring navigation")
+    dashboards = list_dashboards(data_dir, user_id)
+    todo_lists = list_lists(data_dir, user_id)
+    valid_order = [f"dashboard:{item['id']}" for item in dashboards]
+    valid_order.append("list:all")
+    valid_order.extend(f"list:{item['id']}" for item in todo_lists)
+    try:
+        set_profile_navigation(
+            data_dir,
+            user_id,
+            divider_enabled=request.form.get("top_nav_divider_enabled") == "true",
+            item_order=request.form.getlist("nav_item_order"),
+            valid_item_order=valid_order,
+        )
+    except ValueError as error:
+        return _render_settings_error(
+            data_dir,
+            str(error),
+            section="lists-dashboards",
+        )
+    return redirect("/settings?section=lists-dashboards&saved=navigation")
 
 
 @settings_bp.post("/settings/general/setup")

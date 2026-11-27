@@ -13,6 +13,7 @@ from codex.services.presets import create_preset
 from codex.services.projects import create_project
 from codex.services.users import create_user
 from codex.services.workspace import get_profile_settings, set_profile_visibility
+from codex.storage.csv_store import TASK_OUTCOMES_COLUMNS, append_csv_row
 
 
 class DashboardTestCase(unittest.TestCase):
@@ -285,6 +286,188 @@ class DashboardTestCase(unittest.TestCase):
         self.assertEqual(totals["Work"], 25)
         self.assertEqual(data["pie_totals"][0]["points"], 25)
         self.assertTrue(data["daily_totals"])
+
+    def test_dashboard_widgets_group_by_task_user_and_priority(self):
+        create_preset(self.temporary_directory.name, "Dishes")
+        log_points_entry(
+            self.temporary_directory.name,
+            user_id=self.user["id"],
+            task_name="Dishes",
+            points=12,
+            source="manual",
+        )
+        second_user = create_user(self.temporary_directory.name, "Morgan")
+        log_points_entry(
+            self.temporary_directory.name,
+            user_id=second_user["id"],
+            task_name="Planning",
+            points=8,
+            source="manual",
+        )
+        project = create_project(
+            self.temporary_directory.name,
+            self.user["id"],
+            "Work",
+        )
+        append_csv_row(
+            f"{self.temporary_directory.name}/task-outcomes.csv",
+            TASK_OUTCOMES_COLUMNS,
+            {
+                "row_id": "row-priority",
+                "timestamp_et": "2026-11-27T12:00:00-05:00",
+                "user_id": self.user["id"],
+                "entry_id": "entry-priority",
+                "task_id": "task-priority",
+                "task_name": "Urgent task",
+                "outcome": "completed",
+                "project_id": project["id"],
+                "priority": "critical",
+                "points": "5",
+                "action": "add",
+            },
+        )
+        dashboard = create_dashboard(
+            self.temporary_directory.name,
+            self.user["id"],
+            "Grouped",
+        )
+
+        updated = update_dashboard_filters(
+            self.temporary_directory.name,
+            self.user["id"],
+            dashboard["id"],
+            project_ids=[],
+            project_filter_enabled=False,
+            time_range="all",
+            widget_metrics={
+                "projects": "task",
+                "timechart": "priority",
+                "pie": "user",
+            },
+        )
+        data = dashboard_data(self.temporary_directory.name, self.user["id"], updated)
+        self.assertEqual(data["total_points"], 17)
+        self.assertEqual(
+            {item["name"]: item["points"] for item in data["breakdown_totals"]},
+            {"Dishes": 12, "Urgent task": 5},
+        )
+        self.assertEqual(data["pie_totals"][0]["name"], "Eli")
+        self.assertEqual(
+            {item["name"]: item["points"] for item in data["pie_totals"]},
+            {"Eli": 17, "Morgan": 8},
+        )
+        self.assertEqual(
+            {name for day in data["daily_totals"] for name in day["series"]},
+            {"Critical", "Unspecified"},
+        )
+
+    def test_dashboard_widget_metrics_are_selectable_from_menu_and_settings(self):
+        dashboard = create_dashboard(
+            self.temporary_directory.name,
+            self.user["id"],
+            "Widget choices",
+        )
+        page = self.client.get(f"/dashboards/{dashboard['id']}").get_data(
+            as_text=True
+        )
+        self.assertIn("Count by Project", page)
+        self.assertIn("Count by Task Type", page)
+        self.assertIn("Count by User", page)
+        self.assertIn("Count by Priority", page)
+        self.assertIn('document.getElementById("dashboard-pie")', page)
+        self.assertNotIn("getElementByById", page)
+
+        response = self.client.post(
+            f"/dashboards/{dashboard['id']}/settings",
+            data={
+                "setting": "filters",
+                "widget_controls": "true",
+                "widget_projects": "priority",
+                "widget_timechart": "disabled",
+                "widget_pie": "user",
+                "time_range": "all",
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        saved = list_dashboards(self.temporary_directory.name, self.user["id"])[0]
+        self.assertEqual(
+            saved["widget_metrics"],
+            {
+                "projects": "priority",
+                "timechart": "disabled",
+                "pie": "user",
+            },
+        )
+
+    def test_widget_order_is_persisted_by_dashboard_layout_route(self):
+        dashboard = create_dashboard(
+            self.temporary_directory.name,
+            self.user["id"],
+            "Rearrange",
+        )
+        response = self.client.post(
+            f"/dashboards/{dashboard['id']}/layout",
+            data={"widget_order": ["pie", "total", "timechart"]},
+        )
+        self.assertEqual(response.status_code, 204)
+        saved = list_dashboards(self.temporary_directory.name, self.user["id"])[0]
+        self.assertEqual(
+            saved["widget_order"],
+            ["pie", "total", "timechart", "recent", "projects"],
+        )
+        page = self.client.get(f"/dashboards/{dashboard['id']}").get_data(
+            as_text=True
+        )
+        self.assertLess(page.index('data-widget-id="pie"'), page.index('data-widget-id="total"'))
+
+    def test_settings_can_toggle_divider_and_reorder_visible_navigation_items(self):
+        from codex.services.todo_lists import create_list as make_list
+
+        todo_list = make_list(
+            self.temporary_directory.name,
+            self.user["id"],
+            "Errands",
+        )
+        dashboard = create_dashboard(
+            self.temporary_directory.name,
+            self.user["id"],
+            "Stats",
+        )
+        settings_page = self.client.get(
+            "/settings?section=lists-dashboards"
+        ).get_data(as_text=True)
+        self.assertIn("Show a center divider between Dashboards and Lists", settings_page)
+        self.assertIn("top-nav-order-table", settings_page)
+        response = self.client.post(
+            "/settings/navigation",
+            data={
+                "top_nav_divider_enabled": "true",
+                "nav_item_order": [
+                    f"list:{todo_list['id']}",
+                    f"dashboard:{dashboard['id']}",
+                    "list:all",
+                ],
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        settings = get_profile_settings(
+            self.temporary_directory.name,
+            self.user["id"],
+        )
+        self.assertTrue(settings["top_nav_divider_enabled"])
+        self.assertEqual(
+            settings["top_nav_order"],
+            [
+                f"list:{todo_list['id']}",
+                f"dashboard:{dashboard['id']}",
+                "list:all",
+            ],
+        )
+        nav = self.client.get(f"/dashboards/{dashboard['id']}").get_data(
+            as_text=True
+        )
+        self.assertIn('class="nav-group-divider"', nav)
+        self.assertLess(nav.index(">Stats</a>"), nav.index(">Errands</a>"))
 
 
 if __name__ == "__main__":

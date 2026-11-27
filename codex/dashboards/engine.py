@@ -5,7 +5,8 @@ from pathlib import Path
 from typing import Any
 
 from codex.services.presets import list_presets
-from codex.services.projects import list_projects
+from codex.services.projects import get_effective_criticality_levels, list_projects
+from codex.services.users import list_users
 from codex.storage.csv_store import (
     POINTS_LOG_COLUMNS,
     TASK_OUTCOMES_COLUMNS,
@@ -54,6 +55,37 @@ def _points(row: dict[str, str]) -> float:
         return 0.0
 
 
+_METRIC_KEYS = {"project", "task", "user", "priority"}
+
+
+def _dimension_value(
+    row: dict[str, str],
+    metric: str,
+    *,
+    projects_by_id: dict[str, dict[str, Any]],
+    presets_by_id: dict[str, dict[str, Any]],
+    presets_by_name: dict[str, dict[str, Any]],
+    users_by_id: dict[str, dict[str, Any]],
+    priority_labels: dict[str, dict[str, str]],
+) -> str:
+    if metric == "project":
+        project = projects_by_id.get(row.get("_project_id", ""))
+        return project["name"] if project else "Unassigned"
+    if metric == "task":
+        preset = presets_by_id.get(row.get("preset_id", ""))
+        if preset is None:
+            preset = presets_by_name.get(row.get("task_name", "").strip().casefold())
+        return preset["name"] if preset else (row.get("task_name", "").strip() or "Custom")
+    if metric == "user":
+        user = users_by_id.get(row.get("user_id", ""))
+        return user["display_name"] if user else "Unknown user"
+    priority = row.get("priority", "").strip()
+    if not priority:
+        return "Unspecified"
+    project_id = row.get("_project_id", "")
+    return priority_labels.get(project_id, {}).get(priority, priority.replace("_", " ").title())
+
+
 def resolve_entry_project_id(
     data_dir: str | Path,
     user_id: str,
@@ -77,7 +109,9 @@ def resolve_entry_project_id(
     )
     if preset is not None:
         project_id = preset.get("project_id", "")
-        return project_id or default_project_id
+        if project_id in {project["id"] for project in projects}:
+            return project_id
+        return default_project_id
 
     task_name = row.get("task_name", "").strip().casefold()
     if task_name:
@@ -124,74 +158,156 @@ def dashboard_data(
         read_csv_rows(root / "task-outcomes.csv", TASK_OUTCOMES_COLUMNS)
     )
 
+    widget_metrics = dict(dashboard.get("widget_metrics", {}))
+    legacy_groups = {
+        "projects": "project",
+        "timechart": "project",
+        "pie": dashboard.get("pie_group", "project"),
+    }
+    for key in ("projects", "timechart", "pie"):
+        widget_metrics.setdefault(key, legacy_groups[key])
+        if widget_metrics[key] not in _METRIC_KEYS | {"disabled"}:
+            widget_metrics[key] = "project"
+    include_all_profiles = "user" in widget_metrics.values()
+
     combined: list[dict[str, str]] = []
     for row in point_rows:
-        if row["user_id"] == user_id:
+        if row["user_id"] == user_id or include_all_profiles:
             combined.append({**row, "_log_type": "points"})
     for row in outcome_rows:
-        if row["user_id"] == user_id:
+        if row["user_id"] == user_id or include_all_profiles:
             combined.append({**row, "_log_type": "outcome"})
 
     filtered: list[dict[str, str]] = []
     total = 0.0
     projects = list_projects(root, user_id)
-    project_totals: dict[str, float] = {
-        project["id"]: 0.0
-        for project in projects
-        if not project_filter_enabled or project["id"] in project_ids_set
-    }
     projects_by_id = {project["id"]: project for project in projects}
+    projects_by_owner: dict[str, dict[str, dict[str, Any]]] = {
+        user_id: projects_by_id
+    }
+    selected_project_names = {
+        project["name"]
+        for project in projects
+        if project["id"] in project_ids_set
+    }
+    presets = list_presets(root)
+    presets_by_id = {preset["id"]: preset for preset in presets}
+    presets_by_name = {
+        preset["name"].strip().casefold(): preset
+        for preset in presets
+    }
+    users_by_id = {user["id"]: user for user in list_users(root)}
+    priority_labels: dict[str, dict[str, str]] = {}
+    for project in projects:
+        priority_labels[project["id"]] = {
+            level["key"]: level["label"]
+            for level in get_effective_criticality_levels(
+                root,
+                user_id,
+                project["id"],
+            )
+        }
+
+    breakdown_totals: dict[str, float] = {}
     daily_totals: dict[str, dict[str, float]] = {}
     pie_totals: dict[str, float] = {}
-    pie_group = dashboard.get("pie_group", "project")
 
     for row in combined:
         if not _in_time_range(row, time_range, now):
             continue
-        project_id = resolve_entry_project_id(root, user_id, row)
-        if project_filter_enabled and project_id not in project_ids_set:
+        row_user_id = row["user_id"]
+        is_active_user = row_user_id == user_id
+        project_id = resolve_entry_project_id(root, row_user_id, row)
+        if project_filter_enabled:
+            if is_active_user:
+                project_included = project_id in project_ids_set
+            else:
+                if row_user_id not in projects_by_owner:
+                    projects_by_owner[row_user_id] = {
+                        project["id"]: project
+                        for project in list_projects(root, row_user_id)
+                    }
+                owner_projects = projects_by_owner[row_user_id]
+                owner_project = owner_projects.get(project_id)
+                project_included = bool(
+                    owner_project
+                    and owner_project["name"] in selected_project_names
+                )
+            if not project_included:
+                continue
+        if not is_active_user and not include_all_profiles:
             continue
         amount = _points(row)
-        total += amount
-        if project_id in project_totals:
-            project_totals[project_id] += amount
+        if is_active_user:
+            total += amount
+        row_with_project = {**row, "_project_id": project_id}
+        breakdown_metric = widget_metrics["projects"]
+        if breakdown_metric != "disabled" and (
+            is_active_user or breakdown_metric == "user"
+        ):
+            group = _dimension_value(
+                row_with_project,
+                breakdown_metric,
+                projects_by_id=projects_by_id,
+                presets_by_id=presets_by_id,
+                presets_by_name=presets_by_name,
+                users_by_id=users_by_id,
+                priority_labels=priority_labels,
+            )
+            breakdown_totals[group] = breakdown_totals.get(group, 0.0) + amount
         timestamp = _timestamp(row)
-        if timestamp is not None:
+        timechart_metric = widget_metrics["timechart"]
+        if (
+            timestamp is not None
+            and timechart_metric != "disabled"
+            and (is_active_user or timechart_metric == "user")
+        ):
             date_key = timestamp.date().isoformat()
             daily_totals.setdefault(date_key, {})
-            daily_totals[date_key][project_id or "unknown"] = (
-                daily_totals[date_key].get(project_id or "unknown", 0.0) + amount
+            series_name = _dimension_value(
+                row_with_project,
+                timechart_metric,
+                projects_by_id=projects_by_id,
+                presets_by_id=presets_by_id,
+                presets_by_name=presets_by_name,
+                users_by_id=users_by_id,
+                priority_labels=priority_labels,
             )
-        if pie_group == "project":
-            pie_name = projects_by_id.get(project_id, {}).get("name", "Unassigned")
-        else:
-            preset_id = row.get("preset_id", "")
-            preset = next(
-                (item for item in list_presets(root) if item["id"] == preset_id),
-                None,
+            daily_totals[date_key][series_name] = (
+                daily_totals[date_key].get(series_name, 0.0) + amount
             )
-            pie_name = preset["name"] if preset is not None else row.get("task_name", "Custom")
-        pie_totals[pie_name] = pie_totals.get(pie_name, 0.0) + amount
-        filtered.append({**row, "_project_id": project_id})
+        pie_metric = widget_metrics["pie"]
+        if pie_metric != "disabled" and (is_active_user or pie_metric == "user"):
+            pie_name = _dimension_value(
+                row_with_project,
+                pie_metric,
+                projects_by_id=projects_by_id,
+                presets_by_id=presets_by_id,
+                presets_by_name=presets_by_name,
+                users_by_id=users_by_id,
+                priority_labels=priority_labels,
+            )
+            pie_totals[pie_name] = pie_totals.get(pie_name, 0.0) + amount
+        if is_active_user:
+            filtered.append(row_with_project)
 
     filtered.sort(
         key=lambda row: (_timestamp(row) or datetime.min.replace(tzinfo=None)).isoformat(),
         reverse=True,
     )
 
-    project_totals_output = [
-        {
-            "id": project["id"],
-            "name": project["name"],
-            "points": project_totals.get(project["id"], 0.0),
-        }
-        for project in projects
-        if not project_filter_enabled or project["id"] in project_ids_set
+    breakdown_totals_output = [
+        {"name": name, "points": points}
+        for name, points in sorted(
+            breakdown_totals.items(),
+            key=lambda item: (-item[1], item[0].casefold()),
+        )
     ]
 
     return {
         "total_points": total,
-        "project_totals": project_totals_output,
+        "project_totals": breakdown_totals_output,
+        "breakdown_totals": breakdown_totals_output,
         "daily_totals": [
             {"date": date_key, "series": series}
             for date_key, series in sorted(daily_totals.items())
@@ -206,4 +322,5 @@ def dashboard_data(
         "selected_project_ids": project_ids,
         "project_filter_enabled": project_filter_enabled,
         "time_range": time_range,
+        "widget_metrics": widget_metrics,
     }

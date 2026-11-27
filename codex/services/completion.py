@@ -65,6 +65,7 @@ def _outcome_row(
         "task_name": task["task_name"],
         "outcome": outcome,
         "project_id": task.get("project_id", ""),
+        "priority": task.get("urgency", ""),
         "points": f"{points:.2f}".rstrip("0").rstrip("."),
         "action": "add",
     }

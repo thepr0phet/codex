@@ -2,7 +2,7 @@
 
 Project plan. A self-hosted to-do list and points tracker. Completing tasks earns points, and common tasks can be logged in one tap. Points feed rechargeable dashboards. Two independent instances run: a Docker instance at home and a script instance at work (Windows). Multiple users per instance, no login, IP allow list for access control.
 
-Status: **Draft v0.37, named CODEX (Configurable Organizer for Daily Execution)**
+Status: **Draft v0.38, named CODEX (Configurable Organizer for Daily Execution)**
 
 **Approval gate:** the CSV column structure (5.8) is approved. The folder structure (Section 14) is approved.
 
@@ -209,7 +209,7 @@ Rules for both files:
 **Approved CSV structure:**
 
 - **points-log.csv** columns: `row_id,timestamp_et,user_id,entry_id,task_name,preset_id,variant,source,points,time_spent_minutes,action`
-- **task-outcomes.csv** columns: `row_id,timestamp_et,user_id,entry_id,task_id,task_name,outcome,project_id,points,action`
+- **task-outcomes.csv** columns: `row_id,timestamp_et,user_id,entry_id,task_id,task_name,outcome,project_id,priority,points,action`
 - Timestamps use Eastern Time ISO 8601 with the actual offset, for example `2026-11-23T19:13:12-05:00`.
 - `row_id` is unique for each physical CSV row.
 - `entry_id` is the stable ID of the logical log entry.
@@ -236,7 +236,7 @@ Rules for both files:
 A widget-based system, similar in spirit to Splunk dashboards but without queries. Dashboards use a fixed grid.
 
 - **Developer side:** widgets and tables are programmed over time. Each is a Python-defined component that reads the log data and renders a chart or table.
-- **User side:** users pick from available widgets, place them on a grid, set a time range, and choose which tasks or task types to include through simple filters.
+- **User side:** users pick from available widgets, drag them to reorder on a fixed-size grid, set a time range, and choose Projects to include. Chart widgets can be disabled or grouped by Project, Task Type, User, or Priority.
 - The app does not provide any Today-specific view or preset time range.
 - Dashboards are per user and saved in JSON.
 - Users can create, hide, rename, and delete their dashboards from the dashboard directory, from each dashboard's `⋮` menu and dedicated settings page, or from **Settings → Lists and Dashboards**. Deletion requires confirmation.
@@ -244,8 +244,8 @@ A widget-based system, similar in spirit to Splunk dashboards but without querie
 
 ### 6.2 Data source
 
-- Widgets read from both log files (5.8), filtered by user, time range, and task filters.
-- Filters are built from the log columns: task, variant, user, date range, source.
+- Widgets read from both log files (5.8), filtered by active user, time range, and selected Projects.
+- Chart grouping dimensions are Project, Task Type, User (profile that logged the entry), and Priority (task Criticality snapshot; missing historical/direct-entry values are Unspecified).
 
 ### 6.3 Starter widgets (first set)
 
@@ -253,7 +253,9 @@ A widget-based system, similar in spirit to Splunk dashboards but without querie
 - Points per day or week (bar or line chart)
 - Points by task type (pie or bar)
 - Splunk-style timechart of points per day per Project
-- Pie chart of points per Project or task type
+- Pie chart of points per Project, task type, user, or priority, with a matching legend
+- Each chart widget can be Disabled or configured to count by Project, Task Type, User, or Priority
+- Widgets can be dragged to reorder without changing their dimensions; each Dashboard saves its order
 - Recent log entries (table)
 
 ---
@@ -354,6 +356,7 @@ Stored in `settings.json`.
 - Per-list overrides
 - The top bar stays visible while scrolling; the current page is indicated by a text-color change only.
 - The top bar contains CODEX, the user's visible dashboards and Lists, a flexible divider, Assets, Log Points, Settings, and the profile control.
+- Per-user navigation settings can optionally show a divider between Dashboards and Lists and save a drag-and-drop ordering of visible Dashboards and Lists.
 - Assets combines Projects, Users, Dashboards, and Lists, in that order. The root route opens Assets; Overview is removed.
 - The Log Points navigation link is immediately left of Settings.
 - Feedback: log and complete sound toggles (`log_sound_enabled`, `complete_sound_enabled`), animation delay (`log_animation_delay_ms`, default 750 ms / 0.75 s), undo window (`undo_window_seconds`, default 3 s), and auto-matcher minimum score (`matcher_min_score`, default 0.4). (Custom WAV uploads and bullet-mode log animation are deferred to Phase 11.)
