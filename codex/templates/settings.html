@@ -444,7 +444,7 @@
                                 <input type="hidden" name="status_key" value="{{ level.key }}">
                                 <input type="text" name="status_label" value="{{ level.label }}" required maxlength="60" placeholder="Status name" aria-label="Task Status name">
                                 <select name="status_color" aria-label="Task Status color">
-                                    {% for color, color_label in [("success", "Green"), ("danger", "Red"), ("warning", "Amber"), ("info", "Blue"), ("neutral", "Gray")] %}
+                                    {% for color, color_label in [("success", "Green"), ("danger", "Red"), ("warning", "Amber"), ("info", "Blue"), ("neutral", "Gray"), ("purple", "Purple"), ("teal", "Teal"), ("orange", "Orange"), ("pink", "Pink"), ("indigo", "Indigo")] %}
                                     <option value="{{ color }}" {% if level.color == color %}selected{% endif %}>{{ color_label }}</option>
                                     {% endfor %}
                                 </select>
@@ -498,7 +498,7 @@
                                             <input type="hidden" name="status_key" value="{{ level.key }}" {% if not item.is_custom %}disabled{% endif %}>
                                             <input type="text" name="status_label" value="{{ level.label }}" required maxlength="60" placeholder="Status name" aria-label="Task Status name" {% if not item.is_custom %}disabled{% endif %}>
                                             <select name="status_color" aria-label="Task Status color" {% if not item.is_custom %}disabled{% endif %}>
-                                                {% for color, color_label in [("success", "Green"), ("danger", "Red"), ("warning", "Amber"), ("info", "Blue"), ("neutral", "Gray")] %}
+                                                {% for color, color_label in [("success", "Green"), ("danger", "Red"), ("warning", "Amber"), ("info", "Blue"), ("neutral", "Gray"), ("purple", "Purple"), ("teal", "Teal"), ("orange", "Orange"), ("pink", "Pink"), ("indigo", "Indigo")] %}
                                                 <option value="{{ color }}" {% if level.color == color %}selected{% endif %}>{{ color_label }}</option>
                                                 {% endfor %}
                                             </select>
@@ -536,6 +536,11 @@
                         <option value="warning">Amber</option>
                         <option value="info">Blue</option>
                         <option value="neutral" selected>Gray</option>
+                        <option value="purple">Purple</option>
+                        <option value="teal">Teal</option>
+                        <option value="orange">Orange</option>
+                        <option value="pink">Pink</option>
+                        <option value="indigo">Indigo</option>
                     </select>
                     <div class="criticality-row-controls">
                         <button type="button" class="secondary-button compact-button move-level-up" aria-label="Move level up" title="Move up">&uarr;</button>

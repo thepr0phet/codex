@@ -2,7 +2,7 @@
 
 Project plan. A self-hosted to-do list and points tracker. Completing tasks earns points, and common tasks can be logged in one tap. Points feed rechargeable dashboards. Two independent instances run: a Docker instance at home and a script instance at work (Windows). Multiple users per instance, no login, IP allow list for access control.
 
-Status: **Draft v0.40, named CODEX (Configurable Organizer for Daily Execution)**
+Status: **Draft v0.41, named CODEX (Configurable Organizer for Daily Execution)**
 
 **Approval gate:** the CSV column structure (5.8) is approved. The folder structure (Section 14) is approved.
 
@@ -270,7 +270,7 @@ Tasks are stored once per user in the canonical All Tasks collection. All Tasks 
 
 Lists are saved filters over All Tasks, stored per user as `lists/<list-id>.json`. A list has an immutable UUIDv4 ID and a non-empty name that is unique case-insensitively for that user. A task may appear in All Tasks and any number of Lists without being copied. Creating a task from a filtered List applies that List's filter. Existing per-list task membership migrates to tags, preserving the old views.
 
-Each task has an immutable UUIDv4 ID and the following initial fields: `task_name`, `project_id`, `assigned_user_id`, `urgency`, `status`, `blinders`, `notes`, `link`, tags, and custom attributes. Project defaults to the user's Default project. `assigned_user_id` defaults to `""` (Unassigned). Urgency (exposed in the UI as **Criticality** when enabled) values are `low`, `medium`, `high`, and `critical` (default `low`). Status defaults to `na`; instance-level intermediate statuses are configurable and Projects can override their names, order, and colors. N/A remains required, while Completed and Rejected are fixed terminal states. Custom intermediate states do not complete/reject tasks or create task outcomes. Blinders defaults to false; notes and link default to empty strings. Tags and custom attributes are retained but hidden/disabled by default, and can be enabled in the All Tasks or individual List settings.
+Each task has an immutable UUIDv4 ID and the following initial fields: `task_name`, `project_id`, `assigned_user_id`, `urgency`, `status`, `blinders`, `notes`, `link`, tags, and custom attributes. Project defaults to the user's Default project. `assigned_user_id` defaults to `""` (Unassigned). Urgency (exposed in the UI as **Criticality** when enabled) values are `low`, `medium`, `high`, and `critical` (default `low`). Status defaults to `na`; instance-level intermediate statuses are configurable and Projects can override their names, order, and colors. Status colors include gray, blue, amber, red, green, purple, teal, orange, pink, and indigo. N/A remains required, while Completed and Rejected are fixed terminal states. Custom intermediate states do not complete/reject tasks or create task outcomes. Blinders defaults to false; notes and link default to empty strings. Tags and custom attributes are retained but hidden/disabled by default, and can be enabled in the All Tasks or individual List settings.
 
 For the initial list backend, sections are derived from status in the order In Progress, N/A, On Hold. Within a section, sort by urgency Critical to Low, keeping insertion order for ties. Custom columns, section configuration, and sorting rules are deferred to Phase 7. Completion/rejection logging and undo behavior remain deferred to Phase 5.
 

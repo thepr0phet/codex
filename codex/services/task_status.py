@@ -4,7 +4,18 @@ import re
 from typing import Any
 
 
-STATUS_COLORS = ("neutral", "info", "warning", "danger", "success")
+STATUS_COLORS = (
+    "neutral",
+    "info",
+    "warning",
+    "danger",
+    "success",
+    "purple",
+    "teal",
+    "orange",
+    "pink",
+    "indigo",
+)
 TERMINAL_STATUS_LEVELS = (
     {"key": "completed", "label": "Completed", "color": "success"},
     {"key": "rejected", "label": "Rejected", "color": "danger"},

@@ -2191,6 +2191,14 @@ body {
     gap: 4px;
 }
 
+.task-status-level-row {
+    grid-template-columns: minmax(0, 1fr) 130px 160px;
+}
+
+.task-status-level-row .criticality-row-controls {
+    justify-content: flex-end;
+}
+
 .criticality-level-actions {
     display: flex;
     flex-wrap: wrap;
@@ -2304,6 +2312,31 @@ body {
     color: #fff;
 }
 
+.task-status-color-purple {
+    background: #7650a8;
+    color: #fff;
+}
+
+.task-status-color-teal {
+    background: #168b8b;
+    color: #fff;
+}
+
+.task-status-color-orange {
+    background: #e8872e;
+    color: #2d1b08;
+}
+
+.task-status-color-pink {
+    background: #d84e86;
+    color: #fff;
+}
+
+.task-status-color-indigo {
+    background: #4f5bd5;
+    color: #fff;
+}
+
 .task-status-current {
     display: inline-flex;
     align-items: center;
@@ -2319,10 +2352,6 @@ body {
     align-self: center;
     color: #697789;
     font-size: 0.75rem;
-}
-
-.task-status-level-row .criticality-row-controls {
-    gap: 5px;
 }
 
 .task-status-button[aria-pressed="true"] {

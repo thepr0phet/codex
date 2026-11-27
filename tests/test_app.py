@@ -1883,7 +1883,7 @@ class AppTestCase(unittest.TestCase):
             data={
                 "status_key": ["in_progress", "na", "on_hold", "awaiting_review"],
                 "status_label": ["In progress", "N/A", "On hold", "Awaiting review"],
-                "status_color": ["info", "neutral", "warning", "danger"],
+                "status_color": ["info", "neutral", "warning", "teal"],
             },
         )
         self.assertEqual(settings_response.status_code, 302)
@@ -1893,7 +1893,7 @@ class AppTestCase(unittest.TestCase):
                 "mode": "custom",
                 "status_key": ["na", "approval"],
                 "status_label": ["N/A", "Approval"],
-                "status_color": ["neutral", "success"],
+                "status_color": ["neutral", "purple"],
             },
         )
         self.assertEqual(project_response.status_code, 302)
@@ -1901,6 +1901,7 @@ class AppTestCase(unittest.TestCase):
         self.assertIn("Awaiting review", status_page)
         self.assertIn("Approval", status_page)
         self.assertIn("Completed and Rejected remain fixed terminal states", status_page)
+        self.assertIn('<option value="purple">Purple</option>', status_page)
 
         task = add_task(
             data_dir,
@@ -1918,7 +1919,7 @@ class AppTestCase(unittest.TestCase):
         self.assertEqual(saved["status"], "approval")
         status_view = self.client.get("/lists/all").get_data(as_text=True)
         self.assertIn('data-task-status="approval"', status_view)
-        self.assertIn("task-status-color-success", status_view)
+        self.assertIn("task-status-color-purple", status_view)
         self.assertEqual(
             read_csv_rows(
                 Path(data_dir) / "task-outcomes.csv",
