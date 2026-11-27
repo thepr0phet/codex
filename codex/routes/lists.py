@@ -332,10 +332,10 @@ def _create_task_for_list(
     weekdays: list[str] | None = None,
     day_of_month: str = "1",
 ) -> str:
-    if not schedule_action:
-        natural_schedule = parse_natural_task_schedule(task_name)
-        if natural_schedule:
-            task_name = natural_schedule["task_name"]
+    natural_schedule = parse_natural_task_schedule(task_name)
+    if natural_schedule:
+        task_name = natural_schedule["task_name"]
+        if not schedule_action:
             schedule_action = natural_schedule["schedule_action"]
             schedule_at = natural_schedule["schedule_at"]
             recurrence_kind = natural_schedule.get("recurrence_kind", recurrence_kind)
@@ -348,6 +348,8 @@ def _create_task_for_list(
             day_of_month = str(
                 natural_schedule.get("day_of_month", day_of_month)
             )
+        elif not schedule_at:
+            schedule_at = natural_schedule["schedule_at"]
     todo_list = get_list(data_dir, user_id, list_id)
     presets = (
         list_presets(data_dir)

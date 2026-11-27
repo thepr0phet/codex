@@ -337,6 +337,36 @@ class AppTestCase(unittest.TestCase):
         self.assertEqual(store["recurring_schedules"][0]["task_template"]["task_name"], "Review report")
         self.assertEqual(store["recurring_schedules"][0]["pattern"]["weekdays"], [0])
 
+    def test_schedule_once_uses_relative_task_phrase_when_date_field_is_blank(self):
+        from pathlib import Path
+        import time
+
+        from codex.services.projects import get_default_project_id
+        from codex.services.users import create_user
+        from codex.storage.json_store import read_json
+
+        data_dir = self.app.config["DATA_DIR"]
+        user = create_user(data_dir, "Eli")
+        project_id = get_default_project_id(data_dir, user["id"])
+        before_submit = time.time()
+        response = self.client.post(
+            "/lists/all/tasks",
+            data={
+                "task_name": "in 10 minutes fold blacks",
+                "project_id": project_id,
+                "schedule_action": "once",
+                "schedule_at": "",
+            },
+        )
+
+        self.assertEqual(response.status_code, 302)
+        self.assertIn("scheduled=once", response.headers["Location"])
+        store = read_json(Path(data_dir) / "users" / user["id"] / "tasks.json")
+        self.assertEqual(store["tasks"][0]["task_name"], "fold blacks")
+        seconds_until_scheduled = store["tasks"][0]["available_at"] - before_submit
+        self.assertGreaterEqual(seconds_until_scheduled, 9 * 60)
+        self.assertLessEqual(seconds_until_scheduled, 11 * 60)
+
     def test_list_task_routes_support_completion_undo_and_rejection(self):
         from codex.services.completion import finalize_expired_completions
         from codex.services.todo_lists import create_list, get_list
