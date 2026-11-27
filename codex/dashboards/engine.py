@@ -111,6 +111,10 @@ def dashboard_data(
         if isinstance(project_id, str) and project_id
     ]
     project_ids_set = set(project_ids)
+    project_filter_enabled = dashboard.get(
+        "project_filter_enabled",
+        bool(project_ids),
+    )
     time_range = dashboard.get("time_range", "all")
 
     point_rows = _latest_entries(
@@ -134,7 +138,7 @@ def dashboard_data(
     project_totals: dict[str, float] = {
         project["id"]: 0.0
         for project in projects
-        if not project_ids_set or project["id"] in project_ids_set
+        if not project_filter_enabled or project["id"] in project_ids_set
     }
     projects_by_id = {project["id"]: project for project in projects}
     daily_totals: dict[str, dict[str, float]] = {}
@@ -145,7 +149,7 @@ def dashboard_data(
         if not _in_time_range(row, time_range, now):
             continue
         project_id = resolve_entry_project_id(root, user_id, row)
-        if project_ids_set and project_id not in project_ids_set:
+        if project_filter_enabled and project_id not in project_ids_set:
             continue
         amount = _points(row)
         total += amount
@@ -182,7 +186,7 @@ def dashboard_data(
             "points": project_totals.get(project["id"], 0.0),
         }
         for project in projects
-        if not project_ids_set or project["id"] in project_ids_set
+        if not project_filter_enabled or project["id"] in project_ids_set
     ]
 
     return {
@@ -200,5 +204,6 @@ def dashboard_data(
         "projects": projects,
         "projects_by_id": projects_by_id,
         "selected_project_ids": project_ids,
+        "project_filter_enabled": project_filter_enabled,
         "time_range": time_range,
     }

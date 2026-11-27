@@ -31,13 +31,21 @@
                         <form action="/dashboards/{{ dashboard_id }}/settings" method="post" class="dashboard-section-menu">
                             <input type="hidden" name="setting" value="filters">
                             <input type="hidden" name="section_controls" value="true">
+                            <input type="hidden" name="project_filter_enabled" value="true">
                             <input type="hidden" name="time_range" value="{{ dashboard.time_range|default('all') }}">
-                            {% for project_id in dashboard.project_ids|default([]) %}
-                            <input type="hidden" name="project_ids" value="{{ project_id }}">
-                            {% endfor %}
-                            {% if not dashboard.project_ids|default([]) %}
-                            <input type="hidden" name="project_ids" value="">
-                            {% endif %}
+                            <fieldset class="dashboard-menu-projects">
+                                <legend>Count points from Projects</legend>
+                                {% for project in projects %}
+                                <label class="toggle-setting-row">
+                                    <input type="checkbox" name="project_ids" value="{{ project.id }}"
+                                        {% if not dashboard.project_filter_enabled|default(false) or project.id in dashboard.project_ids|default([]) %}checked{% endif %}>
+                                    {{ project.name }}
+                                </label>
+                                {% else %}
+                                <p>No Projects are available.</p>
+                                {% endfor %}
+                                <small>Unselected Projects are excluded. Selecting none counts no points.</small>
+                            </fieldset>
                             <strong>Dashboard sections</strong>
                             {% for key, label in [
                                 ("total", "Total points"),
@@ -59,7 +67,7 @@
                                     <option value="task" {% if dashboard.pie_group|default('project') == 'task' %}selected{% endif %}>Task type</option>
                                 </select>
                             </label>
-                            <button type="submit" class="text-button">Apply section settings</button>
+                            <button type="submit" class="text-button">Apply dashboard settings</button>
                         </form>
                         <form action="/dashboards/{{ dashboard_id }}/delete" method="post">
                             <button

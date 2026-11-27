@@ -118,6 +118,7 @@ def dashboard_detail(dashboard_id: str):
         abort(404)
     visibility = get_profile_settings(data_dir, user_id)
     data = dashboard_data(data_dir, user_id, dashboard, now=None)
+    projects = list_projects(data_dir, user_id)
     section_defaults = {
         "total": True,
         "recent": True,
@@ -134,6 +135,7 @@ def dashboard_detail(dashboard_id: str):
         dashboard=dashboard,
         dashboard_data=data,
         dashboard_sections=sections,
+        projects=projects,
     )
 
 
@@ -181,6 +183,10 @@ def update_dashboard_settings(dashboard_id: str):
                 user_id,
                 dashboard_id,
                 project_ids=request.form.getlist("project_ids"),
+                project_filter_enabled=request.form.get(
+                    "project_filter_enabled",
+                    "true",
+                ) == "true",
                 time_range=request.form.get("time_range", "all"),
                 pie_group=request.form.get("pie_group", "project"),
                 sections={

@@ -35,20 +35,18 @@
             {% set dashboard_sections = dashboard.sections|default({}) %}
             <input type="hidden" name="setting" value="filters">
             <input type="hidden" name="section_controls" value="true">
+            <input type="hidden" name="project_filter_enabled" value="true">
             <input type="hidden" name="return_to" value="{{ return_to }}">
             <fieldset class="dashboard-project-filter">
-                <legend>Projects</legend>
-                <label class="toggle-setting-row">
-                    <input type="checkbox" name="project_ids" value="" {% if not dashboard.project_ids|default([]) %}checked{% endif %}>
-                    All projects
-                </label>
+                <legend>Count points from Projects</legend>
                 {% for project in projects %}
                 <label class="toggle-setting-row">
                     <input type="checkbox" name="project_ids" value="{{ project.id }}"
-                        {% if project.id in dashboard.project_ids|default([]) %}checked{% endif %}>
+                        {% if not dashboard.project_filter_enabled|default(false) or project.id in dashboard.project_ids|default([]) %}checked{% endif %}>
                     {{ project.name }}
                 </label>
                 {% endfor %}
+                <small>Unselected Projects are excluded. Selecting none counts no points.</small>
             </fieldset>
             <label>
                 Time range
@@ -83,31 +81,6 @@
             </label>
             <button type="submit" class="secondary-button compact-button">Save filters</button>
         </form>
-        <script>
-            const dashboardProjectFilter = document.querySelector(
-                '[action="/dashboards/{{ dashboard.id }}/settings"] .dashboard-project-filter'
-            );
-            if (dashboardProjectFilter) {
-                const allCheckbox = dashboardProjectFilter.querySelector('input[value=""]');
-                const projectCheckboxes = dashboardProjectFilter.querySelectorAll(
-                    'input[name="project_ids"]:not([value=""])'
-                );
-                allCheckbox?.addEventListener("change", () => {
-                    if (allCheckbox.checked) {
-                        projectCheckboxes.forEach((checkbox) => {
-                            checkbox.checked = false;
-                        });
-                    }
-                });
-                projectCheckboxes.forEach((checkbox) => {
-                    checkbox.addEventListener("change", () => {
-                        if (checkbox.checked && allCheckbox) {
-                            allCheckbox.checked = false;
-                        }
-                    });
-                });
-            }
-        </script>
     </section>
 
     <section class="settings-card settings-card-danger">

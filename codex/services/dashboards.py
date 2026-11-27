@@ -4,6 +4,7 @@ from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
+from codex.services.projects import list_projects
 from codex.services.workspace import set_profile_visibility
 from codex.storage.json_store import read_json, update_json
 
@@ -96,6 +97,7 @@ def create_dashboard(
             "name": cleaned_name,
             "grid": [],
             "project_ids": [],
+            "project_filter_enabled": False,
             "time_range": "all",
             "sections": {
                 "total": True,
@@ -141,6 +143,7 @@ def update_dashboard_filters(
     dashboard_id: str,
     *,
     project_ids: list[str],
+    project_filter_enabled: bool = True,
     time_range: str,
     sections: dict[str, bool] | None = None,
     pie_group: str = "project",
@@ -156,6 +159,11 @@ def update_dashboard_filters(
         for project_id in project_ids
         if isinstance(project_id, str) and project_id
     ))
+    valid_project_ids = {
+        project["id"] for project in list_projects(data_dir, user_id)
+    }
+    if any(project_id not in valid_project_ids for project_id in cleaned_project_ids):
+        raise DashboardError("One or more selected Projects do not exist")
     updated: dict[str, Any] = {}
 
     def update(document: dict[str, Any]) -> dict[str, Any]:
@@ -170,6 +178,7 @@ def update_dashboard_filters(
         if dashboard is None:
             raise DashboardNotFoundError(f"Dashboard {dashboard_id!r} does not exist")
         dashboard["project_ids"] = cleaned_project_ids
+        dashboard["project_filter_enabled"] = bool(project_filter_enabled)
         dashboard["time_range"] = time_range
         defaults = {
             "total": True,

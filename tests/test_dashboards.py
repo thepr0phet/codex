@@ -144,6 +144,92 @@ class DashboardTestCase(unittest.TestCase):
         )[0]
         self.assertEqual(saved["project_ids"], [chores["id"]])
         self.assertEqual(saved["time_range"], "30d")
+        self.assertTrue(saved["project_filter_enabled"])
+
+    def test_dashboard_menu_selects_projects_and_excludes_unchecked_points(self):
+        chores = create_project(
+            self.temporary_directory.name,
+            self.user["id"],
+            "Chores",
+        )
+        work = create_project(
+            self.temporary_directory.name,
+            self.user["id"],
+            "Work",
+        )
+        dishes = create_preset(
+            self.temporary_directory.name,
+            "Dishes",
+            project_id=chores["id"],
+        )
+        report = create_preset(
+            self.temporary_directory.name,
+            "Report",
+            project_id=work["id"],
+        )
+        for task_name, points, preset in (
+            ("Dishes", 10, dishes),
+            ("Report", 25, report),
+        ):
+            log_points_entry(
+                self.temporary_directory.name,
+                user_id=self.user["id"],
+                task_name=task_name,
+                points=points,
+                source="preset",
+                preset_id=preset["id"],
+            )
+        dashboard = create_dashboard(
+            self.temporary_directory.name,
+            self.user["id"],
+            "Project filter menu",
+        )
+
+        page = self.client.get(f"/dashboards/{dashboard['id']}")
+        self.assertIn(b"Count points from Projects", page.data)
+        self.assertIn(chores["id"].encode(), page.data)
+        self.assertIn(work["id"].encode(), page.data)
+
+        response = self.client.post(
+            f"/dashboards/{dashboard['id']}/settings",
+            data={
+                "setting": "filters",
+                "section_controls": "true",
+                "project_filter_enabled": "true",
+                "project_ids": [chores["id"]],
+                "time_range": "all",
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+
+        saved = list_dashboards(
+            self.temporary_directory.name,
+            self.user["id"],
+        )[0]
+        self.assertEqual(saved["project_ids"], [chores["id"]])
+        self.assertTrue(saved["project_filter_enabled"])
+        filtered = dashboard_data(self.temporary_directory.name, self.user["id"], saved)
+        self.assertEqual(filtered["total_points"], 10)
+
+        self.client.post(
+            f"/dashboards/{dashboard['id']}/settings",
+            data={
+                "setting": "filters",
+                "section_controls": "true",
+                "project_filter_enabled": "true",
+                "time_range": "all",
+            },
+        )
+        saved_empty = list_dashboards(
+            self.temporary_directory.name,
+            self.user["id"],
+        )[0]
+        no_projects = dashboard_data(
+            self.temporary_directory.name,
+            self.user["id"],
+            saved_empty,
+        )
+        self.assertEqual(no_projects["total_points"], 0)
 
     def test_all_projects_dashboard_has_nonzero_project_totals(self):
         chores = create_project(

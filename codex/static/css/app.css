@@ -1918,6 +1918,18 @@ body {
     min-width: 220px;
 }
 
+.dashboard-menu-projects {
+    display: grid;
+    gap: 5px;
+    border: 0;
+    padding: 0;
+}
+
+.dashboard-menu-projects small,
+.dashboard-project-filter small {
+    color: #697789;
+}
+
 .dashboard-project-filter {
     display: grid;
     gap: 4px;

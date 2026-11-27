@@ -68,11 +68,11 @@ Do not ask about these. Make a sensible choice and keep moving. If it is notable
 
 Update this section every time work starts, changes, or stops. Only items actually being worked on belong here.
 
-**Current focus:** *Dashboard point counting and project filtering are in implementation. Remaining work includes completing the starter widget set, broader time/date coverage, and the remaining Phase 10/11 roadmap.*
+**Current focus:** *Dashboard project filters are now selectable in the dashboard `⋮` menu, with unchecked Projects excluded from all dashboard data.*
 
 | Feature | Plan section | Phase | Started | What is done | Next step | Blocked on |
 |---|---|---|---|---|---|---|
-| Dashboard point aggregation and Project filters | 6, 9 | 9 | 2026-11-27 | Fixed All-Projects totals, added task-outcome `project_id`, Project/time filters, section toggles, per-day/per-Project timechart, and project/task pie widgets; commit 63523b7 created | Verify server behavior and use GitHub credentials for push | GitHub push credentials |
+| Dashboard point aggregation and Project filters | 6, 9 | 9 | 2026-11-27 | Fixed All-Projects totals, added task-outcome `project_id`, Project/time filters, section toggles, per-day/per-Project timechart, and project/task pie widgets; dashboard menu now selects exactly which Projects count | Run focused tests, restart server, and commit/push | Approval to run tests/Git commands |
 
 **Rules for this table:**
 - Add a row when work on a feature starts. Remove the row (and update the feature board in section 4) when it is finished or paused.
@@ -191,6 +191,7 @@ Newest first. One short entry per work session: what was done, what was decided,
 
 | Date | Summary |
 |---|---|
+| 2026-11-27 | Added selectable Project checkboxes directly to each dashboard `⋮` menu. Checked Projects contribute data; unchecked Projects are excluded from totals, recent entries, timechart, and pie widgets. An empty selection produces zero points; initial dashboards continue to include all Projects. |
 | 2026-11-27 | Full suite passed with 109 tests. Commit `63523b7` (`Complete dashboard project widgets and filters`) was created after fixing All-Projects totals, adding task-outcome Project IDs, dashboard section toggles, per-day/per-Project timechart data, and project/task pie data. GitHub push remains blocked by missing HTTPS credentials. |
 | 2026-11-27 | Fixed All-Projects point totals, added `project_id` to task outcomes with legacy CSV migration, dashboard Project/time filters, `⋮`-menu section toggles, per-day/per-Project timechart, and project/task pie charts. |
 | 2026-11-27 | Verified the dashboard implementation with 107 passing tests and committed it as c40f105 (`Implement dashboard project point filters`). The push could not authenticate with GitHub (`could not read Username for 'https://github.com'`), so the commit remains local until credentials are available. |
