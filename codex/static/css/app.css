@@ -70,7 +70,8 @@ body {
 
 .nav-side-lists {
     grid-column: 3;
-    justify-content: flex-end;
+    justify-content: flex-start;
+    padding-left: 16px;
 }
 
 .nav-side .nav-links {
@@ -79,7 +80,7 @@ body {
 }
 
 .nav-side-lists .nav-links {
-    justify-content: flex-end;
+    justify-content: flex-start;
 }
 
 .nav-side-lists .top-actions {
@@ -436,6 +437,7 @@ body {
     min-width: 0;
     max-width: 1080px;
     width: 100%;
+    justify-self: center;
     padding: 32px;
 }
 
@@ -1572,6 +1574,123 @@ body {
     padding: 0 18px;
 }
 
+.task-create-actions {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.task-schedule-popover {
+    position: relative;
+}
+
+.task-schedule-trigger {
+    display: grid;
+    width: 42px;
+    height: 42px;
+    padding: 0;
+    place-items: center;
+    list-style: none;
+    cursor: pointer;
+}
+
+.task-schedule-trigger::-webkit-details-marker {
+    display: none;
+}
+
+.task-schedule-trigger svg {
+    width: 18px;
+    height: 18px;
+    fill: none;
+    stroke: currentColor;
+    stroke-linecap: round;
+    stroke-width: 1.8;
+}
+
+.task-schedule-menu {
+    position: absolute;
+    z-index: 30;
+    top: calc(100% + 8px);
+    right: 0;
+    display: grid;
+    width: min(360px, calc(100vw - 32px));
+    gap: 8px;
+    padding: 16px;
+    border: 1px solid #bac5d0;
+    border-radius: 10px;
+    background: #fff;
+    box-shadow: 0 12px 32px rgb(24 33 43 / 22%);
+}
+
+.task-schedule-menu > p {
+    margin: -4px 0 4px;
+    color: #526274;
+    font-size: 0.8rem;
+}
+
+.task-create-form .task-schedule-menu input,
+.task-create-form .task-schedule-menu select {
+    width: 100%;
+    min-width: 0;
+    min-height: 38px;
+    flex: none;
+}
+
+.task-recurrence-fields[hidden] {
+    display: none;
+}
+
+.task-weekday-fields {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 5px 10px;
+    margin: 0;
+    padding: 8px 10px;
+    border: 1px solid #d5dce3;
+    border-radius: 8px;
+}
+
+.task-weekday-fields legend {
+    padding: 0 4px;
+}
+
+.task-weekday-fields label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.85rem;
+}
+
+.task-create-form .task-weekday-fields input[type="checkbox"] {
+    width: 16px;
+    min-height: 16px;
+    flex: 0 0 auto;
+}
+
+.task-schedule-menu small {
+    color: #526274;
+}
+
+.task-schedule-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 4px;
+}
+
+.task-create-form .task-schedule-actions button {
+    min-height: 38px;
+}
+
+.task-recurring-badge {
+    border-radius: 999px;
+    padding: 2px 7px;
+    background: #e8eff8;
+    color: #355a81;
+    font-size: 0.7rem;
+    font-weight: 700;
+}
+
 .task-create-extra {
     display: grid;
     max-width: 540px;
@@ -2196,7 +2315,7 @@ body {
 }
 
 .task-status-level-row .criticality-row-controls {
-    justify-content: flex-end;
+    justify-content: flex-start;
 }
 
 .criticality-level-actions {
@@ -2355,13 +2474,12 @@ body {
 }
 
 .task-status-button[aria-pressed="true"] {
-    outline: 2px solid #18212b;
-    outline-offset: 2px;
+    box-shadow: inset 0 0 0 2px #18212b;
 }
 
 .task-status-button:focus-visible {
-    outline: 2px solid #18212b;
-    outline-offset: 3px;
+    outline: none;
+    box-shadow: inset 0 0 0 3px #18212b;
 }
 
 .custom-select--task-status-select {
@@ -2704,6 +2822,10 @@ body {
     .nav-side-dashboards,
     .nav-side-lists {
         grid-column: auto;
+    }
+
+    .nav-side-lists {
+        padding-left: 0;
     }
 
     .nav-links {

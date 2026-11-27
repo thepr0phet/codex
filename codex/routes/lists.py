@@ -40,6 +40,13 @@ from codex.services.todo_lists import (
     update_task,
     undo_clear_blinders,
 )
+from codex.services.task_schedules import (
+    TaskScheduleError,
+    create_recurring_task_schedule,
+    normalize_recurrence_pattern,
+    parse_schedule_at,
+    stop_recurring_task_schedule,
+)
 from codex.services.users import list_users
 from codex.services.workspace import (
     get_active_user_id,
@@ -316,6 +323,12 @@ def _create_task_for_list(
     project_id: str = "",
     assigned_user_id: str | None = None,
     urgency: str | None = None,
+    schedule_action: str = "",
+    schedule_at: str = "",
+    recurrence_kind: str = "interval",
+    interval_days: str = "1",
+    weekdays: list[str] | None = None,
+    day_of_month: str = "1",
 ) -> None:
     todo_list = get_list(data_dir, user_id, list_id)
     presets = (
@@ -325,18 +338,53 @@ def _create_task_for_list(
     )
     min_score = get_instance_settings(data_dir)["matcher_min_score"]
     suggested_preset = suggest_preset(task_name, presets, minimum_score=min_score)
-    add_task(
+    task_options = {
+        "urgency": urgency,
+        "tags": tags,
+        "attributes": attributes,
+        "project_id": project_id or None,
+        "assigned_user_id": assigned_user_id,
+        "preset_id": suggested_preset["id"] if suggested_preset else "",
+    }
+    if not schedule_action:
+        add_task(data_dir, user_id, list_id, task_name, **task_options)
+        return
+    scheduled_at = parse_schedule_at(schedule_at)
+    if schedule_action == "once":
+        add_task(
+            data_dir,
+            user_id,
+            list_id,
+            task_name,
+            available_at=scheduled_at,
+            **task_options,
+        )
+        return
+    if schedule_action != "recurring":
+        raise TaskScheduleError("Choose whether this task should appear once or repeat")
+    pattern = normalize_recurrence_pattern(
+        recurrence_kind,
+        start_at=scheduled_at,
+        interval_days=interval_days,
+        weekdays=weekdays,
+        day_of_month=day_of_month,
+    )
+    create_recurring_task_schedule(
         data_dir,
         user_id,
         list_id,
         task_name,
-        urgency=urgency,
-        tags=tags,
-        attributes=attributes,
-        project_id=project_id or None,
-        assigned_user_id=assigned_user_id,
-        preset_id=suggested_preset["id"] if suggested_preset else "",
+        start_at=scheduled_at,
+        pattern=pattern,
+        **task_options,
     )
+
+
+def _scheduled_task_redirect(location: str, action: str) -> str:
+    if action not in {"once", "recurring"}:
+        return location
+    separator = "&" if "?" in location else "?"
+    return f"{location}{separator}scheduled={action}"
 
 
 @lists_bp.post("/lists/all/tasks")
@@ -359,10 +407,16 @@ def create_task_from_all_tasks():
                 else None
             ),
             urgency=request.form.get("urgency") or None,
+            schedule_action=request.form.get("schedule_action", ""),
+            schedule_at=request.form.get("schedule_at", ""),
+            recurrence_kind=request.form.get("recurrence_kind", "interval"),
+            interval_days=request.form.get("interval_days", "1"),
+            weekdays=request.form.getlist("weekdays"),
+            day_of_month=request.form.get("day_of_month", "1"),
         )
     except TodoListNotFoundError as error:
         abort(404, str(error))
-    except TodoListError as error:
+    except (TodoListError, TaskScheduleError) as error:
         abort(400, str(error))
     return_project_id = request.form.get("return_project_id", "").strip()
     if return_project_id:
@@ -370,9 +424,14 @@ def create_task_from_all_tasks():
             get_project(data_dir, user_id, return_project_id)
         except ProjectError:
             return_project_id = ""
-    if return_project_id:
-        return redirect(f"/lists/all?project_id={return_project_id}")
-    return redirect("/lists/all")
+    location = (
+        f"/lists/all?project_id={return_project_id}"
+        if return_project_id
+        else "/lists/all"
+    )
+    return redirect(
+        _scheduled_task_redirect(location, request.form.get("schedule_action", ""))
+    )
 
 
 @lists_bp.post("/lists/<list_id>/tasks")
@@ -395,19 +454,45 @@ def create_task_route(list_id: str):
                 else None
             ),
             urgency=request.form.get("urgency") or None,
+            schedule_action=request.form.get("schedule_action", ""),
+            schedule_at=request.form.get("schedule_at", ""),
+            recurrence_kind=request.form.get("recurrence_kind", "interval"),
+            interval_days=request.form.get("interval_days", "1"),
+            weekdays=request.form.getlist("weekdays"),
+            day_of_month=request.form.get("day_of_month", "1"),
         )
+    except TodoListNotFoundError as error:
+        abort(404, str(error))
+    except (TodoListError, TaskScheduleError) as error:
+        abort(400, str(error))
+    if list_id == ALL_TASKS_ID:
+        location = _all_tasks_return_location(
+            data_dir,
+            user_id,
+            request.form.get("return_project_id", "").strip(),
+        )
+    else:
+        location = f"/lists/{list_id}"
+    return redirect(
+        _scheduled_task_redirect(location, request.form.get("schedule_action", ""))
+    )
+
+
+@lists_bp.post("/lists/<list_id>/schedules/<schedule_id>/stop")
+def stop_recurring_schedule_route(list_id: str, schedule_id: str):
+    data_dir, user_id = _context()
+    if user_id is None:
+        abort(400, "No active user")
+    try:
+        get_list(data_dir, user_id, list_id)
+        stop_recurring_task_schedule(data_dir, user_id, schedule_id)
     except TodoListNotFoundError as error:
         abort(404, str(error))
     except TodoListError as error:
         abort(400, str(error))
+    return_project_id = request.form.get("return_project_id", "").strip()
     if list_id == ALL_TASKS_ID:
-        return redirect(
-            _all_tasks_return_location(
-                data_dir,
-                user_id,
-                request.form.get("return_project_id", "").strip(),
-            )
-        )
+        return redirect(_all_tasks_return_location(data_dir, user_id, return_project_id))
     return redirect(f"/lists/{list_id}")
 
 

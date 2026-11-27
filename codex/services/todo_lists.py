@@ -3,6 +3,8 @@
 from collections.abc import Callable
 import math
 from pathlib import Path
+import re
+import time
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -414,21 +416,37 @@ def _task_view(
 ) -> dict[str, Any]:
     filter_rule = document.get("filter")
     all_pending = tasks_document["pending_completions"]
+    active_schedule_ids = {
+        schedule["id"]
+        for schedule in tasks_document.get("recurring_schedules", [])
+        if schedule["active"]
+    }
+    now = time.time()
     tasks = [
-        dict(task)
+        {
+            **task,
+            "recurring_schedule_active": (
+                task.get("recurring_schedule_id") in active_schedule_ids
+            ),
+        }
         for task in tasks_document["tasks"]
-        if filter_rule is None
-        or _task_matches_filter(
-            {
-                **task,
-                "status": all_pending.get(task["id"], {}).get(
-                    "previous_status",
-                    task["status"],
+        if (
+            task.get("available_at", 0) <= now
+            and (
+                filter_rule is None
+                or _task_matches_filter(
+                    {
+                        **task,
+                        "status": all_pending.get(task["id"], {}).get(
+                            "previous_status",
+                            task["status"],
+                        )
+                        if task["id"] in all_pending
+                        else task["status"],
+                    },
+                    filter_rule,
                 )
-                if task["id"] in all_pending
-                else task["status"],
-            },
-            filter_rule,
+            )
         )
     ]
     task_ids = {task["id"] for task in tasks}
@@ -471,7 +489,7 @@ def _ensure_task_model(data_dir: Path, user_id: str) -> None:
                 raise TodoListError(f"Missing canonical task store in {profile_dir}")
             tasks_document = read_json(tasks_path)
             _validate_tasks_document(tasks_document, tasks_path)
-            if tasks_document["schema_version"] < 4:
+            if tasks_document["schema_version"] < 5:
                 def migrate_tasks(document: dict[str, Any]) -> dict[str, Any]:
                     if document["schema_version"] == 1:
                         for task in document["tasks"]:
@@ -482,7 +500,8 @@ def _ensure_task_model(data_dir: Path, user_id: str) -> None:
                         document["schema_version"] = 3
                     for task in document["tasks"]:
                         task.setdefault("assigned_user_id", "")
-                    document["schema_version"] = 4
+                    document.setdefault("recurring_schedules", [])
+                    document["schema_version"] = 5
                     _validate_tasks_document(document, tasks_path)
                     return document
 
@@ -538,11 +557,14 @@ def _ensure_task_model(data_dir: Path, user_id: str) -> None:
                 pending[task_id] = action
 
         tasks_document = {
-            "schema_version": 4,
+            "schema_version": 5,
             "tasks": list(tasks_by_id.values()),
             "pending_completions": pending,
             "blinders_undo_task_ids": list(
                 tasks_document.get("blinders_undo_task_ids", [])
+            ),
+            "recurring_schedules": list(
+                tasks_document.get("recurring_schedules", [])
             ),
         }
         _validate_tasks_document(tasks_document, tasks_path)
@@ -569,12 +591,15 @@ def _ensure_task_model(data_dir: Path, user_id: str) -> None:
 
 def _validate_tasks_document(document: dict[str, Any], path: Path) -> None:
     version = document.get("schema_version")
-    if type(version) is not int or version not in {1, 2, 3, 4}:
+    if type(version) is not int or version not in {1, 2, 3, 4, 5}:
         raise TodoListError(f"Invalid canonical task store in {path}")
     tasks = document.get("tasks")
     pending = document.get("pending_completions", {})
     if not isinstance(tasks, list) or not isinstance(pending, dict):
         raise TodoListError(f"Invalid canonical task store in {path}")
+    schedules = document.get("recurring_schedules", [])
+    if version >= 5 and not isinstance(schedules, list):
+        raise TodoListError(f"Invalid recurring task schedules in {path}")
     blinders_undo_task_ids = document.get("blinders_undo_task_ids", [])
     if version >= 3 and (
         not isinstance(blinders_undo_task_ids, list)
@@ -589,6 +614,54 @@ def _validate_tasks_document(document: dict[str, Any], path: Path) -> None:
         _validate_task(task, task_ids, path)
         if version >= 2 and not _is_uuid4(task.get("project_id")):
             raise TodoListError(f"Invalid task project in {path}")
+    schedule_ids: set[str] = set()
+    for schedule in schedules:
+        if (
+            not isinstance(schedule, dict)
+            or not _is_uuid4(schedule.get("id"))
+            or schedule["id"] in schedule_ids
+            or type(schedule.get("active")) is not bool
+            or type(schedule.get("next_run_at")) not in (int, float)
+            or not math.isfinite(schedule["next_run_at"])
+            or not isinstance(schedule.get("task_template"), dict)
+            or not isinstance(schedule.get("pattern"), dict)
+        ):
+            raise TodoListError(f"Invalid recurring task schedule in {path}")
+        template = dict(schedule["task_template"])
+        if not _is_uuid4(template.get("project_id")):
+            raise TodoListError(f"Invalid recurring task project in {path}")
+        template["id"] = str(uuid4())
+        _validate_task(template, set(), path)
+        pattern = schedule["pattern"]
+        kind = pattern.get("kind")
+        if (
+            not isinstance(kind, str)
+            or kind not in {"interval", "daily", "weekly", "monthly"}
+            or not isinstance(pattern.get("time"), str)
+            or re.fullmatch(r"(?:[01]\d|2[0-3]):[0-5]\d", pattern["time"]) is None
+        ):
+            raise TodoListError(f"Invalid recurring task pattern in {path}")
+        if kind == "interval" and (
+            type(pattern.get("interval_days")) is not int
+            or not 1 <= pattern["interval_days"] <= 365
+        ):
+            raise TodoListError(f"Invalid recurring task interval in {path}")
+        if kind == "weekly" and (
+            not isinstance(pattern.get("weekdays"), list)
+            or not pattern["weekdays"]
+            or any(
+                type(day) is not int or not 0 <= day <= 6
+                for day in pattern["weekdays"]
+            )
+            or len(pattern["weekdays"]) != len(set(pattern["weekdays"]))
+        ):
+            raise TodoListError(f"Invalid recurring task weekdays in {path}")
+        if kind == "monthly" and (
+            type(pattern.get("day_of_month")) is not int
+            or not 1 <= pattern["day_of_month"] <= 31
+        ):
+            raise TodoListError(f"Invalid recurring task month day in {path}")
+        schedule_ids.add(schedule["id"])
     for task_id, action in pending.items():
         if (
             task_id not in task_ids
@@ -639,6 +712,15 @@ def _validate_task(task: dict[str, Any], task_ids: set[str], path: Path) -> None
         raise TodoListError(f"Invalid task assigned user ID in {path}")
     if "mapping_enabled" in task and type(task["mapping_enabled"]) is not bool:
         raise TodoListError(f"Invalid task mapping setting in {path}")
+    if "available_at" in task and (
+        type(task["available_at"]) not in (int, float)
+        or not math.isfinite(task["available_at"])
+    ):
+        raise TodoListError(f"Invalid task scheduled time in {path}")
+    if "recurring_schedule_id" in task and not _is_uuid4(
+        task["recurring_schedule_id"]
+    ):
+        raise TodoListError(f"Invalid recurring schedule reference in {path}")
     task_ids.add(task["id"])
 
 
@@ -842,7 +924,7 @@ def delete_list(data_dir: str | Path, user_id: str, list_id: str) -> None:
     )
 
 
-def add_task(
+def _build_task(
     data_dir: str | Path,
     user_id: str,
     list_id: str,
@@ -859,7 +941,7 @@ def add_task(
     project_id: str | None = None,
     assigned_user_id: str | None = None,
 ) -> dict[str, Any]:
-    """Add a task to All Tasks, applying a saved view's filter and defaults when selected."""
+    """Build and validate a task using a view's filter and defaults."""
     cleaned_name = _clean_text(task_name, "Task name")
     normalized_status = _normalize_status(status)
     if type(blinders) is not bool:
@@ -941,6 +1023,52 @@ def add_task(
         data_dir, user_id, task["project_id"], task["urgency"]
     )
     _validate_task(task, set(), Path("new task"))
+    return task
+
+
+def add_task(
+    data_dir: str | Path,
+    user_id: str,
+    list_id: str,
+    task_name: str,
+    *,
+    urgency: str | None = None,
+    status: str = "na",
+    blinders: bool = False,
+    notes: str = "",
+    link: str = "",
+    tags: str | list[str] = "",
+    attributes: str | dict[str, str] | None = None,
+    preset_id: str = "",
+    project_id: str | None = None,
+    assigned_user_id: str | None = None,
+    available_at: float | None = None,
+) -> dict[str, Any]:
+    """Add a task to All Tasks, applying a saved view's filter and defaults when selected."""
+    task = _build_task(
+        data_dir,
+        user_id,
+        list_id,
+        task_name,
+        urgency=urgency,
+        status=status,
+        blinders=blinders,
+        notes=notes,
+        link=link,
+        tags=tags,
+        attributes=attributes,
+        preset_id=preset_id,
+        project_id=project_id,
+        assigned_user_id=assigned_user_id,
+    )
+    if available_at is not None:
+        if (
+            type(available_at) not in (int, float)
+            or not math.isfinite(available_at)
+        ):
+            raise TodoListError("Scheduled time must be a finite timestamp")
+        task["available_at"] = float(available_at)
+        _validate_task(task, set(), Path("scheduled task"))
     update_tasks_document(
         data_dir,
         user_id,
@@ -1121,6 +1249,10 @@ def reassign_project_tasks(
             if task["project_id"] == source_project_id:
                 task["project_id"] = destination_project_id
                 moved += 1
+        for schedule in document.get("recurring_schedules", []):
+            template = schedule["task_template"]
+            if template["project_id"] == source_project_id:
+                template["project_id"] = destination_project_id
         return document
 
     update_tasks_document(data_dir, user_id, apply)

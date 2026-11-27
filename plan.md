@@ -2,7 +2,7 @@
 
 Project plan. A self-hosted to-do list and points tracker. Completing tasks earns points, and common tasks can be logged in one tap. Points feed rechargeable dashboards. Two independent instances run: a Docker instance at home and a script instance at work (Windows). Multiple users per instance, no login, IP allow list for access control.
 
-Status: **Draft v0.41, named CODEX (Configurable Organizer for Daily Execution)**
+Status: **Draft v0.42, named CODEX (Configurable Organizer for Daily Execution)**
 
 **Approval gate:** the CSV column structure (5.8) is approved. The folder structure (Section 14) is approved.
 
@@ -270,7 +270,7 @@ Tasks are stored once per user in the canonical All Tasks collection. All Tasks 
 
 Lists are saved filters over All Tasks, stored per user as `lists/<list-id>.json`. A list has an immutable UUIDv4 ID and a non-empty name that is unique case-insensitively for that user. A task may appear in All Tasks and any number of Lists without being copied. Creating a task from a filtered List applies that List's filter. Existing per-list task membership migrates to tags, preserving the old views.
 
-Each task has an immutable UUIDv4 ID and the following initial fields: `task_name`, `project_id`, `assigned_user_id`, `urgency`, `status`, `blinders`, `notes`, `link`, tags, and custom attributes. Project defaults to the user's Default project. `assigned_user_id` defaults to `""` (Unassigned). Urgency (exposed in the UI as **Criticality** when enabled) values are `low`, `medium`, `high`, and `critical` (default `low`). Status defaults to `na`; instance-level intermediate statuses are configurable and Projects can override their names, order, and colors. Status colors include gray, blue, amber, red, green, purple, teal, orange, pink, and indigo. N/A remains required, while Completed and Rejected are fixed terminal states. Custom intermediate states do not complete/reject tasks or create task outcomes. Blinders defaults to false; notes and link default to empty strings. Tags and custom attributes are retained but hidden/disabled by default, and can be enabled in the All Tasks or individual List settings.
+Each task has an immutable UUIDv4 ID and the following initial fields: `task_name`, `project_id`, `assigned_user_id`, `urgency`, `status`, `blinders`, `notes`, `link`, tags, and custom attributes. Project defaults to the user's Default project. `assigned_user_id` defaults to `""` (Unassigned). Urgency (exposed in the UI as **Criticality** when enabled) values are `low`, `medium`, `high`, and `critical` (default `low`). Status defaults to `na`; instance-level intermediate statuses are configurable and Projects can override their names, order, and colors. Status colors include gray, blue, amber, red, green, purple, teal, orange, pink, and indigo. N/A remains required, while Completed and Rejected are fixed terminal states. Custom intermediate states do not complete/reject tasks or create task outcomes. Tasks may have a future `available_at` time so they remain hidden until scheduled. Blinders defaults to false; notes and link default to empty strings. Tags and custom attributes are retained but hidden/disabled by default, and can be enabled in the All Tasks or individual List settings.
 
 For the initial list backend, sections are derived from status in the order In Progress, N/A, On Hold. Within a section, sort by urgency Critical to Low, keeping insertion order for ties. Custom columns, section configuration, and sorting rules are deferred to Phase 7. Completion/rejection logging and undo behavior remain deferred to Phase 5.
 
@@ -328,10 +328,12 @@ Users can add, remove, and rename columns and options. Column types: text, numbe
 
 ### 7.7 Task reminders
 
-- A task can be scheduled to appear in its task views either once or on a recurring schedule.
-- Scheduled appearances work with the canonical All Tasks collection and its saved filtered Lists.
-- Reminder schedules control when a task becomes available in the list; they are separate from the sanity-check break reminder (5.6).
-- Recurrence options and how completing an occurrence affects the next one must be defined before implementation.
+- From All Tasks or any saved List, the task creation bar can add a task immediately, schedule it to appear once, or create a recurring task schedule.
+- One-time tasks are saved immediately in the canonical task collection with a future availability time and stay hidden from task views until that time.
+- Recurring schedules create a new task at each occurrence. They support every N days, daily, selected weekdays, and monthly on a selected date; shorter months use their final day. Each occurrence is a distinct task.
+- Completing or rejecting an occurrence does not change the schedule. The next occurrence is created at its scheduled time even if earlier occurrences remain open.
+- Schedule times use the server/instance local timezone. If the application was offline across multiple occurrences, it creates one task for the latest missed time and resumes at the next future occurrence.
+- Recurring schedules can be stopped from a generated task's actions menu. Scheduled visibility works with All Tasks and saved filtered Lists and is separate from the sanity-check break reminder (5.6).
 
 ---
 
@@ -357,6 +359,7 @@ Stored in `settings.json`.
 - The top bar stays visible while scrolling; the current page is indicated by a text-color change only.
 - The top bar contains CODEX, the user's visible dashboards and Lists, a flexible divider, Assets, Log Points, Settings, and the profile control.
 - Per-user navigation settings can optionally show a divider fixed at the horizontal center of the top bar between Dashboards and Lists and save a drag-and-drop ordering of visible Dashboards and Lists.
+- In the split layout, Lists are left-aligned on the right half with a visible inset after the centered divider; navigation groups must not touch the divider.
 - Assets combines Projects, Users, Dashboards, and Lists, in that order. The root route opens Assets; Overview is removed.
 - The Log Points navigation link is immediately left of Settings.
 - Feedback: log and complete sound toggles (`log_sound_enabled`, `complete_sound_enabled`), animation delay (`log_animation_delay_ms`, default 750 ms / 0.75 s), undo window (`undo_window_seconds`, default 3 s), and auto-matcher minimum score (`matcher_min_score`, default 0.4). (Custom WAV uploads and bullet-mode log animation are deferred to Phase 11.)
@@ -371,6 +374,7 @@ A dedicated settings page in the web app organized with a large left navigation 
 - **Workspace:** *General & Profiles* (users create/switch/rename, IP-to-user mappings, setup flag, instance info), *Lists and Dashboards* (configure every existing List, All Tasks, and Dashboard using the exact same settings as their `⋮` menus and dedicated settings pages), *Blinders*, *User Assignment* (off by default), *Task Criticality* (off by default; includes instance default levels and per-project overrides), and *Task Status* (availability at instance/List/Project scope plus configurable ordered, colored intermediate levels and per-Project overrides).
 - **Points & Tracker:** *Task Types*, *Matching & Completion* (undo window, matcher threshold, animation delay, sound toggles & previews), and *Sanity Check*.
 - **System:** *Access & Network* (host-only vs allow-list mode, IP/CIDR allow list) and *Backups & Data* (backup, export, restore).
+- Center the Settings content column within the available space to the right of the fixed category sidebar, while retaining its readable maximum width.
 - Per-list and per-dashboard settings are reachable from each view's `⋮` menu, its own settings page, and **Settings → Lists and Dashboards**.
 - Themes, custom fonts, density, background images, and per-section reset remain deferred to Phase 11.
 - It works well on a phone.

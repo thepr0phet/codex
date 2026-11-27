@@ -346,7 +346,7 @@ class TodoListServiceTestCase(unittest.TestCase):
         )
         self.assertEqual(list_tasks(self.data_dir, self.user["id"], assigned_view["id"]), [])
 
-        # Legacy schema v3 task store migrates to v4 with assigned_user_id defaulting to "".
+        # Legacy schema v3 task stores migrate to v5 with scheduled-task support.
         task_store = self.data_dir / "users" / self.user["id"] / "tasks.json"
         document = read_json(task_store)
         document["schema_version"] = 3
@@ -356,7 +356,7 @@ class TodoListServiceTestCase(unittest.TestCase):
 
         migrated = get_list(self.data_dir, self.user["id"], "all")["tasks"][0]
         self.assertEqual(migrated["assigned_user_id"], "")
-        self.assertEqual(read_json(task_store)["schema_version"], 4)
+        self.assertEqual(read_json(task_store)["schema_version"], 5)
 
     def test_concurrent_duplicate_list_creations_only_create_one(self):
         barrier = threading.Barrier(2)

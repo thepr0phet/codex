@@ -258,6 +258,11 @@
                 {% endif %}
             </div>
         </div>
+        {% if request.args.get("scheduled") == "once" %}
+        <p class="notice success" role="status">Task scheduled. It will appear in its task views at the selected time.</p>
+        {% elif request.args.get("scheduled") == "recurring" %}
+        <p class="notice success" role="status">Recurring task schedule saved.</p>
+        {% endif %}
         {% if not is_blinders_view and projects %}
             {% set create_target = "/lists/all/tasks" if is_all_tasks else "/lists/" ~ list_id ~ "/tasks" %}
         <form action="{{ create_target }}" method="post" class="task-create-form {% if is_all_tasks %}task-create-form-all{% endif %}">
@@ -295,7 +300,49 @@
                     {% endfor %}
                 </select>
                 {% endif %}
-                <button type="submit" class="primary-button">Add task</button>
+                <div class="task-create-actions">
+                    <button type="submit" class="primary-button">Add task</button>
+                    <details class="task-schedule-popover">
+                        <summary class="secondary-button task-schedule-trigger" aria-label="Schedule task" title="Schedule task">
+                            <svg viewBox="0 0 20 20" aria-hidden="true">
+                                <circle cx="10" cy="10" r="7.5"></circle>
+                                <path d="M10 5.5v4.8l3.2 1.8"></path>
+                            </svg>
+                        </summary>
+                        <div class="task-schedule-menu">
+                            <strong>Schedule task</strong>
+                            <p>Times use this instance's local timezone.</p>
+                            <label for="new-task-schedule-at">First appearance</label>
+                            <input id="new-task-schedule-at" type="datetime-local" name="schedule_at">
+                            <label for="new-task-recurrence-kind">Repeat pattern</label>
+                            <select id="new-task-recurrence-kind" name="recurrence_kind" class="task-recurrence-kind">
+                                <option value="interval">Every N days</option>
+                                <option value="daily">Every day</option>
+                                <option value="weekly">Selected weekdays</option>
+                                <option value="monthly">Monthly on a date</option>
+                            </select>
+                            <div class="task-recurrence-fields" data-recurrence-kind="interval">
+                                <label for="new-task-interval-days">Interval in days</label>
+                                <input id="new-task-interval-days" type="number" name="interval_days" min="1" max="365" value="1">
+                            </div>
+                            <fieldset class="task-recurrence-fields task-weekday-fields" data-recurrence-kind="weekly">
+                                <legend>Repeat on</legend>
+                                {% for weekday, label in [(0, "Monday"), (1, "Tuesday"), (2, "Wednesday"), (3, "Thursday"), (4, "Friday"), (5, "Saturday"), (6, "Sunday")] %}
+                                <label><input type="checkbox" name="weekdays" value="{{ weekday }}"> {{ label }}</label>
+                                {% endfor %}
+                            </fieldset>
+                            <div class="task-recurrence-fields" data-recurrence-kind="monthly">
+                                <label for="new-task-day-of-month">Day of month</label>
+                                <input id="new-task-day-of-month" type="number" name="day_of_month" min="1" max="31" value="1">
+                                <small>Shorter months use their last day.</small>
+                            </div>
+                            <div class="task-schedule-actions">
+                                <button type="submit" name="schedule_action" value="once" class="secondary-button">Schedule once</button>
+                                <button type="submit" name="schedule_action" value="recurring" class="primary-button">Schedule repeating</button>
+                            </div>
+                        </div>
+                    </details>
+                </div>
             </div>
             {% if tags_enabled or attributes_enabled %}
             <details class="task-create-extra">
@@ -328,6 +375,9 @@
                 <div class="task-main">
                     <div class="task-title-row">
                         <h2>{{ task.task_name }}</h2>
+                        {% if task.recurring_schedule_active %}
+                        <span class="task-recurring-badge">Repeating</span>
+                        {% endif %}
                         <p class="task-project-name">{{ task.project_name }}</p>
                         {% if task.blinders_allowed %}
                         <form action="/lists/{{ task.list_id or list_id }}/tasks/{{ task.id }}/blinders" method="post" class="task-blinders-form">
@@ -482,6 +532,14 @@
                             {% endif %}
                             <button type="submit" class="text-button">Save task details</button>
                         </form>
+                        {% if task.recurring_schedule_active %}
+                        <form action="/lists/{{ task.list_id or list_id }}/schedules/{{ task.recurring_schedule_id }}/stop" method="post">
+                            {% if is_project_view %}
+                            <input type="hidden" name="return_project_id" value="{{ selected_project_id }}">
+                            {% endif %}
+                            <button type="submit" class="text-button danger-button">Stop recurring task</button>
+                        </form>
+                        {% endif %}
                         {% if task.pending_completion %}
                         <form action="/lists/{{ task.list_id or list_id }}/tasks/{{ task.id }}/undo" method="post" class="task-undo-form">
                             {% if is_project_view %}
@@ -581,6 +639,19 @@
     <script>
         const COMPLETE_SOUND_ENABLED = {{ 'true' if complete_sound_enabled is not defined or complete_sound_enabled else 'false' }};
         const UNDO_WINDOW_LABEL = "{{ undo_window_seconds|int if undo_window_seconds is defined and undo_window_seconds == undo_window_seconds|int else undo_window_seconds|default(3) }}";
+        document.querySelectorAll(".task-recurrence-kind").forEach((select) => {
+            const updateRecurrenceFields = () => {
+                document.querySelectorAll("[data-recurrence-kind]").forEach((field) => {
+                    const active = field.dataset.recurrenceKind === select.value;
+                    field.hidden = !active;
+                    field.querySelectorAll("input").forEach((input) => {
+                        input.disabled = !active;
+                    });
+                });
+            };
+            select.addEventListener("change", updateRecurrenceFields);
+            updateRecurrenceFields();
+        });
         const CompletionAudioContext =
             window.AudioContext || window.webkitAudioContext;
         let completionAudioContext;

@@ -211,6 +211,72 @@ class AppTestCase(unittest.TestCase):
         self.assertIn(f'action="/lists/{todo_list["id"]}/delete"', page)
         self.assertIn("Delete this saved filter?", page)
 
+    def test_task_creation_supports_one_time_and_recurring_schedules(self):
+        from datetime import datetime, timedelta
+
+        from codex.services.projects import get_default_project_id
+        from codex.services.todo_lists import get_list
+        from codex.services.users import create_user
+        from codex.storage.json_store import read_json
+
+        data_dir = self.app.config["DATA_DIR"]
+        user = create_user(data_dir, "Eli")
+        project_id = get_default_project_id(data_dir, user["id"])
+        page = self.client.get("/lists/all").get_data(as_text=True)
+        self.assertIn('aria-label="Schedule task"', page)
+        self.assertIn("Schedule once", page)
+        self.assertIn("Schedule repeating", page)
+        self.assertIn("Selected weekdays", page)
+
+        scheduled_at = (datetime.now() + timedelta(days=1)).replace(
+            second=0, microsecond=0
+        )
+        response = self.client.post(
+            "/lists/all/tasks",
+            data={
+                "task_name": "Prepare weekly report",
+                "project_id": project_id,
+                "schedule_action": "once",
+                "schedule_at": scheduled_at.strftime("%Y-%m-%dT%H:%M"),
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertIn("scheduled=once", response.headers["Location"])
+        self.assertIn(
+            "It will appear in its task views at the selected time",
+            self.client.get(response.headers["Location"]).get_data(as_text=True),
+        )
+
+        recurring_start = scheduled_at + timedelta(days=2)
+        response = self.client.post(
+            "/lists/all/tasks",
+            data={
+                "task_name": "Review project status",
+                "project_id": project_id,
+                "schedule_action": "recurring",
+                "schedule_at": recurring_start.strftime("%Y-%m-%dT%H:%M"),
+                "recurrence_kind": "weekly",
+                "weekdays": ["0", "2"],
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertIn("scheduled=recurring", response.headers["Location"])
+        self.assertEqual(get_list(data_dir, user["id"], "all")["tasks"], [])
+
+        store = read_json(Path(data_dir) / "users" / user["id"] / "tasks.json")
+        self.assertEqual(len(store["tasks"]), 1)
+        self.assertGreater(store["tasks"][0]["available_at"], datetime.now().timestamp())
+        self.assertEqual(len(store["recurring_schedules"]), 1)
+        schedule_id = store["recurring_schedules"][0]["id"]
+        self.assertEqual(store["recurring_schedules"][0]["pattern"]["weekdays"], [0, 2])
+
+        stop_response = self.client.post(
+            f"/lists/all/schedules/{schedule_id}/stop"
+        )
+        self.assertEqual(stop_response.status_code, 302)
+        stopped_store = read_json(Path(data_dir) / "users" / user["id"] / "tasks.json")
+        self.assertFalse(stopped_store["recurring_schedules"][0]["active"])
+
     def test_list_task_routes_support_completion_undo_and_rejection(self):
         from codex.services.completion import finalize_expired_completions
         from codex.services.todo_lists import create_list, get_list

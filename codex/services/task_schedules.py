@@ -1,0 +1,276 @@
+"""Time-based task scheduling and recurring task creation."""
+
+import calendar
+from datetime import datetime, time as datetime_time, timedelta
+import logging
+import math
+from pathlib import Path
+from threading import Event
+from typing import Any
+from uuid import uuid4
+
+from codex.services.todo_lists import (
+    TodoListError,
+    _build_task,
+    _read_tasks_document,
+    update_tasks_document,
+)
+from codex.services.users import list_users
+
+
+_LOGGER = logging.getLogger(__name__)
+_MAX_CATCH_UP_STEPS = 100_000
+
+
+class TaskScheduleError(ValueError):
+    """Raised when a time-based task schedule is invalid."""
+
+
+def parse_schedule_at(value: str) -> float:
+    """Interpret a datetime-local value in the server's local timezone."""
+    if not isinstance(value, str) or not value.strip():
+        raise TaskScheduleError("Choose a date and time for this task")
+    try:
+        scheduled = datetime.fromisoformat(value)
+    except ValueError as error:
+        raise TaskScheduleError("Enter a valid scheduled date and time") from error
+    if scheduled.tzinfo is not None:
+        raise TaskScheduleError("Scheduled times must use the instance's local timezone")
+    timestamp = scheduled.timestamp()
+    round_trip = datetime.fromtimestamp(timestamp).replace(second=0, microsecond=0)
+    if round_trip != scheduled.replace(second=0, microsecond=0):
+        raise TaskScheduleError("That local time does not exist because of a clock change")
+    return timestamp
+
+
+def normalize_recurrence_pattern(
+    kind: str,
+    *,
+    start_at: float,
+    interval_days: str | int = 1,
+    weekdays: list[str] | list[int] | None = None,
+    day_of_month: str | int = 1,
+) -> dict[str, Any]:
+    if not isinstance(kind, str) or kind not in {"interval", "daily", "weekly", "monthly"}:
+        raise TaskScheduleError("Choose a supported repeat pattern")
+    if type(start_at) not in (int, float) or not math.isfinite(start_at):
+        raise TaskScheduleError("Choose a valid schedule start time")
+    start_time = datetime.fromtimestamp(float(start_at)).strftime("%H:%M")
+    pattern: dict[str, Any] = {"kind": kind, "time": start_time}
+    if kind == "interval":
+        try:
+            days = int(interval_days)
+        except (TypeError, ValueError) as error:
+            raise TaskScheduleError("Repeat interval must be a whole number of days") from error
+        if not 1 <= days <= 365:
+            raise TaskScheduleError("Repeat interval must be between 1 and 365 days")
+        pattern["interval_days"] = days
+    elif kind == "weekly":
+        selected: set[int] = set()
+        try:
+            selected = {int(day) for day in weekdays or []}
+        except (TypeError, ValueError) as error:
+            raise TaskScheduleError("Choose valid weekdays") from error
+        if not selected or any(day < 0 or day > 6 for day in selected):
+            raise TaskScheduleError("Choose at least one valid weekday")
+        pattern["weekdays"] = sorted(selected)
+    elif kind == "monthly":
+        try:
+            day = int(day_of_month)
+        except (TypeError, ValueError) as error:
+            raise TaskScheduleError("Choose a valid day of the month") from error
+        if not 1 <= day <= 31:
+            raise TaskScheduleError("Day of the month must be between 1 and 31")
+        pattern["day_of_month"] = day
+    return pattern
+
+
+def next_scheduled_time(timestamp: float, pattern: dict[str, Any]) -> float:
+    """Return the next occurrence using local wall-clock time."""
+    current = datetime.fromtimestamp(timestamp)
+    hour, minute = (int(part) for part in pattern["time"].split(":"))
+    kind = pattern["kind"]
+    if kind == "interval":
+        next_date = current.date() + timedelta(days=pattern["interval_days"])
+    elif kind == "daily":
+        next_date = current.date() + timedelta(days=1)
+    elif kind == "weekly":
+        next_date = next(
+            current.date() + timedelta(days=offset)
+            for offset in range(1, 8)
+            if (current.date() + timedelta(days=offset)).weekday()
+            in pattern["weekdays"]
+        )
+    elif kind == "monthly":
+        year = current.year + (1 if current.month == 12 else 0)
+        month = 1 if current.month == 12 else current.month + 1
+        day = min(pattern["day_of_month"], calendar.monthrange(year, month)[1])
+        next_date = current.date().replace(year=year, month=month, day=day)
+    else:
+        raise TaskScheduleError("Stored repeat pattern is not supported")
+    target = datetime.combine(next_date, datetime_time(hour, minute))
+    next_timestamp = target.timestamp()
+    if next_timestamp <= timestamp:
+        return next_scheduled_time(next_timestamp, pattern)
+    return next_timestamp
+
+
+def create_recurring_task_schedule(
+    data_dir: str | Path,
+    user_id: str,
+    list_id: str,
+    task_name: str,
+    *,
+    start_at: float,
+    pattern: dict[str, Any],
+    urgency: str | None = None,
+    status: str = "na",
+    blinders: bool = False,
+    notes: str = "",
+    link: str = "",
+    tags: str | list[str] = "",
+    attributes: str | dict[str, str] | None = None,
+    preset_id: str = "",
+    project_id: str | None = None,
+    assigned_user_id: str | None = None,
+) -> dict[str, Any]:
+    """Persist a recurring schedule without creating its first task early."""
+    if not isinstance(pattern, dict):
+        raise TaskScheduleError("Choose a supported repeat pattern")
+    if type(start_at) not in (int, float) or not math.isfinite(start_at):
+        raise TaskScheduleError("Choose a valid schedule start time")
+    first_run = float(start_at)
+    pattern = normalize_recurrence_pattern(
+        str(pattern.get("kind", "")),
+        start_at=first_run,
+        interval_days=pattern.get("interval_days", 1),
+        weekdays=pattern.get("weekdays"),
+        day_of_month=pattern.get("day_of_month", 1),
+    )
+    template = _build_task(
+        data_dir,
+        user_id,
+        list_id,
+        task_name,
+        urgency=urgency,
+        status=status,
+        blinders=blinders,
+        notes=notes,
+        link=link,
+        tags=tags,
+        attributes=attributes,
+        preset_id=preset_id,
+        project_id=project_id,
+        assigned_user_id=assigned_user_id,
+    )
+    template.pop("id")
+    schedule = {
+        "id": str(uuid4()),
+        "task_template": template,
+        "pattern": dict(pattern),
+        "next_run_at": first_run,
+        "active": True,
+    }
+
+    def apply(document: dict[str, Any]) -> dict[str, Any]:
+        document.setdefault("recurring_schedules", []).append(schedule)
+        return document
+
+    update_tasks_document(data_dir, user_id, apply)
+    return dict(schedule)
+
+
+def stop_recurring_task_schedule(
+    data_dir: str | Path,
+    user_id: str,
+    schedule_id: str,
+) -> None:
+    stopped = False
+
+    def apply(document: dict[str, Any]) -> dict[str, Any]:
+        nonlocal stopped
+        for schedule in document.get("recurring_schedules", []):
+            if schedule["id"] == schedule_id and schedule["active"]:
+                schedule["active"] = False
+                stopped = True
+                break
+        return document
+
+    update_tasks_document(data_dir, user_id, apply)
+    if not stopped:
+        raise TodoListError(f"No active recurring task schedule exists with ID {schedule_id!r}")
+
+
+def process_due_recurring_tasks(
+    data_dir: str | Path,
+    *,
+    now: float | None = None,
+) -> int:
+    """Create one task per due schedule, collapsing offline misses to the latest."""
+    current_time = now if now is not None else datetime.now().timestamp()
+    created = 0
+    for user in list_users(data_dir):
+        user_id = user["id"]
+        try:
+            stored = _read_tasks_document(data_dir, user_id)
+            if not any(
+                schedule["active"] and schedule["next_run_at"] <= current_time
+                for schedule in stored.get("recurring_schedules", [])
+            ):
+                continue
+
+            user_created = 0
+
+            def apply(document: dict[str, Any]) -> dict[str, Any]:
+                nonlocal user_created
+                for schedule in document.get("recurring_schedules", []):
+                    if not schedule["active"] or schedule["next_run_at"] > current_time:
+                        continue
+                    latest_due = schedule["next_run_at"]
+                    next_run = latest_due
+                    steps = 0
+                    while next_run <= current_time:
+                        latest_due = next_run
+                        advanced = next_scheduled_time(next_run, schedule["pattern"])
+                        if advanced <= next_run:
+                            raise TaskScheduleError("Repeat pattern did not advance time")
+                        next_run = advanced
+                        steps += 1
+                        if steps > _MAX_CATCH_UP_STEPS:
+                            raise TaskScheduleError(
+                                "Too many missed task occurrences to process safely"
+                            )
+                    task = {
+                        **schedule["task_template"],
+                        "id": str(uuid4()),
+                        "available_at": float(latest_due),
+                        "recurring_schedule_id": schedule["id"],
+                    }
+                    document["tasks"].append(task)
+                    schedule["next_run_at"] = float(next_run)
+                    user_created += 1
+                return document
+
+            update_tasks_document(data_dir, user_id, apply)
+            created += user_created
+        except (TodoListError, TaskScheduleError):
+            _LOGGER.exception(
+                "Could not create due recurring task for user %s", user_id
+            )
+    return created
+
+
+def run_task_schedule_worker(
+    data_dir: str | Path,
+    *,
+    interval_seconds: float = 1.0,
+    stop_event: Event | None = None,
+) -> None:
+    """Create due recurring tasks continuously for the running server."""
+    stopping = stop_event or Event()
+    while not stopping.is_set():
+        try:
+            process_due_recurring_tasks(data_dir)
+        except Exception:
+            _LOGGER.exception("Could not process recurring task schedules")
+        stopping.wait(interval_seconds)

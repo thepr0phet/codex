@@ -68,14 +68,15 @@ Do not ask about these. Make a sensible choice and keep moving. If it is notable
 
 Update this section every time work starts, changes, or stops. Only items actually being worked on belong here.
 
-**Current focus:** *Task Status alignment and expanded colors are implemented, verified, and committed as `fda3915`; GitHub HTTPS credentials remain unavailable for pushing.*
+**Current focus:** *One-time/recurring task scheduling, Task Status alignment/selection, centered-divider List spacing, and Settings content centering are implemented; final website verification and commit remain.*
 
 | Feature | Plan section | Phase | Started | What is done | Next step | Blocked on |
 |---|---|---|---|---|---|---|
 | Recent Activity widget | 6 | 9 | 2026-11-27 | Added enable/disable control and internal scroll area capped at twice its 180px minimum height; all 118 tests pass | Push commit when GitHub credentials are available | GitHub HTTPS credentials |
 | Default Project deletion | 4, 5.4, 7.3 | 7 | 2026-11-27 | When other Projects exist, deletion promotes the alphabetically first survivor without renaming it and reassigns tasks, presets, and saved project views; the sole Project stays protected | Push commit when GitHub credentials are available | GitHub HTTPS credentials |
 | Top-bar divider placement | 9, 9.1 | 11 | 2026-11-27 | Divider is positioned at the horizontal center of the top bar independently of navigation item widths | Push commit when GitHub credentials are available | GitHub HTTPS credentials |
-| Task Status controls and levels | 7.1, 9.1 | 7 | 2026-11-27 | Added instance/List/Project availability, editable/reorderable intermediate levels and Project overrides with 10 colors; Completed and Rejected remain fixed terminal states. Added a true center-grid navigation split. All 119 tests passed previously; the color/alignment regression test and compile check pass. Commits `e6aa020` and `fda3915` exclude `.DS_Store`; website is responding on port 5000. | Push commits when GitHub credentials are available | GitHub HTTPS credentials |
+| Task Status controls and levels | 7.1, 9.1 | 7 | 2026-11-27 | Added instance/List/Project availability, editable/reorderable intermediate levels and Project overrides with 10 colors; Completed and Rejected remain fixed terminal states. Fixed N/A reorder-arrow alignment and clipped selected-status outlines; Lists now start 16px inside their side of the centered divider. Commits `e6aa020` and `fda3915` exclude `.DS_Store`. | Push commits when GitHub credentials are available | GitHub HTTPS credentials |
+| Time-based task creation | 7.7 | 7 | 2026-11-27 | Implemented one-time hidden-until-due tasks and interval/daily/weekly/monthly recurrence; latest missed occurrence only, server-local time, recurrence independent of completion, and stop controls. Task store migrates to schema v5; 125 tests pass. Centered the Settings content column within its available area while retaining the max width. | Restart/verify the website and commit; push when credentials are available | GitHub HTTPS credentials for push |
 
 **Rules for this table:**
 - Add a row when work on a feature starts. Remove the row (and update the feature board in section 4) when it is finished or paused.
@@ -118,12 +119,12 @@ Status values: **Not started**, **In progress**, **Waiting on approval**, **Done
 | 7 | Configurable per-project criticality & list creation defaults | 7.1, 7.4, 9.1 | Done | Added instance & per-project criticality level editors (`settings.py`, `criticality.py`, `projects.py`), task-row color tiers & legacy fallback, `default_assigned_user_id` & `default_urgency` list settings/create-task defaults, and verified 105 passing tests |
 | 7 | Configurable Task Status | 7.1, 7.4, 9.1 | Done | Added scoped availability, ordered/color-coded intermediate statuses, per-Project overrides, legacy display for removed states, and fixed Completed/Rejected terminal behavior; 119 tests pass |
 | 7 | Projects and Assets workspace | 4, 7, 9 | Done | Per-user Projects, Users, Default project, project task views, combined Assets page, requested navigation, and migration are implemented and verified |
-| 7 | One-time and recurring task reminders | 7.7 | Not started | Scheduled task appearances are planned; define recurrence and completion behavior before implementation |
+| 7 | One-time and recurring task reminders | 7.7 | Done | Added the clock popup beside Add task; future tasks stay hidden until due; recurring schedules support interval days, daily, selected weekdays, and monthly dates; offline misses collapse to the latest; instances continue independently of completion and can be stopped. Server-local time, task-store schema v5 migration, and 125 passing tests |
 | 8 | Linked (query) lists | 7.6 | Not started | |
 | 9 | Dashboard engine, grid, filters, time range | 6 | In progress | Dashboard data includes Project filters, configurable grouping, drag ordering, and per-day series; awaiting validation of full chart/settings behavior |
 | 9 | Starter widgets | 6.3 | In progress | Pie chart renders with bottom legend; chart grouping options cover Project, Task Type, User, and Priority |
 | 10 | Sanity check | 5.6 | Not started | |
-| 11 | Settings page | 9.1 | Done | Far-left sidebar with sections/dividers, Lists & Dashboards hub, dedicated List & Dashboard settings pages, and backend settings exposed |
+| 11 | Settings page | 9.1 | Done | Far-left sidebar with sections/dividers, Lists & Dashboards hub, dedicated List & Dashboard settings pages, backend settings exposed, and main content centered in the remaining space beside the sidebar |
 | 11 | Setup wizard | 9.2 | Not started | |
 | 11 | Themes, fonts, background images | 9 | Not started | |
 | 12 | Mobile responsive polish | 10 | Not started | |
@@ -168,7 +169,8 @@ Record every approved big decision here, newest at the bottom.
 | 2026-11-23 | Scrolling must hard-stop at the top without revealing a white gap above the sticky green navigation bar | Eli |
 | 2026-11-24 | Mapped formula completions use usual minutes × effort points/minute × selected variant; manual presets use saved manual points × selected variant; default is standard 1× and variant can be chosen during the undo window | Eli |
 | 2026-11-24 | Every task belongs to a per-user Project and defaults to Default; deleting a non-default Project reassigns its tasks and project-filter Lists to Default | Eli |
-| 2026-11-24 | Add task reminders that make tasks appear in their views once or on a recurring schedule; define recurrence/completion rules before implementation | Eli |
+| 2026-11-27 | Approved Task Scheduling: one-time tasks are saved hidden until their scheduled time; recurring schedules support interval days, daily, selected weekdays, and monthly dates; each occurrence is created independently of completion state; if offline, create only the latest missed occurrence; schedules use instance/server local time | Eli |
+| 2026-11-27 | Keep Lists as far left as possible on their side of the centered navigation divider; align N/A reorder arrows with the other status rows and keep selected-status outlines visible in short task rows | Eli |
 | 2026-11-24 | Place each task's project label (Default), Blinders checkbox, and mapped/suggested preset hint inline next to the task name with tighter task-row padding and gaps to save Y-axis space | Eli |
 | 2026-11-24 | Ask Eli for approval before running any terminal commands; always commit, push to GitHub, and reboot the local `run.py` webapp at the end of each change | Eli |
 | 2026-11-24 | Blinders uses a simple enabled/disabled instance setting in `settings.json` plus per-list and per-project disablement (preserved when disabled); replace inline suggested-preset text with a `132px` current-mapping preset dropdown directly left of status controls | Eli |
@@ -185,7 +187,6 @@ Record every approved big decision here, newest at the bottom.
 ## 6. Open Questions and Pending Approvals
 
 - **Dashboard widgets beyond the starter set** (plan section 12, item 2).
-- **Task reminder recurrence behavior:** define schedule options and how completing one occurrence affects the next (plan section 7.7).
 
 Move items to the Decision Log when resolved.
 
@@ -197,6 +198,7 @@ Newest first. One short entry per work session: what was done, what was decided,
 
 | Date | Summary |
 |---|---|
+| 2026-11-27 | Completed approved time-based task creation (one-time hidden-until-due and interval/daily/weekly/monthly recurrence, offline catch-up, server-local time, independent occurrences, and stop control); aligned N/A controls, fixed clipped Task Status selection, and inset Lists from the centered navigation divider. Centered the Settings main content area in its remaining space beside the sidebar. Full suite passed (125 tests); website restart and final commit remain. `.DS_Store` is unrelated and must stay unstaged; GitHub HTTPS credentials previously blocked pushes. |
 | 2026-11-27 | Fixed unequal N/A status editor input width by reserving a consistent controls column. Added Purple, Teal, Orange, Pink, and Indigo to the existing five status colors, including validation, settings dropdowns, and rendered task colors. Added regression assertions; focused test and compile check pass. Updated `plan.md` to v0.41, restarted and verified the site, and committed as `fda3915`. Push remains blocked by unavailable HTTPS credentials. |
 | 2026-11-27 | Fixed the navigation divider by separating dashboards and Lists into symmetric grid columns around a centered divider. Added Task Status settings at instance/List/Project scope, editable and reorderable colored intermediate statuses, per-Project overrides, legacy-state display, and fixed Completed/Rejected semantics; custom intermediate states do not create outcomes. Updated `plan.md` to v0.40, verified all 119 tests, restarted the website, and committed as `e6aa020`. GitHub push failed because HTTPS credentials are unavailable; `.DS_Store` remains unrelated and unstaged. |
 | 2026-11-27 | Added Recent Activity enable/disable and a scroll area capped at twice its 180px minimum height; enabled deleting Default when another Project exists by promoting the alphabetically first survivor and reassigning references; centered the top-bar divider. Full suite passes (118 tests), website restarted, commit `848346c` created; GitHub push is blocked by unavailable HTTPS credentials. |
