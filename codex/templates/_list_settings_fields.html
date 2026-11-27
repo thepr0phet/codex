@@ -34,7 +34,8 @@
         {% for setting, inst_enabled, view_enabled, title, slug, on_desc, off_desc, btn_label in [
             ("blinders_enabled", blinders_instance_enabled, view_blinders_enabled, "Blinders", "blinders", "Blinders checkboxes are shown on tasks in this view.", "Blinders checkboxes are hidden on this view.", "Blinders"),
             ("task_assignment_enabled", assignment_instance_enabled, view_assignment_enabled, "User assignment", "task-assignment", "Inline user assignment selectors are shown on tasks in this view.", "User assignment is hidden on this view.", "user assignment"),
-            ("task_criticality_enabled", criticality_instance_enabled, view_criticality_enabled, "Task criticality", "task-criticality", "Inline task criticality selectors are shown on tasks in this view.", "Task criticality is hidden on this view.", "task criticality")
+            ("task_criticality_enabled", criticality_instance_enabled, view_criticality_enabled, "Task criticality", "task-criticality", "Inline task criticality selectors are shown on tasks in this view.", "Task criticality is hidden on this view.", "task criticality"),
+            ("task_status_enabled", task_status_instance_enabled, view_task_status_enabled, "Task Status", "task-status", "Task Status controls are shown on tasks in this view.", "Task Status controls are hidden on this view.", "Task Status")
         ] %}
         <div class="toggle-setting-row">
             <div>
@@ -66,7 +67,8 @@
         {% for setting, inst_enabled, view_enabled, title, btn_label in [
             ("blinders_enabled", blinders_instance_enabled, view_blinders_enabled, "Blinders", "Blinders"),
             ("task_assignment_enabled", assignment_instance_enabled, view_assignment_enabled, "User assignment", "user assignment"),
-            ("task_criticality_enabled", criticality_instance_enabled, view_criticality_enabled, "Task criticality", "task criticality")
+            ("task_criticality_enabled", criticality_instance_enabled, view_criticality_enabled, "Task criticality", "task criticality"),
+            ("task_status_enabled", task_status_instance_enabled, view_task_status_enabled, "Task Status", "Task Status")
         ] %}
         <div class="toggle-setting-row">
             <div>

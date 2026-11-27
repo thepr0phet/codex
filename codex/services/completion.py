@@ -14,14 +14,15 @@ from codex.services.presets import (
     calculate_preset_points,
     list_presets,
 )
+from codex.services.projects import get_effective_task_status_levels
 from codex.services.todo_lists import (
-    STATUS_VALUES,
     TaskNotFoundError,
     TodoListError,
     _find_task,
     get_list,
     update_tasks_document,
 )
+from codex.services.task_status import is_valid_task_status_key
 from codex.services.users import list_users
 from codex.storage.csv_store import (
     TASK_OUTCOMES_COLUMNS,
@@ -84,8 +85,8 @@ def set_task_status(
 ) -> dict[str, Any]:
     """Apply a status change, deferring completion and rejection."""
     normalized = status.strip().lower() if isinstance(status, str) else ""
-    if normalized not in STATUS_VALUES:
-        raise TodoListError(f"Status must be one of {', '.join(STATUS_VALUES)}")
+    if not is_valid_task_status_key(normalized):
+        raise TodoListError("Status must be a valid Task Status key")
     if (
         isinstance(undo_window_seconds, bool)
         or type(undo_window_seconds) not in (int, float)
@@ -96,6 +97,22 @@ def set_task_status(
     current_time = time() if now is None else now
     root = Path(data_dir)
     view = get_list(root, user_id, list_id)
+    target_task = next(
+        (item for item in view["tasks"] if item["id"] == task_id),
+        None,
+    )
+    if target_task is None:
+        raise TaskNotFoundError(f"No task exists with ID {task_id!r}")
+    allowed_statuses = {
+        level["key"]
+        for level in get_effective_task_status_levels(
+            root,
+            user_id,
+            target_task.get("project_id", ""),
+        )
+    }
+    if normalized not in allowed_statuses and normalized != target_task["status"]:
+        raise TodoListError("Selected Task Status is not available for this Project")
     result: dict[str, Any] = {}
     presets: list[dict[str, Any]] | None = None
 

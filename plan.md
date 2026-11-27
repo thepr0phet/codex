@@ -2,7 +2,7 @@
 
 Project plan. A self-hosted to-do list and points tracker. Completing tasks earns points, and common tasks can be logged in one tap. Points feed rechargeable dashboards. Two independent instances run: a Docker instance at home and a script instance at work (Windows). Multiple users per instance, no login, IP allow list for access control.
 
-Status: **Draft v0.39, named CODEX (Configurable Organizer for Daily Execution)**
+Status: **Draft v0.40, named CODEX (Configurable Organizer for Daily Execution)**
 
 **Approval gate:** the CSV column structure (5.8) is approved. The folder structure (Section 14) is approved.
 
@@ -270,7 +270,7 @@ Tasks are stored once per user in the canonical All Tasks collection. All Tasks 
 
 Lists are saved filters over All Tasks, stored per user as `lists/<list-id>.json`. A list has an immutable UUIDv4 ID and a non-empty name that is unique case-insensitively for that user. A task may appear in All Tasks and any number of Lists without being copied. Creating a task from a filtered List applies that List's filter. Existing per-list task membership migrates to tags, preserving the old views.
 
-Each task has an immutable UUIDv4 ID and the following initial fields: `task_name`, `project_id`, `assigned_user_id`, `urgency`, `status`, `blinders`, `notes`, `link`, tags, and custom attributes. Project defaults to the user's Default project. `assigned_user_id` defaults to `""` (Unassigned). Urgency (exposed in the UI as **Criticality** when enabled) values are `low`, `medium`, `high`, and `critical` (default `low`). Status values are `na`, `in_progress`, `on_hold`, `completed`, and `rejected` (default `na`). Blinders defaults to false; notes and link default to empty strings. Tags and custom attributes are retained but hidden/disabled by default, and can be enabled in the All Tasks or individual List settings.
+Each task has an immutable UUIDv4 ID and the following initial fields: `task_name`, `project_id`, `assigned_user_id`, `urgency`, `status`, `blinders`, `notes`, `link`, tags, and custom attributes. Project defaults to the user's Default project. `assigned_user_id` defaults to `""` (Unassigned). Urgency (exposed in the UI as **Criticality** when enabled) values are `low`, `medium`, `high`, and `critical` (default `low`). Status defaults to `na`; instance-level intermediate statuses are configurable and Projects can override their names, order, and colors. N/A remains required, while Completed and Rejected are fixed terminal states. Custom intermediate states do not complete/reject tasks or create task outcomes. Blinders defaults to false; notes and link default to empty strings. Tags and custom attributes are retained but hidden/disabled by default, and can be enabled in the All Tasks or individual List settings.
 
 For the initial list backend, sections are derived from status in the order In Progress, N/A, On Hold. Within a section, sort by urgency Critical to Low, keeping insertion order for ties. Custom columns, section configuration, and sorting rules are deferred to Phase 7. Completion/rejection logging and undo behavior remain deferred to Phase 5.
 
@@ -368,7 +368,7 @@ Stored in `settings.json`.
 
 A dedicated settings page in the web app organized with a large left navigation bar divided into labeled sections and horizontal dividers:
 
-- **Workspace:** *General & Profiles* (users create/switch/rename, IP-to-user mappings, setup flag, instance info), *Lists and Dashboards* (configure every existing List, All Tasks, and Dashboard using the exact same settings as their `⋮` menus and dedicated settings pages), *Blinders*, *User Assignment* (off by default), and *Task Criticality* (off by default; includes instance default levels and per-project overrides).
+- **Workspace:** *General & Profiles* (users create/switch/rename, IP-to-user mappings, setup flag, instance info), *Lists and Dashboards* (configure every existing List, All Tasks, and Dashboard using the exact same settings as their `⋮` menus and dedicated settings pages), *Blinders*, *User Assignment* (off by default), *Task Criticality* (off by default; includes instance default levels and per-project overrides), and *Task Status* (availability at instance/List/Project scope plus configurable ordered, colored intermediate levels and per-Project overrides).
 - **Points & Tracker:** *Task Types*, *Matching & Completion* (undo window, matcher threshold, animation delay, sound toggles & previews), and *Sanity Check*.
 - **System:** *Access & Network* (host-only vs allow-list mode, IP/CIDR allow list) and *Backups & Data* (backup, export, restore).
 - Per-list and per-dashboard settings are reachable from each view's `⋮` menu, its own settings page, and **Settings → Lists and Dashboards**.

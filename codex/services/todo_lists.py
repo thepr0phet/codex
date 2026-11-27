@@ -15,8 +15,10 @@ from codex.services.projects import (
     ProjectError,
     get_default_project_id,
     get_effective_criticality_levels,
+    get_effective_task_status_levels,
     get_project,
 )
+from codex.services.task_status import is_valid_task_status_key
 from codex.services.workspace import get_profile_settings, set_profile_visibility
 from codex.storage.json_store import (
     atomic_write_json,
@@ -30,7 +32,6 @@ from codex.storage.locking import ensure_directory, file_lock
 
 
 URGENCY_VALUES = ("low", "medium", "high", "critical")
-STATUS_VALUES = ("na", "in_progress", "on_hold", "completed", "rejected")
 ALL_TASKS_ID = "all"
 FILTER_OPERATORS = ("equals", "contains")
 BUILTIN_FILTER_FIELDS = {
@@ -44,13 +45,6 @@ BUILTIN_FILTER_FIELDS = {
     "preset_id",
     "project_id",
     "assigned_user_id",
-}
-_SECTION_ORDER = {
-    "in_progress": 0,
-    "na": 1,
-    "on_hold": 2,
-    "completed": 3,
-    "rejected": 4,
 }
 _URGENCY_ORDER = {value: index for index, value in enumerate(reversed(URGENCY_VALUES))}
 _TASK_FIELDS = {
@@ -139,8 +133,21 @@ def _normalize_status(value: str) -> str:
     if not isinstance(value, str):
         raise TodoListError("Status must be text")
     normalized = value.strip().lower()
-    if normalized not in STATUS_VALUES:
-        raise TodoListError(f"Status must be one of {', '.join(STATUS_VALUES)}")
+    if not is_valid_task_status_key(normalized):
+        raise TodoListError("Status must be a valid Task Status key")
+    return normalized
+
+
+def _require_task_status_for_project(
+    data_dir: str | Path,
+    user_id: str,
+    project_id: str,
+    status_key: str,
+) -> str:
+    normalized = _normalize_status(status_key)
+    levels = get_effective_task_status_levels(data_dir, user_id, project_id)
+    if normalized not in {level["key"] for level in levels}:
+        raise TodoListError("Selected Task Status is not available for this Project")
     return normalized
 
 
@@ -208,7 +215,7 @@ def _validate_list(document: dict[str, Any], list_id: str, path: Path) -> None:
             raise TodoListError(f"Invalid task name in {path}")
         if not isinstance(task.get("urgency"), str) or not task["urgency"].strip():
             raise TodoListError(f"Invalid task urgency in {path}")
-        if task.get("status") not in STATUS_VALUES:
+        if not is_valid_task_status_key(task.get("status")):
             raise TodoListError(f"Invalid task status in {path}")
         if type(task.get("blinders")) is not bool:
             raise TodoListError(f"Invalid Blinders value in {path}")
@@ -245,8 +252,7 @@ def _validate_list(document: dict[str, Any], list_id: str, path: Path) -> None:
             task_id not in task_ids
             or not isinstance(completion, dict)
             or not _is_uuid4(completion.get("entry_id"))
-            or completion.get("previous_status")
-            not in {"na", "in_progress", "on_hold", "completed"}
+            or not is_valid_task_status_key(completion.get("previous_status"))
             or completion.get("outcome", "completed")
             not in {"completed", "rejected"}
             or type(completion.get("expires_at")) not in (int, float)
@@ -588,8 +594,7 @@ def _validate_tasks_document(document: dict[str, Any], path: Path) -> None:
             task_id not in task_ids
             or not isinstance(action, dict)
             or not _is_uuid4(action.get("entry_id"))
-            or action.get("previous_status")
-            not in {"na", "in_progress", "on_hold", "completed"}
+            or not is_valid_task_status_key(action.get("previous_status"))
             or action.get("outcome", "completed") not in {"completed", "rejected"}
             or type(action.get("expires_at")) not in (int, float)
             or not math.isfinite(action["expires_at"])
@@ -608,7 +613,7 @@ def _validate_task(task: dict[str, Any], task_ids: set[str], path: Path) -> None
         raise TodoListError(f"Invalid task name in {path}")
     if not isinstance(task.get("urgency"), str) or not task["urgency"].strip():
         raise TodoListError(f"Invalid task urgency in {path}")
-    if task.get("status") not in STATUS_VALUES:
+    if not is_valid_task_status_key(task.get("status")):
         raise TodoListError(f"Invalid task status in {path}")
     if type(task.get("blinders")) is not bool:
         raise TodoListError(f"Invalid Blinders value in {path}")
@@ -882,6 +887,12 @@ def add_task(
         or get_default_project_id(data_dir, user_id)
     )
     _require_project(data_dir, user_id, selected_project_id)
+    _require_task_status_for_project(
+        data_dir,
+        user_id,
+        selected_project_id,
+        normalized_status,
+    )
 
     view_assigned_user_id = (
         todo_list.get("default_assigned_user_id", "")
@@ -1043,6 +1054,13 @@ def update_task(
     def apply(document: dict[str, Any]) -> dict[str, Any]:
         task = _find_task(document, task_id)
         target_project_id = normalized.get("project_id", task["project_id"])
+        if "status" in normalized and normalized["status"] != task["status"]:
+            normalized["status"] = _require_task_status_for_project(
+                data_dir,
+                user_id,
+                target_project_id,
+                normalized["status"],
+            )
         if "urgency" in normalized:
             normalized["urgency"] = _require_criticality_for_project(
                 data_dir, user_id, target_project_id, normalized["urgency"]
@@ -1110,19 +1128,29 @@ def reassign_project_tasks(
 
 
 def list_tasks(data_dir: str | Path, user_id: str, list_id: str) -> list[dict[str, Any]]:
-    """Return tasks grouped by status section and sorted by project criticality rank."""
+    """Return tasks in configured status and criticality order."""
     document = get_list(data_dir, user_id, list_id)
     rank_maps: dict[str, dict[str, int]] = {}
+    status_rank_maps: dict[str, dict[str, int]] = {}
 
-    def task_sort_key(task: dict[str, Any]) -> tuple[int, int]:
+    def task_sort_key(task: dict[str, Any]) -> tuple[int, int, str]:
         project_id = task.get("project_id", "")
         if project_id not in rank_maps:
             levels = get_effective_criticality_levels(data_dir, user_id, project_id)
             rank_maps[project_id] = criticality_rank_map(levels)
+        if project_id not in status_rank_maps:
+            status_levels = get_effective_task_status_levels(
+                data_dir, user_id, project_id
+            )
+            status_rank_maps[project_id] = {
+                level["key"]: index for index, level in enumerate(status_levels)
+            }
         ranks = rank_maps[project_id]
+        status_ranks = status_rank_maps[project_id]
         return (
-            _SECTION_ORDER[task["status"]],
+            status_ranks.get(task["status"], len(status_ranks)),
             ranks.get(task["urgency"], len(ranks)),
+            task["task_name"].casefold(),
         )
 
     return sorted(document["tasks"], key=task_sort_key)

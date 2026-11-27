@@ -51,6 +51,41 @@ body {
     background: #18212b;
 }
 
+.top-nav-split {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 1px minmax(0, 1fr);
+    gap: 0;
+}
+
+.nav-side {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    gap: 18px;
+}
+
+.nav-side-dashboards {
+    grid-column: 1;
+}
+
+.nav-side-lists {
+    grid-column: 3;
+    justify-content: flex-end;
+}
+
+.nav-side .nav-links {
+    flex: 1 1 auto;
+    max-width: none;
+}
+
+.nav-side-lists .nav-links {
+    justify-content: flex-end;
+}
+
+.nav-side-lists .top-actions {
+    flex: 0 0 auto;
+}
+
 .top-nav a {
     display: flex;
     align-items: center;
@@ -2024,12 +2059,10 @@ body {
 }
 
 .nav-group-divider {
-    position: absolute;
-    top: 50%;
-    left: 50%;
+    grid-column: 2;
+    align-self: center;
     width: 1px;
     height: 36px;
-    transform: translate(-50%, -50%);
     background: #3a4653;
 }
 
@@ -2212,9 +2245,10 @@ body {
 .task-status-buttons {
     display: flex;
     grid-column: 1;
-    justify-content: space-between;
+    justify-content: flex-start;
     width: 180px;
     gap: 4px;
+    overflow-x: auto;
 }
 
 .task-countdown {
@@ -2245,29 +2279,50 @@ body {
     cursor: pointer;
 }
 
-.task-status-completed {
+.task-status-color-success {
     background: #2e9b55;
     color: #fff;
 }
 
-.task-status-rejected {
+.task-status-color-danger {
     background: #d94343;
     color: #fff;
 }
 
-.task-status-on_hold {
+.task-status-color-warning {
     background: #f2c230;
     color: #352b08;
 }
 
-.task-status-na {
+.task-status-color-neutral {
     background: #84909d;
     color: #fff;
 }
 
-.task-status-in_progress {
+.task-status-color-info {
     background: #3278d2;
     color: #fff;
+}
+
+.task-status-current {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 32px;
+    padding: 4px 8px;
+    border-radius: 4px;
+    font-size: 0.78rem;
+    font-weight: 700;
+}
+
+.status-level-locked {
+    align-self: center;
+    color: #697789;
+    font-size: 0.75rem;
+}
+
+.task-status-level-row .criticality-row-controls {
+    gap: 5px;
 }
 
 .task-status-button[aria-pressed="true"] {
@@ -2607,6 +2662,19 @@ body {
         flex-direction: column;
         gap: 12px;
         padding: 16px 20px;
+    }
+
+    .top-nav-split {
+        display: flex;
+    }
+
+    .nav-side {
+        width: 100%;
+    }
+
+    .nav-side-dashboards,
+    .nav-side-lists {
+        grid-column: auto;
     }
 
     .nav-links {

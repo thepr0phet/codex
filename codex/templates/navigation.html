@@ -1,72 +1,44 @@
-<nav class="top-nav" aria-label="Primary navigation">
-    <a class="brand" href="/assets">CODEX</a>
-    <span class="nav-divider" aria-hidden="true"></span>
-    <div class="nav-links">
-        {% if navigation_divider_enabled %}
+{% set navigation_split_enabled = navigation_divider_enabled and visible_dashboards and (not hidden_all_tasks or visible_lists) %}
+<nav class="top-nav{% if navigation_split_enabled %} top-nav-split{% endif %}" aria-label="Primary navigation">
+    {% if navigation_split_enabled %}
+    <div class="nav-side nav-side-dashboards">
+        <a class="brand" href="/assets">CODEX</a>
+        <span class="nav-divider" aria-hidden="true"></span>
+        <div class="nav-links nav-links-dashboards">
             {% if blinders_enabled %}
             <a href="/blinders" {% if request.path == "/blinders" %}aria-current="page"{% endif %}>Blinders</a>
             {% endif %}
             {% for dashboard in visible_dashboards %}
             <a href="/dashboards/{{ dashboard.id }}" {% if request.path == "/dashboards/" ~ dashboard.id %}aria-current="page"{% endif %}>{{ dashboard.name }}</a>
             {% endfor %}
+        </div>
+    </div>
+    <span class="nav-group-divider" aria-hidden="true"></span>
+    <div class="nav-side nav-side-lists">
+        <div class="nav-links nav-links-lists">
             {% if not hidden_all_tasks %}
             <a href="/lists/all" {% if request.path == "/lists/all" %}aria-current="page"{% endif %}>All Tasks</a>
             {% endif %}
             {% for todo_list in visible_lists %}
             <a href="/lists/{{ todo_list.id }}" {% if request.path == "/lists/" ~ todo_list.id %}aria-current="page"{% endif %}>{{ todo_list.name }}</a>
             {% endfor %}
-        {% else %}
-            {% if blinders_enabled %}
-            <a href="/blinders" {% if request.path == "/blinders" %}aria-current="page"{% endif %}>Blinders</a>
-            {% endif %}
-            {% for item in visible_nav_items %}
-            <a href="{{ item.url }}" {% if request.path == item.url %}aria-current="page"{% endif %}>{{ item.name }}</a>
-            {% endfor %}
-        {% endif %}
-    </div>
-    {% if navigation_divider_enabled and visible_dashboards and (not hidden_all_tasks or visible_lists) %}
-    <span class="nav-group-divider" aria-hidden="true"></span>
-    {% endif %}
-    <span class="nav-spacer" aria-hidden="true"></span>
-    <div class="top-actions">
-        <span class="nav-divider" aria-hidden="true"></span>
-        <a class="assets-nav nav-action" href="/assets" {% if request.path == "/assets" %}aria-current="page"{% endif %}>Assets</a>
-        <a class="log-points-nav nav-action nav-action-divider" href="/points" {% if request.path == "/points" %}aria-current="page"{% endif %}>Log Points</a>
-        <a class="settings-link nav-action nav-action-divider" href="/settings" {% if request.path == "/settings" %}aria-current="page"{% endif %}>Settings</a>
-        {% if users %}
-        <details class="profile-switcher" {% if request.args.get("member_error") %}open{% endif %}>
-            <summary aria-label="Switch member">
-                {% for user in users if user.id == active_user_id %}
-                {{ user.display_name[:1]|upper }}
-                {% endfor %}
-            </summary>
-        <div class="profile-menu">
-            <form action="/users/select" method="post">
-                <label for="profile-user">Use as</label>
-                <div class="profile-select-wrap">
-                <select id="profile-user" name="user_id" onchange="this.form.submit()">
-                    {% for user in users %}
-                    <option value="{{ user.id }}" {% if user.id == active_user_id %}selected{% endif %}>{{ user.display_name }}</option>
-                    {% endfor %}
-                </select>
-                </div>
-            </form>
-            <form action="/users/create" method="post" class="new-profile-form">
-                <input type="hidden" name="return_to" value="{{ request.path }}">
-                <label for="new-profile-name">Add member</label>
-                <input id="new-profile-name" name="display_name" maxlength="80" required placeholder="Name">
-                <button type="submit" class="secondary-button">Create profile</button>
-            </form>
         </div>
-        </details>
-        {% else %}
-        <form action="/users/create" method="post" class="first-profile-form">
-            <input type="hidden" name="return_to" value="{{ request.path }}">
-            <input name="display_name" maxlength="80" required placeholder="Your name" aria-label="Your name">
-            <button type="submit" class="secondary-button">Create profile</button>
-        </form>
-        {% endif %}
+        {% include "_navigation_actions.html" %}
     </div>
+    {% else %}
+    <a class="brand" href="/assets">CODEX</a>
+    <span class="nav-divider" aria-hidden="true"></span>
+    <div class="nav-links">
+        {% if blinders_enabled %}
+            <a href="/blinders" {% if request.path == "/blinders" %}aria-current="page"{% endif %}>Blinders</a>
+        {% endif %}
+        {% for item in visible_nav_items %}
+        <a href="{{ item.url }}" {% if request.path == item.url %}aria-current="page"{% endif %}>{{ item.name }}</a>
+        {% endfor %}
+    </div>
+    <span class="nav-spacer" aria-hidden="true"></span>
+    {% include "_navigation_actions.html" %}
+    {% endif %}
 </nav>
 <script src="{{ url_for('static', filename='js/custom-select.js') }}" defer></script>
 {% if request.args.get("member_error") %}

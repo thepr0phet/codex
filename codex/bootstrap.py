@@ -12,6 +12,11 @@ from codex.services.criticality import (
     default_criticality_levels,
     normalize_criticality_levels,
 )
+from codex.services.task_status import (
+    TaskStatusError,
+    default_task_status_levels,
+    normalize_task_status_levels,
+)
 from codex.storage.json_store import create_json_if_absent, read_json
 from codex.storage.csv_store import (
     POINTS_LOG_COLUMNS,
@@ -53,6 +58,12 @@ SETTINGS_DEFAULTS: dict[str, Any] = {
         "disabled_list_ids": [],
         "disabled_project_ids": [],
         "levels": default_criticality_levels(),
+    },
+    "task_status": {
+        "enabled": True,
+        "disabled_list_ids": [],
+        "disabled_project_ids": [],
+        "levels": default_task_status_levels(),
     },
     "undo_window_seconds": 3.0,
     "matcher_min_score": 0.4,
@@ -112,7 +123,7 @@ def _validate_settings(settings: dict[str, Any], path: Path) -> None:
         for address, user_id in ip_users.items()
     ):
         raise BootstrapError(f"Invalid ip_users settings in {path}")
-    for feature_key in ("blinders", "task_assignment", "task_criticality"):
+    for feature_key in ("blinders", "task_assignment", "task_criticality", "task_status"):
         feature = settings.get(feature_key)
         if feature is not None:
             if not isinstance(feature, dict):
@@ -131,6 +142,13 @@ def _validate_settings(settings: dict[str, Any], path: Path) -> None:
                 except CriticalityError as error:
                     raise BootstrapError(
                         f"Invalid task_criticality.levels value in {path}: {error}"
+                    ) from error
+            if feature_key == "task_status" and "levels" in feature:
+                try:
+                    normalize_task_status_levels(feature["levels"])
+                except TaskStatusError as error:
+                    raise BootstrapError(
+                        f"Invalid task_status.levels value in {path}: {error}"
                     ) from error
     undo_window = settings.get("undo_window_seconds", 3.0)
     if (

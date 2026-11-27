@@ -10,6 +10,11 @@ from codex.services.criticality import (
     default_criticality_levels,
     normalize_criticality_levels,
 )
+from codex.services.task_status import (
+    TaskStatusError,
+    default_task_status_levels,
+    normalize_task_status_levels,
+)
 from codex.services.users import UserNotFoundError, list_users
 from codex.storage.json_store import read_json, update_json
 
@@ -182,6 +187,7 @@ SCOPED_FEATURES: dict[str, bool] = {
     "blinders": True,
     "task_assignment": False,
     "task_criticality": False,
+    "task_status": True,
 }
 
 
@@ -205,6 +211,8 @@ def _normalize_scoped_feature_settings(
         }
         if feature == "task_criticality":
             result["levels"] = default_criticality_levels()
+        if feature == "task_status":
+            result["levels"] = default_task_status_levels()
         return result
     result = {
         "enabled": bool(raw.get("enabled", default_enabled)),
@@ -229,6 +237,13 @@ def _normalize_scoped_feature_settings(
             normalize_criticality_levels(raw_levels)
             if raw_levels is not None
             else default_criticality_levels()
+        )
+    if feature == "task_status":
+        raw_levels = raw.get("levels")
+        result["levels"] = (
+            normalize_task_status_levels(raw_levels)
+            if raw_levels is not None
+            else default_task_status_levels()
         )
     return result
 
@@ -363,6 +378,34 @@ def update_default_criticality_levels(
     return saved
 
 
+def update_default_task_status_levels(
+    data_dir: str | Path,
+    levels: list[dict[str, str]],
+) -> list[dict[str, str]]:
+    """Validate and persist instance-wide intermediate Task Status levels."""
+    try:
+        normalized = normalize_task_status_levels(levels)
+    except TaskStatusError as error:
+        raise InstanceSettingsError(str(error)) from error
+
+    path = Path(data_dir) / "settings.json"
+    saved: list[dict[str, str]] = []
+
+    def apply(settings: dict[str, Any]) -> dict[str, Any]:
+        current = _normalize_scoped_feature_settings(
+            settings.get("task_status"),
+            default_enabled=True,
+            feature="task_status",
+        )
+        current["levels"] = normalized
+        settings["task_status"] = current
+        saved.extend(normalized)
+        return settings
+
+    update_json(path, apply, document_type="settings")
+    return saved
+
+
 def is_scoped_feature_enabled_for_task(
     feature_settings: dict[str, Any],
     *,
@@ -484,6 +527,11 @@ def get_instance_settings(data_dir: str | Path) -> dict[str, Any]:
             settings.get("task_criticality"),
             default_enabled=False,
             feature="task_criticality",
+        ),
+        "task_status": _normalize_scoped_feature_settings(
+            settings.get("task_status"),
+            default_enabled=True,
+            feature="task_status",
         ),
         "undo_window_seconds": float(undo_window)
         if type(undo_window) in (int, float) and math.isfinite(undo_window)

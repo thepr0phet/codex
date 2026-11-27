@@ -18,6 +18,7 @@ from codex.services.projects import (
     ProjectNotFoundError,
     get_default_project_id,
     get_effective_criticality_levels,
+    get_effective_task_status_levels,
     get_project,
     list_known_criticality_levels,
     list_projects,
@@ -56,6 +57,7 @@ _LIST_SCOPED_FEATURE_SETTINGS = {
     "blinders_enabled": "blinders",
     "task_assignment_enabled": "task_assignment",
     "task_criticality_enabled": "task_criticality",
+    "task_status_enabled": "task_status",
 }
 
 
@@ -122,6 +124,8 @@ def _display_task(
     assignment_settings: dict[str, Any] | None = None,
     criticality_settings: dict[str, Any] | None = None,
     project_criticality_map: dict[str, list[dict[str, str]]] | None = None,
+    task_status_settings: dict[str, Any] | None = None,
+    project_task_status_map: dict[str, list[dict[str, str]]] | None = None,
     users_by_id: dict[str, str] | None = None,
     filter_project_id: str = "",
     min_match_score: float | None = None,
@@ -170,6 +174,16 @@ def _display_task(
         if criticality_settings is not None
         else False
     )
+    task_status_allowed = (
+        is_scoped_feature_enabled_for_task(
+            task_status_settings,
+            list_id=list_document["id"],
+            task_project_id=task_project_id,
+            filter_project_id=filter_project_id,
+        )
+        if task_status_settings is not None
+        else True
+    )
     assigned_user_id = task.get("assigned_user_id", "")
     fallback_levels = (
         criticality_settings.get("levels", [])
@@ -181,6 +195,28 @@ def _display_task(
         (level for level in task_levels if level["key"] == task.get("urgency", "")),
         None,
     )
+    fallback_status_levels = (
+        task_status_settings.get("levels", [])
+        if task_status_settings is not None
+        else []
+    )
+    task_status_levels = list(
+        (project_task_status_map or {}).get(
+            task_project_id,
+            fallback_status_levels,
+        )
+    )
+    matched_status = next(
+        (level for level in task_status_levels if level["key"] == task.get("status")),
+        None,
+    )
+    if matched_status is None:
+        matched_status = {
+            "key": task.get("status", "na"),
+            "label": f"Legacy: {task.get('status', 'na')}",
+            "color": "neutral",
+        }
+        task_status_levels.append(matched_status)
     return {
         **task,
         "mapped_preset": mapped_preset,
@@ -202,6 +238,10 @@ def _display_task(
         "blinders_allowed": blinders_allowed,
         "assignment_allowed": assignment_allowed,
         "criticality_allowed": criticality_allowed,
+        "task_status_allowed": task_status_allowed,
+        "task_status_levels": task_status_levels,
+        "task_status_label": matched_status["label"],
+        "task_status_color": matched_status["color"],
         "assigned_user_id": assigned_user_id,
         "assigned_user_name": (
             (users_by_id or {}).get(assigned_user_id, "Unassigned")
@@ -377,6 +417,21 @@ def update_task_status_route(list_id: str, task_id: str):
     if user_id is None:
         abort(400, "No active user")
     try:
+        task_document = get_list(data_dir, user_id, list_id)
+        task = next(
+            (item for item in task_document["tasks"] if item["id"] == task_id),
+            None,
+        )
+        if task is None:
+            raise TaskNotFoundError(f"No task exists with ID {task_id!r}")
+        status_settings = get_instance_settings(data_dir)["task_status"]
+        if not is_scoped_feature_enabled_for_task(
+            status_settings,
+            list_id=list_id,
+            task_project_id=task.get("project_id", ""),
+            filter_project_id=request.form.get("return_project_id", "").strip(),
+        ):
+            abort(400, "Task Status is disabled for this list or Project")
         undo_window_seconds = get_instance_settings(data_dir)["undo_window_seconds"]
         result = set_task_status(
             data_dir,
@@ -963,6 +1018,21 @@ def _project_criticality_map(
     }
 
 
+def _project_task_status_map(
+    data_dir: str,
+    user_id: str | None,
+    projects: list[dict[str, Any]],
+) -> dict[str, list[dict[str, str]]]:
+    if user_id is None:
+        return {}
+    return {
+        project["id"]: get_effective_task_status_levels(
+            data_dir, user_id, project["id"]
+        )
+        for project in projects
+    }
+
+
 @lists_bp.get("/blinders")
 def blinders_view():
     data_dir, user_id = _context()
@@ -972,6 +1042,7 @@ def blinders_view():
     finalize_expired_completions(data_dir)
     projects = list_projects(data_dir, user_id) if user_id else []
     project_criticality = _project_criticality_map(data_dir, user_id, projects)
+    project_task_status = _project_task_status_map(data_dir, user_id, projects)
     task_document = get_list(data_dir, user_id, ALL_TASKS_ID) if user_id else {
         "tasks": [],
         "pending_completions": {},
@@ -985,6 +1056,7 @@ def blinders_view():
     instance_settings = get_instance_settings(data_dir)
     assignment_settings = instance_settings["task_assignment"]
     criticality_settings = instance_settings["task_criticality"]
+    task_status_settings = instance_settings["task_status"]
     users_by_id = {user["id"]: user["display_name"] for user in list_users(data_dir)}
     min_score = instance_settings["matcher_min_score"]
     project_names = {project["id"]: project["name"] for project in projects}
@@ -1019,7 +1091,13 @@ def blinders_view():
             criticality_settings["enabled"]
             and ALL_TASKS_ID not in criticality_settings["disabled_list_ids"]
         ),
+        task_status_instance_enabled=task_status_settings["enabled"],
+        view_task_status_enabled=(
+            task_status_settings["enabled"]
+            and ALL_TASKS_ID not in task_status_settings["disabled_list_ids"]
+        ),
         list_criticality_levels=criticality_settings["levels"],
+        list_task_status_levels=task_status_settings["levels"],
         filter_criticality_levels=list_known_criticality_levels(data_dir, user_id),
         blinders_undo_available=bool(task_document["blinders_undo_task_ids"]),
         list_id=ALL_TASKS_ID,
@@ -1036,6 +1114,8 @@ def blinders_view():
                     assignment_settings=assignment_settings,
                     criticality_settings=criticality_settings,
                     project_criticality_map=project_criticality,
+                    task_status_settings=task_status_settings,
+                    project_task_status_map=project_task_status,
                     users_by_id=users_by_id,
                     min_match_score=min_score,
                 ),
@@ -1076,6 +1156,7 @@ def _all_tasks_view_context(
     blinders_settings = instance_settings["blinders"]
     assignment_settings = instance_settings["task_assignment"]
     criticality_settings = instance_settings["task_criticality"]
+    task_status_settings = instance_settings["task_status"]
     visibility = get_profile_settings(data_dir, user_id)
     projects = list_projects(data_dir, user_id) if user_id else []
     selected_project_id = filter_project_id
@@ -1100,9 +1181,14 @@ def _all_tasks_view_context(
     }
     is_project_view = selected_project is not None
     project_criticality = _project_criticality_map(data_dir, user_id, projects)
+    project_task_status = _project_task_status_map(data_dir, user_id, projects)
     list_criticality_levels = project_criticality.get(
         selected_project_id,
         criticality_settings["levels"],
+    )
+    list_task_status_levels = project_task_status.get(
+        selected_project_id,
+        task_status_settings["levels"],
     )
     return {
         "is_all_tasks": True,
@@ -1127,9 +1213,18 @@ def _all_tasks_view_context(
             filter_project_id=filter_project_id,
             is_project_view=is_project_view,
         ),
+        "task_status_instance_enabled": task_status_settings["enabled"],
+        "view_task_status_enabled": _view_scoped_flag(
+            task_status_settings,
+            list_id=ALL_TASKS_ID,
+            filter_project_id=filter_project_id,
+            is_project_view=is_project_view,
+        ),
         "list_criticality_levels": list_criticality_levels,
+        "list_task_status_levels": list_task_status_levels,
         "filter_criticality_levels": list_known_criticality_levels(data_dir, user_id),
         "project_criticality_map": project_criticality,
+        "project_task_status_map": project_task_status,
         "list_id": ALL_TASKS_ID,
         "list_name": selected_project["name"] if selected_project else "All Tasks",
         "is_project_view": is_project_view,
@@ -1148,6 +1243,7 @@ def _all_tasks_view_context(
         "blinders_settings": blinders_settings,
         "assignment_settings": assignment_settings,
         "criticality_settings": criticality_settings,
+        "task_status_settings": task_status_settings,
         "instance_settings": instance_settings,
     }
 
@@ -1184,6 +1280,7 @@ def list_settings_page(list_id: str):
     blinders_settings = instance_settings["blinders"]
     assignment_settings = instance_settings["task_assignment"]
     criticality_settings = instance_settings["task_criticality"]
+    task_status_settings = instance_settings["task_status"]
     visibility = get_profile_settings(data_dir, user_id)
     try:
         todo_list = get_list(data_dir, user_id, list_id)
@@ -1208,7 +1305,14 @@ def list_settings_page(list_id: str):
         view_assignment_enabled=_view_scoped_flag(assignment_settings, list_id=list_id),
         criticality_instance_enabled=criticality_settings["enabled"],
         view_criticality_enabled=_view_scoped_flag(criticality_settings, list_id=list_id),
+        task_status_instance_enabled=task_status_settings["enabled"],
+        view_task_status_enabled=_view_scoped_flag(
+            task_status_settings, list_id=list_id
+        ),
         list_criticality_levels=list_criticality_levels,
+        list_task_status_levels=get_effective_task_status_levels(
+            data_dir, user_id, selected_project_id
+        ),
         filter_criticality_levels=list_known_criticality_levels(data_dir, user_id),
         list_name=todo_list["name"],
         list_id=todo_list["id"],
@@ -1257,6 +1361,8 @@ def all_tasks():
                 assignment_settings=ctx["assignment_settings"],
                 criticality_settings=ctx["criticality_settings"],
                 project_criticality_map=ctx["project_criticality_map"],
+                task_status_settings=ctx["task_status_settings"],
+                project_task_status_map=ctx["project_task_status_map"],
                 users_by_id=users_by_id,
                 filter_project_id=filter_project_id,
                 min_match_score=min_score,
@@ -1286,6 +1392,7 @@ def list_detail(list_id: str):
     blinders_settings = instance_settings["blinders"]
     assignment_settings = instance_settings["task_assignment"]
     criticality_settings = instance_settings["task_criticality"]
+    task_status_settings = instance_settings["task_status"]
     visibility = get_profile_settings(data_dir, user_id)
     try:
         todo_list = get_list(data_dir, user_id, list_id)
@@ -1296,6 +1403,7 @@ def list_detail(list_id: str):
     projects = list_projects(data_dir, user_id)
     project_names = {project["id"]: project["name"] for project in projects}
     project_criticality = _project_criticality_map(data_dir, user_id, projects)
+    project_task_status = _project_task_status_map(data_dir, user_id, projects)
     users_by_id = {user["id"]: user["display_name"] for user in list_users(data_dir)}
     selected_project_id = todo_list.get("default_project_id") or (
         todo_list.get("filter", {}).get("value", "")
@@ -1314,7 +1422,15 @@ def list_detail(list_id: str):
         view_assignment_enabled=_view_scoped_flag(assignment_settings, list_id=list_id),
         criticality_instance_enabled=criticality_settings["enabled"],
         view_criticality_enabled=_view_scoped_flag(criticality_settings, list_id=list_id),
+        task_status_instance_enabled=task_status_settings["enabled"],
+        view_task_status_enabled=_view_scoped_flag(
+            task_status_settings, list_id=list_id
+        ),
         list_criticality_levels=list_criticality_levels,
+        list_task_status_levels=project_task_status.get(
+            selected_project_id,
+            task_status_settings["levels"],
+        ),
         filter_criticality_levels=list_known_criticality_levels(data_dir, user_id),
         project_criticality_map=project_criticality,
         list_name=todo_list["name"],
@@ -1341,6 +1457,8 @@ def list_detail(list_id: str):
                 assignment_settings=assignment_settings,
                 criticality_settings=criticality_settings,
                 project_criticality_map=project_criticality,
+                task_status_settings=task_status_settings,
+                project_task_status_map=project_task_status,
                 users_by_id=users_by_id,
                 min_match_score=min_score,
             )

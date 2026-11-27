@@ -23,6 +23,7 @@
                 <a class="settings-sidebar-link" href="/settings?section=blinders" {% if active_section == "blinders" %}aria-current="page"{% endif %}>Blinders</a>
                 <a class="settings-sidebar-link" href="/settings?section=task-assignment" {% if active_section == "task-assignment" %}aria-current="page"{% endif %}>User Assignment</a>
                 <a class="settings-sidebar-link" href="/settings?section=task-criticality" {% if active_section == "task-criticality" %}aria-current="page"{% endif %}>Task Criticality</a>
+                <a class="settings-sidebar-link" href="/settings?section=task-status" {% if active_section == "task-status" %}aria-current="page"{% endif %}>Task Status</a>
             </div>
 
             <hr class="settings-sidebar-divider">
@@ -246,6 +247,8 @@
                             {% set view_assignment_enabled = item.view_assignment_enabled %}
                             {% set criticality_instance_enabled = item.criticality_instance_enabled %}
                             {% set view_criticality_enabled = item.view_criticality_enabled %}
+                            {% set task_status_instance_enabled = item.task_status_instance_enabled %}
+                            {% set view_task_status_enabled = item.view_task_status_enabled %}
                             {% set mapping_enabled = item.mapping_enabled %}
                             {% set status_buttons_enabled = item.status_buttons_enabled %}
                             {% set notes_enabled = item.notes_enabled %}
@@ -257,6 +260,7 @@
                             {% set selected_assigned_user_id = item.selected_assigned_user_id %}
                             {% set selected_urgency = item.selected_urgency %}
                             {% set list_criticality_levels = item.list_criticality_levels %}
+                            {% set list_task_status_levels = item.list_task_status_levels %}
                             {% set return_to = "/settings?section=lists-dashboards" %}
                             {% set delete_return_to = "/settings?section=lists-dashboards" %}
                             {% include "_list_settings_fields.html" %}
@@ -428,6 +432,100 @@
                     {% endif %}
                 </section>
             </div>
+            {% elif active_section == "task-status" %}
+            <div class="view-settings-stack settings-section-stack">
+                <section class="settings-card" aria-labelledby="default-task-status-heading">
+                    <h3 id="default-task-status-heading">Instance default Task Status levels</h3>
+                    <p>Arrange intermediate states from earliest to latest. N/A is the required default state; Completed and Rejected remain fixed terminal states.</p>
+                    <form action="/settings/task-status/levels" method="post" class="stacked-form criticality-levels-form task-status-levels-form">
+                        <div class="criticality-level-rows task-status-level-rows">
+                            {% for level in default_task_status_levels if level.key not in ["completed", "rejected"] %}
+                            <div class="criticality-level-row task-status-level-row">
+                                <input type="hidden" name="status_key" value="{{ level.key }}">
+                                <input type="text" name="status_label" value="{{ level.label }}" required maxlength="60" placeholder="Status name" aria-label="Task Status name">
+                                <select name="status_color" aria-label="Task Status color">
+                                    {% for color, color_label in [("success", "Green"), ("danger", "Red"), ("warning", "Amber"), ("info", "Blue"), ("neutral", "Gray")] %}
+                                    <option value="{{ color }}" {% if level.color == color %}selected{% endif %}>{{ color_label }}</option>
+                                    {% endfor %}
+                                </select>
+                                <div class="criticality-row-controls">
+                                    <button type="button" class="secondary-button compact-button move-level-up" aria-label="Move {{ level.label }} up" title="Move up">&uarr;</button>
+                                    <button type="button" class="secondary-button compact-button move-level-down" aria-label="Move {{ level.label }} down" title="Move down">&darr;</button>
+                                    {% if level.key == "na" %}
+                                    <span class="status-level-locked">Default</span>
+                                    {% else %}
+                                    <button type="button" class="text-button danger-button remove-task-status-level" aria-label="Remove {{ level.label }}">Remove</button>
+                                    {% endif %}
+                                </div>
+                            </div>
+                            {% endfor %}
+                        </div>
+                        <div class="criticality-level-actions">
+                            <button type="button" class="secondary-button compact-button add-task-status-level">Add status</button>
+                            <button type="submit" class="primary-button compact-button">Save default statuses</button>
+                        </div>
+                    </form>
+                </section>
+
+                <section class="settings-card" aria-labelledby="project-task-status-heading">
+                    <h3 id="project-task-status-heading">Per-project Task Status levels</h3>
+                    <p>Projects can inherit the instance defaults or configure their own intermediate statuses. Completed and Rejected stay fixed.</p>
+                    {% if has_active_user %}
+                    {% for item in project_task_status_items %}
+                    <details class="settings-item-panel" {% if item.is_custom %}open{% endif %}>
+                        <summary>
+                            <div>
+                                <strong>{{ item.project.name }}</strong>
+                                <span>{{ "Custom (" ~ ((item.levels|length) - 2) ~ " intermediate statuses)" if item.is_custom else "Inherits instance defaults" }}</span>
+                            </div>
+                        </summary>
+                        <div class="settings-item-panel-body">
+                            <form action="/settings/task-status/projects/{{ item.project.id }}" method="post" class="stacked-form criticality-levels-form project-criticality-form task-status-project-form">
+                                <div class="criticality-mode-options" role="radiogroup" aria-label="Task Status source for {{ item.project.name }}">
+                                    <label class="blinders-checkbox-row">
+                                        <input type="radio" name="mode" value="inherit" {% if not item.is_custom %}checked{% endif %}>
+                                        Inherit instance defaults
+                                    </label>
+                                    <label class="blinders-checkbox-row">
+                                        <input type="radio" name="mode" value="custom" {% if item.is_custom %}checked{% endif %}>
+                                        Use custom statuses for {{ item.project.name }}
+                                    </label>
+                                </div>
+                                <div class="project-custom-levels" {% if not item.is_custom %}hidden{% endif %}>
+                                    <div class="criticality-level-rows task-status-level-rows">
+                                        {% for level in item.levels if level.key not in ["completed", "rejected"] %}
+                                        <div class="criticality-level-row task-status-level-row">
+                                            <input type="hidden" name="status_key" value="{{ level.key }}" {% if not item.is_custom %}disabled{% endif %}>
+                                            <input type="text" name="status_label" value="{{ level.label }}" required maxlength="60" placeholder="Status name" aria-label="Task Status name" {% if not item.is_custom %}disabled{% endif %}>
+                                            <select name="status_color" aria-label="Task Status color" {% if not item.is_custom %}disabled{% endif %}>
+                                                {% for color, color_label in [("success", "Green"), ("danger", "Red"), ("warning", "Amber"), ("info", "Blue"), ("neutral", "Gray")] %}
+                                                <option value="{{ color }}" {% if level.color == color %}selected{% endif %}>{{ color_label }}</option>
+                                                {% endfor %}
+                                            </select>
+                                            <div class="criticality-row-controls">
+                                                <button type="button" class="secondary-button compact-button move-level-up" aria-label="Move {{ level.label }} up" title="Move up" {% if not item.is_custom %}disabled{% endif %}>&uarr;</button>
+                                                <button type="button" class="secondary-button compact-button move-level-down" aria-label="Move {{ level.label }} down" title="Move down" {% if not item.is_custom %}disabled{% endif %}>&darr;</button>
+                                                {% if level.key == "na" %}
+                                                <span class="status-level-locked">Default</span>
+                                                {% else %}
+                                                <button type="button" class="text-button danger-button remove-task-status-level" aria-label="Remove {{ level.label }}" {% if not item.is_custom %}disabled{% endif %}>Remove</button>
+                                                {% endif %}
+                                            </div>
+                                        </div>
+                                        {% endfor %}
+                                    </div>
+                                    <button type="button" class="secondary-button compact-button add-task-status-level" {% if not item.is_custom %}disabled{% endif %}>Add status</button>
+                                </div>
+                                <button type="submit" class="primary-button compact-button">Save {{ item.project.name }} statuses</button>
+                            </form>
+                        </div>
+                    </details>
+                    {% endfor %}
+                    {% else %}
+                    <p class="empty-state">Create a user profile to configure Project Task Status.</p>
+                    {% endif %}
+                </section>
+            </div>
 
             <template id="criticality-level-row-template">
                 <div class="criticality-level-row">
@@ -443,6 +541,24 @@
                         <button type="button" class="secondary-button compact-button move-level-up" aria-label="Move level up" title="Move up">&uarr;</button>
                         <button type="button" class="secondary-button compact-button move-level-down" aria-label="Move level down" title="Move down">&darr;</button>
                         <button type="button" class="text-button danger-button remove-criticality-level" aria-label="Remove level">Remove</button>
+                    </div>
+                </div>
+            </template>
+            <template id="task-status-level-row-template">
+                <div class="criticality-level-row task-status-level-row">
+                    <input type="hidden" name="status_key" value="">
+                    <input type="text" name="status_label" value="" required maxlength="60" placeholder="Status name" aria-label="Task Status name">
+                    <select name="status_color" aria-label="Task Status color">
+                        <option value="success">Green</option>
+                        <option value="danger">Red</option>
+                        <option value="warning">Amber</option>
+                        <option value="info">Blue</option>
+                        <option value="neutral" selected>Gray</option>
+                    </select>
+                    <div class="criticality-row-controls">
+                        <button type="button" class="secondary-button compact-button move-level-up" aria-label="Move status up" title="Move up">&uarr;</button>
+                        <button type="button" class="secondary-button compact-button move-level-down" aria-label="Move status down" title="Move down">&darr;</button>
+                        <button type="button" class="text-button danger-button remove-task-status-level" aria-label="Remove status">Remove</button>
                     </div>
                 </div>
             </template>
@@ -842,7 +958,7 @@
             });
         }
 
-        document.querySelectorAll(".criticality-level-row").forEach(bindCriticalityRow);
+        document.querySelectorAll(".criticality-level-row:not(.task-status-level-row)").forEach(bindCriticalityRow);
 
         document.querySelectorAll(".add-criticality-level").forEach((button) => {
             button.addEventListener("click", () => {
@@ -855,6 +971,36 @@
                 bindCriticalityRow(newRow);
                 window.initCustomSelects?.(newRow);
                 newRow.querySelector('input[name="level_label"]')?.focus();
+            });
+        });
+
+        const taskStatusTemplate = document.querySelector("#task-status-level-row-template");
+        function bindTaskStatusRow(row) {
+            row.querySelector(".move-level-up")?.addEventListener("click", () => {
+                const prev = row.previousElementSibling;
+                if (prev) row.parentElement.insertBefore(row, prev);
+            });
+            row.querySelector(".move-level-down")?.addEventListener("click", () => {
+                const next = row.nextElementSibling;
+                if (next) row.parentElement.insertBefore(next, row);
+            });
+            row.querySelector(".remove-task-status-level")?.addEventListener("click", () => {
+                row.remove();
+            });
+        }
+
+        document.querySelectorAll(".task-status-level-row").forEach(bindTaskStatusRow);
+        document.querySelectorAll(".add-task-status-level").forEach((button) => {
+            button.addEventListener("click", () => {
+                if (!taskStatusTemplate) return;
+                const form = button.closest("form");
+                const rows = form.querySelector(".task-status-level-rows");
+                const fragment = taskStatusTemplate.content.cloneNode(true);
+                const newRow = fragment.querySelector(".task-status-level-row");
+                rows.append(fragment);
+                bindTaskStatusRow(newRow);
+                window.initCustomSelects?.(newRow);
+                newRow.querySelector('input[name="status_label"]')?.focus();
             });
         });
 

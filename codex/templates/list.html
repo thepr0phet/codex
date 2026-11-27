@@ -416,26 +416,29 @@
                     {% if is_blinders_view %}
                     <input type="hidden" name="return_to_blinders" value="true">
                     {% endif %}
-                    {% if task.status_buttons_enabled %}
+                    {% if task.task_status_allowed and task.status_buttons_enabled %}
                     <input type="hidden" name="status" value="{{ task.status }}">
                     <div class="task-status-buttons" role="group" aria-label="Status for {{ task.task_name }}">
-                        {% for status, label in [("completed", "Completed"), ("rejected", "Rejected"), ("on_hold", "On hold"), ("na", "N/A"), ("in_progress", "In progress")] %}
+                        {% for status in task.task_status_levels %}
                         <button
                             type="submit"
-                            class="task-status-button task-status-{{ status }}"
-                            data-task-status="{{ status }}"
-                            aria-label="{{ label }}: {{ task.task_name }}"
-                            aria-pressed="{{ 'true' if task.status == status else 'false' }}"
-                            title="{{ label }}"></button>
+                            class="task-status-button task-status-{{ status.key }} task-status-color-{{ status.color }}"
+                            data-task-status="{{ status.key }}"
+                            aria-label="{{ status.label }}: {{ task.task_name }}"
+                            aria-pressed="{{ 'true' if task.status == status.key else 'false' }}"
+                            title="{{ status.label }}"></button>
                         {% endfor %}
                     </div>
-                    {% else %}
+                    {% elif task.task_status_allowed %}
                     <label class="sr-only" for="status-{{ task.id }}">Status for {{ task.task_name }}</label>
                     <select id="status-{{ task.id }}" name="status" class="task-status-select" onchange="this.form.requestSubmit()">
-                        {% for status in ["in_progress", "na", "on_hold", "completed", "rejected"] %}
-                        <option value="{{ status }}" {% if task.status == status %}selected{% endif %}>{{ status|replace('_', ' ')|title }}</option>
+                        {% for status in task.task_status_levels %}
+                        <option value="{{ status.key }}" {% if task.status == status.key %}selected{% endif %}>{{ status.label }}</option>
                         {% endfor %}
                     </select>
+                    {% else %}
+                    <input type="hidden" name="status" value="{{ task.status }}">
+                    <span class="task-status-current task-status-color-{{ task.task_status_color }}">{{ task.task_status_label }}</span>
                     {% endif %}
                     <span class="task-countdown" {% if not task.pending_completion %}aria-hidden="true"{% endif %}></span>
                     {% if task.mapping_active and task.mapped_preset.variants %}

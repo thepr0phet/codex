@@ -15,6 +15,7 @@ from flask import (
 
 from codex.access import bind_host_for_settings, load_access_settings
 from codex.services.criticality import CRITICALITY_COLORS, CriticalityError
+from codex.services.task_status import STATUS_COLORS, TaskStatusError
 from codex.services.dashboards import list_dashboards
 from codex.services.presets import (
     PresetError,
@@ -29,10 +30,12 @@ from codex.services.projects import (
     ProjectError,
     get_default_project_id,
     get_effective_criticality_levels,
+    get_effective_task_status_levels,
     get_project,
     list_known_criticality_levels,
     list_projects,
     update_project_criticality_levels,
+    update_project_task_status_levels,
 )
 from codex.services.todo_lists import ALL_TASKS_ID, get_list, list_lists
 from codex.services.users import UserNotFoundError, list_users
@@ -48,6 +51,7 @@ from codex.services.workspace import (
     update_matching_feedback_settings,
     update_sanity_check_settings,
     update_scoped_feature_settings,
+    update_default_task_status_levels,
     update_setup_complete,
     set_profile_navigation,
 )
@@ -69,6 +73,7 @@ SETTINGS_SECTIONS = {
     "blinders",
     "task-assignment",
     "task-criticality",
+    "task-status",
     "presets",
     "matching",
     "sanity-check",
@@ -122,6 +127,21 @@ _SCOPED_FEATURE_SECTIONS: dict[str, dict[str, str]] = {
         "button_label": "Save task criticality settings",
         "saved_message": "Task criticality settings saved.",
     },
+    "task-status": {
+        "feature": "task_status",
+        "title": "Task Status",
+        "heading": "Task Status availability",
+        "description": (
+            "Task Status is available across the instance by default. Choose which "
+            "lists and projects show status controls."
+        ),
+        "action": "/settings/task-status",
+        "instance_label": "Enable Task Status across instance",
+        "lists_legend": "Show Task Status on lists",
+        "projects_legend": "Show Task Status on projects",
+        "button_label": "Save Task Status settings",
+        "saved_message": "Task Status settings saved.",
+    },
 }
 
 
@@ -143,6 +163,7 @@ def _list_settings_items(
     blinders_settings = instance_settings["blinders"]
     assignment_settings = instance_settings["task_assignment"]
     criticality_settings = instance_settings["task_criticality"]
+    task_status_settings = instance_settings["task_status"]
     default_project_id = get_default_project_id(data_dir, user_id)
     all_doc = get_list(data_dir, user_id, ALL_TASKS_ID)
     items: list[dict[str, Any]] = [
@@ -169,6 +190,12 @@ def _list_settings_items(
                 criticality_settings["enabled"]
                 and ALL_TASKS_ID not in criticality_settings["disabled_list_ids"]
             ),
+            "task_status_instance_enabled": task_status_settings["enabled"],
+            "view_task_status_enabled": (
+                task_status_settings["enabled"]
+                and ALL_TASKS_ID not in task_status_settings["disabled_list_ids"]
+                and default_project_id not in task_status_settings["disabled_project_ids"]
+            ),
             "mapping_enabled": all_doc.get("mapping_enabled", True),
             "status_buttons_enabled": all_doc.get("status_buttons_enabled", True),
             "notes_enabled": all_doc.get("notes_enabled", False),
@@ -180,6 +207,9 @@ def _list_settings_items(
             "selected_assigned_user_id": "",
             "selected_urgency": "",
             "list_criticality_levels": criticality_settings["levels"],
+            "list_task_status_levels": get_effective_task_status_levels(
+                data_dir, user_id, default_project_id
+            ),
         }
     ]
     for todo_list in list_lists(data_dir, user_id):
@@ -213,6 +243,12 @@ def _list_settings_items(
                     criticality_settings["enabled"]
                     and todo_list["id"] not in criticality_settings["disabled_list_ids"]
                 ),
+                "task_status_instance_enabled": task_status_settings["enabled"],
+                "view_task_status_enabled": (
+                    task_status_settings["enabled"]
+                    and todo_list["id"] not in task_status_settings["disabled_list_ids"]
+                    and selected_project_id not in task_status_settings["disabled_project_ids"]
+                ),
                 "mapping_enabled": todo_list.get("mapping_enabled", True),
                 "status_buttons_enabled": todo_list.get("status_buttons_enabled", True),
                 "notes_enabled": todo_list.get("notes_enabled", False),
@@ -224,6 +260,9 @@ def _list_settings_items(
                 "selected_assigned_user_id": todo_list.get("default_assigned_user_id", ""),
                 "selected_urgency": todo_list.get("default_urgency", ""),
                 "list_criticality_levels": get_effective_criticality_levels(
+                    data_dir, user_id, selected_project_id
+                ),
+                "list_task_status_levels": get_effective_task_status_levels(
                     data_dir, user_id, selected_project_id
                 ),
             }
@@ -310,6 +349,15 @@ def _settings_context(data_dir: str, *, active_section: str = "general") -> dict
         }
         for project in user_projects
     ]
+    default_status_levels = instance_settings["task_status"]["levels"]
+    project_task_status_items = [
+        {
+            "project": project,
+            "is_custom": project.get("task_status_levels") is not None,
+            "levels": project.get("task_status_levels") or default_status_levels,
+        }
+        for project in user_projects
+    ]
     return {
         "active_section": active_section,
         "presets": presets,
@@ -323,9 +371,12 @@ def _settings_context(data_dir: str, *, active_section: str = "general") -> dict
         "scoped_feature_meta": scoped_feature_meta,
         "scoped_feature_settings": scoped_feature_settings,
         "criticality_colors": CRITICALITY_COLORS,
+        "task_status_colors": STATUS_COLORS,
         "default_criticality_levels": default_levels,
+        "default_task_status_levels": default_status_levels,
         "filter_criticality_levels": list_known_criticality_levels(data_dir, user_id),
         "project_criticality_items": project_criticality_items,
+        "project_task_status_items": project_task_status_items,
         "instance_settings": instance_settings,
         "allowed_ips_text": "\n".join(instance_settings["allowed_ips"]),
         "users_by_id": users_by_id,
@@ -502,6 +553,11 @@ def save_task_criticality_settings():
     return _save_scoped_feature_section("task-criticality")
 
 
+@settings_bp.post("/settings/task-status")
+def save_task_status_settings():
+    return _save_scoped_feature_section("task-status")
+
+
 def _form_criticality_levels() -> list[dict[str, str]]:
     keys = request.form.getlist("level_key")
     labels = request.form.getlist("level_label")
@@ -516,6 +572,51 @@ def _form_criticality_levels() -> list[dict[str, str]]:
             }
         )
     return levels
+
+
+def _form_task_status_levels() -> list[dict[str, str]]:
+    keys = request.form.getlist("status_key")
+    labels = request.form.getlist("status_label")
+    colors = request.form.getlist("status_color")
+    levels: list[dict[str, str]] = []
+    for index, label in enumerate(labels):
+        levels.append(
+            {
+                "key": keys[index] if index < len(keys) else "",
+                "label": label,
+                "color": colors[index] if index < len(colors) else "neutral",
+            }
+        )
+    return levels
+
+
+@settings_bp.post("/settings/task-status/levels")
+def save_default_task_status_levels_route():
+    data_dir = request.environ["DATA_DIR"]
+    try:
+        update_default_task_status_levels(data_dir, _form_task_status_levels())
+    except (InstanceSettingsError, TaskStatusError) as error:
+        return _render_settings_error(data_dir, str(error), section="task-status")
+    return redirect("/settings?section=task-status&saved=status-levels")
+
+
+@settings_bp.post("/settings/task-status/projects/<project_id>")
+def save_project_task_status_levels_route(project_id: str):
+    data_dir = request.environ["DATA_DIR"]
+    user_id = get_active_user_id(data_dir, request.remote_addr)
+    if user_id is None:
+        return _render_settings_error(
+            data_dir,
+            "Create a user profile before configuring project Task Status.",
+            section="task-status",
+        )
+    mode = request.form.get("mode", "custom")
+    levels = None if mode == "inherit" else _form_task_status_levels()
+    try:
+        update_project_task_status_levels(data_dir, user_id, project_id, levels)
+    except (ProjectError, TaskStatusError) as error:
+        return _render_settings_error(data_dir, str(error), section="task-status")
+    return redirect("/settings?section=task-status&saved=project-status")
 
 
 @settings_bp.post("/settings/task-criticality/levels")

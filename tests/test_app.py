@@ -98,9 +98,10 @@ class AppTestCase(unittest.TestCase):
         css = Path("codex/static/css/app.css").read_text(encoding="utf-8")
         divider_rule = css.split(".nav-divider {", 1)[1].split("}", 1)[0]
         self.assertIn("height: 36px;", divider_rule)
+        split_rule = css.split(".top-nav-split {", 1)[1].split("}", 1)[0]
+        self.assertIn("grid-template-columns: minmax(0, 1fr) 1px minmax(0, 1fr);", split_rule)
         group_divider_rule = css.split(".nav-group-divider {", 1)[1].split("}", 1)[0]
-        self.assertIn("position: absolute;", group_divider_rule)
-        self.assertIn("left: 50%;", group_divider_rule)
+        self.assertIn("grid-column: 2;", group_divider_rule)
 
     def test_preset_gui_can_create_and_remove_a_preset(self):
         create_response = self.client.post(
@@ -1864,6 +1865,95 @@ class AppTestCase(unittest.TestCase):
         reverted_view = self.client.get(f"/lists/{inbox_list['id']}").get_data(as_text=True)
         self.assertIn("P0 (legacy)", reverted_view)
         self.assertIn(">Blocker</option>", reverted_view)
+
+    def test_task_status_settings_support_scopes_and_custom_intermediate_states(self):
+        from codex.services.projects import create_project, get_default_project_id
+        from codex.services.todo_lists import add_task, get_list
+        from codex.services.users import create_user
+        from codex.storage.csv_store import TASK_OUTCOMES_COLUMNS, read_csv_rows
+        from codex.services.workspace import get_instance_settings
+
+        data_dir = self.app.config["DATA_DIR"]
+        eli = create_user(data_dir, "Eli")
+        default_project_id = get_default_project_id(data_dir, eli["id"])
+        work_project = create_project(data_dir, eli["id"], "Work")
+
+        settings_response = self.client.post(
+            "/settings/task-status/levels",
+            data={
+                "status_key": ["in_progress", "na", "on_hold", "awaiting_review"],
+                "status_label": ["In progress", "N/A", "On hold", "Awaiting review"],
+                "status_color": ["info", "neutral", "warning", "danger"],
+            },
+        )
+        self.assertEqual(settings_response.status_code, 302)
+        project_response = self.client.post(
+            f"/settings/task-status/projects/{work_project['id']}",
+            data={
+                "mode": "custom",
+                "status_key": ["na", "approval"],
+                "status_label": ["N/A", "Approval"],
+                "status_color": ["neutral", "success"],
+            },
+        )
+        self.assertEqual(project_response.status_code, 302)
+        status_page = self.client.get("/settings?section=task-status").get_data(as_text=True)
+        self.assertIn("Awaiting review", status_page)
+        self.assertIn("Approval", status_page)
+        self.assertIn("Completed and Rejected remain fixed terminal states", status_page)
+
+        task = add_task(
+            data_dir,
+            eli["id"],
+            "all",
+            "Review deployment",
+            project_id=work_project["id"],
+        )
+        update_response = self.client.post(
+            f"/lists/all/tasks/{task['id']}/status",
+            data={"status": "approval"},
+        )
+        self.assertEqual(update_response.status_code, 302)
+        saved = get_list(data_dir, eli["id"], "all")["tasks"][0]
+        self.assertEqual(saved["status"], "approval")
+        status_view = self.client.get("/lists/all").get_data(as_text=True)
+        self.assertIn('data-task-status="approval"', status_view)
+        self.assertIn("task-status-color-success", status_view)
+        self.assertEqual(
+            read_csv_rows(
+                Path(data_dir) / "task-outcomes.csv",
+                TASK_OUTCOMES_COLUMNS,
+            ),
+            [],
+        )
+
+        pending = self.client.post(
+            f"/lists/all/tasks/{task['id']}/status",
+            data={"status": "completed"},
+            headers={"X-Requested-With": "XMLHttpRequest"},
+        )
+        self.assertEqual(pending.status_code, 200)
+        self.assertEqual(pending.json["pending_action"]["previous_status"], "approval")
+
+        save_scope = self.client.post(
+            "/settings/task-status",
+            data={
+                "enabled": "true",
+                "allowed_list_ids": ["all"],
+                "allowed_project_ids": [default_project_id],
+            },
+        )
+        self.assertEqual(save_scope.status_code, 302)
+        self.assertTrue(get_instance_settings(data_dir)["task_status"]["enabled"])
+        scoped_view = self.client.get("/lists/all").get_data(as_text=True)
+        self.assertNotIn('data-task-status="approval"', scoped_view)
+        self.assertEqual(
+            self.client.post(
+                f"/lists/all/tasks/{task['id']}/status",
+                data={"status": "na"},
+            ).status_code,
+            400,
+        )
 
 
 if __name__ == "__main__":

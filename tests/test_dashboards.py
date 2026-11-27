@@ -515,6 +515,8 @@ class DashboardTestCase(unittest.TestCase):
             as_text=True
         )
         self.assertIn('class="nav-group-divider"', nav)
+        self.assertIn('class="nav-side nav-side-dashboards"', nav)
+        self.assertIn('class="nav-side nav-side-lists"', nav)
         self.assertLess(nav.index(">Stats</a>"), nav.index(">Errands</a>"))
 
 
