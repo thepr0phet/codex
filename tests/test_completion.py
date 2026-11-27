@@ -287,6 +287,7 @@ class CompletionServiceTestCase(unittest.TestCase):
         finalize_expired_completions(self.data_dir, now=103)
 
         self.assertEqual(self.outcomes()[0]["points"], "15")
+        self.assertEqual(self.outcomes()[0]["project_id"], self.task["project_id"])
 
     def test_variant_can_be_changed_during_the_undo_window(self):
         preset = create_preset(

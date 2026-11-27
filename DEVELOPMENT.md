@@ -72,7 +72,7 @@ Update this section every time work starts, changes, or stops. Only items actual
 
 | Feature | Plan section | Phase | Started | What is done | Next step | Blocked on |
 |---|---|---|---|---|---|---|
-| Dashboard point aggregation and Project filters | 6, 9 | 9 | 2026-11-27 | Added dashboard engine aggregation over latest points and task-outcome rows, Project/time filter storage, filter settings UI, and total/recent/project-total widgets | Run focused tests, inspect rendered behavior, then add any needed follow-up widget coverage | Eli approval to run tests |
+| Dashboard point aggregation and Project filters | 6, 9 | 9 | 2026-11-27 | Fixed All-Projects totals, added task-outcome `project_id`, Project/time filters, section toggles, per-day/per-Project timechart, and project/task pie widgets | Run full tests, restart server, commit and push | GitHub push credentials |
 
 **Rules for this table:**
 - Add a row when work on a feature starts. Remove the row (and update the feature board in section 4) when it is finished or paused.
@@ -116,7 +116,7 @@ Status values: **Not started**, **In progress**, **Waiting on approval**, **Done
 | 7 | Projects and Assets workspace | 4, 7, 9 | Done | Per-user Projects, Users, Default project, project task views, combined Assets page, requested navigation, and migration are implemented and verified |
 | 7 | One-time and recurring task reminders | 7.7 | Not started | Scheduled task appearances are planned; define recurrence and completion behavior before implementation |
 | 8 | Linked (query) lists | 7.6 | Not started | |
-| 9 | Dashboard engine, grid, filters, time range | 6 | In progress | Dashboard directory supports create, hide, and confirmed deletion; engine now counts latest points/outcome rows and supports Project/all/7-day/30-day filtering, with starter total/recent/project widgets |
+| 9 | Dashboard engine, grid, filters, time range | 6 | In progress | Dashboard directory supports create, hide, and confirmed deletion; engine counts latest points/outcome rows, supports Project/all/7-day/30-day filtering, section toggles, per-day/per-Project timechart, and project/task pie widgets |
 | 9 | Starter widgets | 6.3 | Not started | |
 | 10 | Sanity check | 5.6 | Not started | |
 | 11 | Settings page | 9.1 | Done | Far-left sidebar with sections/dividers, Lists & Dashboards hub, dedicated List & Dashboard settings pages, and backend settings exposed |
@@ -172,6 +172,7 @@ Record every approved big decision here, newest at the bottom.
 | 2026-11-25 | Deleted preset Folders and replaced them with the existing per-user Projects feature: `presets.json` remains shared at schema v5 (`project_id` replacing `folders` and `section`, defaulting to `""` / `Default`); legacy v4 presets migrate to `Default`, Log Points groups task buttons by Project, and deleting a non-default Project moves its presets back to `Default` | Eli |
 | 2026-11-25 | Added task User Assignment (`assigned_user_id` in `tasks.json` schema v4) and Task Criticality (exposing existing `urgency` levels `Low`/`Medium`/`High`/`Critical`), both off by default (`enabled: false`) using the same instance + per-list + per-project availability model as Blinders | Eli |
 | 2026-11-25 | Made criticality levels configurable instance-wide (`task_criticality.levels` in `settings.json`) and per Project (`criticality_levels` in `projects.json`) with priority ordering and color tiers (`danger`, `warning`, `info`, `neutral`), and added per-list creation defaults (`default_assigned_user_id`, `default_urgency`) in List Settings, `⋮` menus, Settings → Lists and Dashboards, and pre-selected create-task bar controls | Eli |
+| 2026-11-27 | Task-outcome CSV rows include `project_id`; existing outcome CSVs migrate by adding that column with blank values, while new completions store the task's Project ID | Eli |
 
 ---
 
@@ -190,6 +191,8 @@ Newest first. One short entry per work session: what was done, what was decided,
 
 | Date | Summary |
 |---|---|
+| 2026-11-27 | Fixed All-Projects point totals, added `project_id` to task outcomes with legacy CSV migration, dashboard Project/time filters, `⋮`-menu section toggles, per-day/per-Project timechart, and project/task pie charts. |
+| 2026-11-27 | Verified the dashboard implementation with 107 passing tests and committed it as c40f105 (`Implement dashboard project point filters`). The push could not authenticate with GitHub (`could not read Username for 'https://github.com'`), so the commit remains local until credentials are available. |
 | 2026-11-27 | Added real dashboard point aggregation: the engine reads latest add/edit/delete-resolved rows from both approved CSV logs, filters by active profile and Dashboard Project/time settings, resolves preset-backed rows to Projects, and renders Total Points, Recent Activity, and Points by Project. Added Dashboard filter controls and route/storage support plus a project-isolation test. |
 | 2026-11-25 | Completed configurable & per-project criticality levels and per-list creation defaults: added instance default and per-project criticality editors in Settings → Task Criticality, fixed task-row criticality options/color tiers/legacy fallback (`list.html`, `app.css`), added `list_known_criticality_levels` for filter dropdowns, added `default_assigned_user_id` & `default_urgency` forms in `⋮` menus & `_list_settings_fields.html` plus pre-selected create-task controls, updated `plan.md` (v0.36) & `DEVELOPMENT.md`, and verified all 105 tests pass. |
 | 2026-11-25 | Added inline task User Assignment (`assigned_user_id`, tasks schema v4) and Task Criticality (exposing `urgency` as `Low`/`Medium`/`High`/`Critical`), both off by default (`enabled: false`) and sharing Blinders' scoped availability engine (`workspace.py`, `settings.py`, `settings.html`, `_list_settings_fields.html`, `list.html`, `lists.py`), plus `assigned_user_id`/`urgency` list filter support and unit/route tests. |

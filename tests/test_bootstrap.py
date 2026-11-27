@@ -46,6 +46,37 @@ class BootstrapTestCase(unittest.TestCase):
 
         self.assertEqual(points_path.read_text(encoding="utf-8"), "wrong,header\nexisting,row\n")
 
+    def test_legacy_task_outcomes_header_migrates_project_column(self):
+        from codex.storage.csv_store import LEGACY_TASK_OUTCOMES_COLUMNS
+
+        outcomes_path = self.data_dir / "task-outcomes.csv"
+        outcomes_path.parent.mkdir(parents=True)
+        with outcomes_path.open("w", encoding="utf-8", newline="") as destination:
+            writer = csv.writer(destination)
+            writer.writerow(LEGACY_TASK_OUTCOMES_COLUMNS)
+            writer.writerow(
+                [
+                    "row-1",
+                    "2026-11-27T12:00:00-05:00",
+                    "user-1",
+                    "entry-1",
+                    "task-1",
+                    "Dishes",
+                    "completed",
+                    "10",
+                    "add",
+                ]
+            )
+
+        bootstrap_data(self.data_dir)
+
+        with outcomes_path.open(encoding="utf-8", newline="") as source:
+            reader = csv.DictReader(source)
+            self.assertEqual(tuple(reader.fieldnames or ()) , TASK_OUTCOMES_COLUMNS)
+            rows = list(reader)
+        self.assertEqual(rows[0]["project_id"], "")
+        self.assertEqual(rows[0]["task_name"], "Dishes")
+
     def test_existing_settings_are_preserved(self):
         settings_path = self.data_dir / "settings.json"
         settings_path.parent.mkdir(parents=True)

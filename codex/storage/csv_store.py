@@ -29,6 +29,18 @@ TASK_OUTCOMES_COLUMNS = (
     "task_id",
     "task_name",
     "outcome",
+    "project_id",
+    "points",
+    "action",
+)
+LEGACY_TASK_OUTCOMES_COLUMNS = (
+    "row_id",
+    "timestamp_et",
+    "user_id",
+    "entry_id",
+    "task_id",
+    "task_name",
+    "outcome",
     "points",
     "action",
 )
@@ -50,8 +62,26 @@ def ensure_csv(path: str | Path, columns: tuple[str, ...]) -> None:
         with target.open("r", encoding="utf-8", newline="") as source:
             reader = csv.reader(source)
             header = next(reader, None)
+        if tuple(header or ()) == LEGACY_TASK_OUTCOMES_COLUMNS and tuple(columns) == TASK_OUTCOMES_COLUMNS:
+            migrate_task_outcomes_with_project_id(target)
+            return
         if tuple(header or ()) != columns:
             raise CsvStoreError(f"Unexpected CSV header in {target}")
+
+
+def migrate_task_outcomes_with_project_id(target: Path) -> None:
+    """Add the project_id column to existing outcome rows without changing logical entries."""
+    with target.open("r", encoding="utf-8", newline="") as source:
+        rows = list(csv.DictReader(source))
+    temporary = target.with_name(f"{target.name}.project-migration")
+    with temporary.open("w", encoding="utf-8", newline="") as destination:
+        writer = csv.DictWriter(destination, fieldnames=TASK_OUTCOMES_COLUMNS)
+        writer.writeheader()
+        for row in rows:
+            migrated = {column: row.get(column, "") for column in LEGACY_TASK_OUTCOMES_COLUMNS}
+            migrated["project_id"] = ""
+            writer.writerow(migrated)
+    os.replace(temporary, target)
 
 
 def append_csv_row(

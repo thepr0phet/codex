@@ -145,6 +145,61 @@ class DashboardTestCase(unittest.TestCase):
         self.assertEqual(saved["project_ids"], [chores["id"]])
         self.assertEqual(saved["time_range"], "30d")
 
+    def test_all_projects_dashboard_has_nonzero_project_totals(self):
+        chores = create_project(
+            self.temporary_directory.name,
+            self.user["id"],
+            "Chores",
+        )
+        work = create_project(
+            self.temporary_directory.name,
+            self.user["id"],
+            "Work",
+        )
+        dishes = create_preset(
+            self.temporary_directory.name,
+            "Dishes",
+            project_id=chores["id"],
+        )
+        report = create_preset(
+            self.temporary_directory.name,
+            "Report",
+            project_id=work["id"],
+        )
+        log_points_entry(
+            self.temporary_directory.name,
+            user_id=self.user["id"],
+            task_name="Dishes",
+            points=10,
+            source="preset",
+            preset_id=dishes["id"],
+        )
+        log_points_entry(
+            self.temporary_directory.name,
+            user_id=self.user["id"],
+            task_name="Report",
+            points=25,
+            source="preset",
+            preset_id=report["id"],
+        )
+        dashboard = create_dashboard(
+            self.temporary_directory.name,
+            self.user["id"],
+            "All projects",
+        )
+
+        data = dashboard_data(
+            self.temporary_directory.name,
+            self.user["id"],
+            dashboard,
+        )
+
+        totals = {item["name"]: item["points"] for item in data["project_totals"]}
+        self.assertEqual(totals["Chores"], 10)
+        self.assertEqual(totals["Work"], 25)
+        self.assertEqual(data["pie_totals"][0]["points"], 25)
+        self.assertTrue(data["daily_totals"])
+
 
 if __name__ == "__main__":
     unittest.main()

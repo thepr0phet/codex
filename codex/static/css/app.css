@@ -1859,6 +1859,65 @@ body {
     border-bottom: 1px solid #e6ebef;
 }
 
+.dashboard-wide-widget {
+    grid-column: 1 / -1;
+}
+
+.dashboard-timechart {
+    width: 100%;
+    min-height: 220px;
+    margin-top: 8px;
+}
+
+.dashboard-chart-grid {
+    stroke: #dfe6ec;
+    stroke-width: 1;
+}
+
+.dashboard-chart-label {
+    fill: #697789;
+    font-size: 11px;
+}
+
+.dashboard-pie-layout {
+    display: grid;
+    grid-template-columns: 180px minmax(0, 1fr);
+    align-items: center;
+    gap: 18px;
+    margin-top: 12px;
+}
+
+.dashboard-pie {
+    width: 180px;
+    height: 180px;
+    border-radius: 50%;
+    border: 1px solid #dfe6ec;
+}
+
+.dashboard-pie-legend {
+    display: grid;
+    gap: 8px;
+}
+
+.dashboard-pie-legend div {
+    display: grid;
+    grid-template-columns: 12px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 8px;
+}
+
+.dashboard-pie-swatch {
+    width: 12px;
+    height: 12px;
+    border-radius: 3px;
+}
+
+.dashboard-section-menu {
+    display: grid;
+    gap: 7px;
+    min-width: 220px;
+}
+
 .dashboard-project-filter {
     display: grid;
     gap: 4px;

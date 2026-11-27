@@ -2,7 +2,7 @@
 
 Project plan. A self-hosted to-do list and points tracker. Completing tasks earns points, and common tasks can be logged in one tap. Points feed rechargeable dashboards. Two independent instances run: a Docker instance at home and a script instance at work (Windows). Multiple users per instance, no login, IP allow list for access control.
 
-Status: **Draft v0.36, named CODEX (Configurable Organizer for Daily Execution)**
+Status: **Draft v0.37, named CODEX (Configurable Organizer for Daily Execution)**
 
 **Approval gate:** the CSV column structure (5.8) is approved. The folder structure (Section 14) is approved.
 
@@ -209,7 +209,7 @@ Rules for both files:
 **Approved CSV structure:**
 
 - **points-log.csv** columns: `row_id,timestamp_et,user_id,entry_id,task_name,preset_id,variant,source,points,time_spent_minutes,action`
-- **task-outcomes.csv** columns: `row_id,timestamp_et,user_id,entry_id,task_id,task_name,outcome,points,action`
+- **task-outcomes.csv** columns: `row_id,timestamp_et,user_id,entry_id,task_id,task_name,outcome,project_id,points,action`
 - Timestamps use Eastern Time ISO 8601 with the actual offset, for example `2026-11-23T19:13:12-05:00`.
 - `row_id` is unique for each physical CSV row.
 - `entry_id` is the stable ID of the logical log entry.
@@ -252,6 +252,8 @@ A widget-based system, similar in spirit to Splunk dashboards but without querie
 - Total points over a time range (number)
 - Points per day or week (bar or line chart)
 - Points by task type (pie or bar)
+- Splunk-style timechart of points per day per Project
+- Pie chart of points per Project or task type
 - Recent log entries (table)
 
 ---

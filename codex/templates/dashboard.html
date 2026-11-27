@@ -28,6 +28,39 @@
                                 {{ "Show in top bar" if dashboard_hidden_in_nav else "Hide in top bar" }}
                             </button>
                         </form>
+                        <form action="/dashboards/{{ dashboard_id }}/settings" method="post" class="dashboard-section-menu">
+                            <input type="hidden" name="setting" value="filters">
+                            <input type="hidden" name="section_controls" value="true">
+                            <input type="hidden" name="time_range" value="{{ dashboard.time_range|default('all') }}">
+                            {% for project_id in dashboard.project_ids|default([]) %}
+                            <input type="hidden" name="project_ids" value="{{ project_id }}">
+                            {% endfor %}
+                            {% if not dashboard.project_ids|default([]) %}
+                            <input type="hidden" name="project_ids" value="">
+                            {% endif %}
+                            <strong>Dashboard sections</strong>
+                            {% for key, label in [
+                                ("total", "Total points"),
+                                ("projects", "Points by project"),
+                                ("timechart", "Points per day"),
+                                ("pie", "Pie chart"),
+                                ("recent", "Recent activity")
+                            ] %}
+                            <label class="toggle-setting-row">
+                                <input type="checkbox" name="section_{{ key }}" value="true"
+                                    {% if dashboard_sections[key] %}checked{% endif %}>
+                                {{ label }}
+                            </label>
+                            {% endfor %}
+                            <label>
+                                Pie chart groups
+                                <select name="pie_group">
+                                    <option value="project" {% if dashboard.pie_group|default('project') == 'project' %}selected{% endif %}>Project</option>
+                                    <option value="task" {% if dashboard.pie_group|default('project') == 'task' %}selected{% endif %}>Task type</option>
+                                </select>
+                            </label>
+                            <button type="submit" class="text-button">Apply section settings</button>
+                        </form>
                         <form action="/dashboards/{{ dashboard_id }}/delete" method="post">
                             <button
                                 type="submit"
@@ -41,10 +74,13 @@
             </div>
         </div>
         <section class="dashboard-grid">
+            {% if dashboard_sections.total %}
             <article class="widget-card">
                 <h2>Total points</h2>
                 <strong class="dashboard-total">{{ "{:g}".format(dashboard_data.total_points) }}</strong>
             </article>
+            {% endif %}
+            {% if dashboard_sections.recent %}
             <article class="widget-card">
                 <h2>Recent activity</h2>
                 {% if dashboard_data.recent_entries %}
@@ -63,7 +99,8 @@
                 <p>No entries in this dashboard's filters.</p>
                 {% endif %}
             </article>
-            {% if dashboard_data.project_totals %}
+            {% endif %}
+            {% if dashboard_sections.projects and dashboard_data.project_totals %}
             <article class="widget-card">
                 <h2>Points by project</h2>
                 {% for project in dashboard_data.project_totals %}
@@ -74,9 +111,126 @@
                 {% endfor %}
             </article>
             {% endif %}
+            {% if dashboard_sections.timechart %}
+            <article class="widget-card dashboard-wide-widget">
+                <h2>Points per day per project</h2>
+                <svg id="dashboard-timechart" class="dashboard-timechart" role="img" aria-label="Points per day by project"></svg>
+            </article>
+            {% endif %}
+            {% if dashboard_sections.pie %}
+            <article class="widget-card">
+                <h2>Points by {{ "project" if dashboard.pie_group|default('project') == 'project' else "task type" }}</h2>
+                <div class="dashboard-pie-layout">
+                    <div id="dashboard-pie" class="dashboard-pie" role="img" aria-label="Points pie chart"></div>
+                    <div class="dashboard-pie-legend" id="dashboard-pie-legend"></div>
+                </div>
+            </article>
+            {% endif %}
         </section>
     </main>
     <script>
+        const dashboardDailyTotals = {{ dashboard_data.daily_totals|tojson }};
+        const dashboardProjectTotals = {{ dashboard_data.project_totals|tojson }};
+        const dashboardPieTotals = {{ dashboard_data.pie_totals|tojson }};
+
+        function formatNumber(value) {
+            return Number(value).toLocaleString(undefined, { maximumFractionDigits: 2 });
+        }
+
+        function drawTimechart() {
+            const svg = document.getElementById("dashboard-timechart");
+            if (!svg) return;
+            svg.replaceChildren();
+            if (!dashboardDailyTotals.length) {
+                svg.setAttribute("viewBox", "0 0 600 220");
+                const label = document.createElementNS("http://www.w3.org/2000/svg", "text");
+                label.setAttribute("x", "300");
+                label.setAttribute("y", "110");
+                label.setAttribute("text-anchor", "middle");
+                label.textContent = "No points in this time range";
+                svg.appendChild(label);
+                return;
+            }
+            const width = 600;
+            const height = 220;
+            const margin = { left: 48, right: 18, top: 18, bottom: 36 };
+            svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
+            const names = [...new Set(dashboardDailyTotals.flatMap(day => Object.keys(day.series)))];
+            const values = dashboardDailyTotals.flatMap(day => Object.values(day.series));
+            const maxValue = Math.max(...values, 1);
+            const plotWidth = width - margin.left - margin.right;
+            const plotHeight = height - margin.top - margin.bottom;
+            const x = index => margin.left + (dashboardDailyTotals.length === 1 ? plotWidth / 2 : index * plotWidth / (dashboardDailyTotals.length - 1));
+            const y = value => margin.top + plotHeight - (value / maxValue) * plotHeight;
+            const colors = ["#176b43", "#3977d4", "#d97706", "#7c3aed", "#dc2626", "#0891b2"];
+
+            [0, maxValue / 2, maxValue].forEach(value => {
+                const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
+                line.setAttribute("x1", margin.left);
+                line.setAttribute("x2", width - margin.right);
+                line.setAttribute("y1", y(value));
+                line.setAttribute("y2", y(value));
+                line.setAttribute("class", "dashboard-chart-grid");
+                svg.appendChild(line);
+                const label = document.createElementNS("http://www.w3.org/2000/svg", "text");
+                label.setAttribute("x", margin.left - 8);
+                label.setAttribute("y", y(value) + 4);
+                label.setAttribute("text-anchor", "end");
+                label.setAttribute("class", "dashboard-chart-label");
+                label.textContent = formatNumber(value);
+                svg.appendChild(label);
+            });
+
+            dashboardDailyTotals.forEach((day, index) => {
+                if (dashboardDailyTotals.length > 10 && index % Math.ceil(dashboardDailyTotals.length / 7) !== 0) return;
+                const label = document.createElementNS("http://www.w3.org/2000/svg", "text");
+                label.setAttribute("x", x(index));
+                label.setAttribute("y", height - 10);
+                label.setAttribute("text-anchor", "middle");
+                label.setAttribute("class", "dashboard-chart-label");
+                label.textContent = day.date.slice(5);
+                svg.appendChild(label);
+            });
+
+            names.forEach((name, seriesIndex) => {
+                const points = dashboardDailyTotals.map((day, index) => `${x(index)},${y(day.series[name] || 0)}`).join(" ");
+                const polyline = document.createElementNS("http://www.w3.org/2000/svg", "polyline");
+                polyline.setAttribute("points", points);
+                polyline.setAttribute("fill", "none");
+                polyline.setAttribute("stroke", colors[seriesIndex % colors.length]);
+                polyline.setAttribute("stroke-width", "3");
+                polyline.setAttribute("class", "dashboard-chart-series");
+                polyline.setAttribute("data-series", name);
+                svg.appendChild(polyline);
+            });
+        }
+
+        function drawPie() {
+            const pie = document.getElementByById("dashboard-pie");
+            const legend = document.getElementById("dashboard-pie-legend");
+            if (!pie || !legend) return;
+            legend.replaceChildren();
+            pie.style.background = "conic-gradient(#dfe6ec 0 360deg)";
+            if (!dashboardPieTotals.length) return;
+            const total = dashboardPieTotals.reduce((sum, item) => sum + item.points, 0);
+            if (total <= 0) return;
+            const colors = ["#176b43", "#3977d4", "#d97706", "#7c3aed", "#dc2626", "#0891b2", "#4d7c0f"];
+            let cursor = 0;
+            const segments = dashboardPieTotals.map((item, index) => {
+                const start = cursor;
+                cursor += item.points / total * 360;
+                const color = colors[index % colors.length];
+                const legendRow = document.createElement("div");
+                legendRow.innerHTML = `<span class="dashboard-pie-swatch" style="background:${color}"></span><span>${item.name}</span><strong>${formatNumber(item.points)}</strong>`;
+                legend.appendChild(legendRow);
+                return `${color} ${start}deg ${cursor}deg`;
+            });
+            pie.style.background = `conic-gradient(${segments.join(", ")})`;
+        }
+
+        drawTimechart();
+        drawPie();
+
         const actionMenus = document.querySelectorAll(".list-actions");
         document.addEventListener("click", (event) => {
             actionMenus.forEach((menu) => {

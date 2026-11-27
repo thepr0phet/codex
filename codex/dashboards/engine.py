@@ -65,6 +65,9 @@ def resolve_entry_project_id(
     default_project_id = next(
         project["id"] for project in projects if project.get("is_default")
     )
+    outcome_project_id = row.get("project_id", "")
+    if outcome_project_id and outcome_project_id in {project["id"] for project in projects}:
+        return outcome_project_id
     presets = list_presets(root)
 
     preset_id = row.get("preset_id", "")
@@ -127,9 +130,16 @@ def dashboard_data(
 
     filtered: list[dict[str, str]] = []
     total = 0.0
-    project_totals: dict[str, float] = {project_id: 0.0 for project_id in project_ids}
     projects = list_projects(root, user_id)
+    project_totals: dict[str, float] = {
+        project["id"]: 0.0
+        for project in projects
+        if not project_ids_set or project["id"] in project_ids_set
+    }
     projects_by_id = {project["id"]: project for project in projects}
+    daily_totals: dict[str, dict[str, float]] = {}
+    pie_totals: dict[str, float] = {}
+    pie_group = dashboard.get("pie_group", "project")
 
     for row in combined:
         if not _in_time_range(row, time_range, now):
@@ -141,6 +151,23 @@ def dashboard_data(
         total += amount
         if project_id in project_totals:
             project_totals[project_id] += amount
+        timestamp = _timestamp(row)
+        if timestamp is not None:
+            date_key = timestamp.date().isoformat()
+            daily_totals.setdefault(date_key, {})
+            daily_totals[date_key][project_id or "unknown"] = (
+                daily_totals[date_key].get(project_id or "unknown", 0.0) + amount
+            )
+        if pie_group == "project":
+            pie_name = projects_by_id.get(project_id, {}).get("name", "Unassigned")
+        else:
+            preset_id = row.get("preset_id", "")
+            preset = next(
+                (item for item in list_presets(root) if item["id"] == preset_id),
+                None,
+            )
+            pie_name = preset["name"] if preset is not None else row.get("task_name", "Custom")
+        pie_totals[pie_name] = pie_totals.get(pie_name, 0.0) + amount
         filtered.append({**row, "_project_id": project_id})
 
     filtered.sort(
@@ -161,6 +188,14 @@ def dashboard_data(
     return {
         "total_points": total,
         "project_totals": project_totals_output,
+        "daily_totals": [
+            {"date": date_key, "series": series}
+            for date_key, series in sorted(daily_totals.items())
+        ],
+        "pie_totals": [
+            {"name": name, "points": points}
+            for name, points in sorted(pie_totals.items(), key=lambda item: (-item[1], item[0]))
+        ],
         "recent_entries": filtered[:20],
         "projects": projects,
         "projects_by_id": projects_by_id,

@@ -97,6 +97,14 @@ def create_dashboard(
             "grid": [],
             "project_ids": [],
             "time_range": "all",
+            "sections": {
+                "total": True,
+                "recent": True,
+                "projects": True,
+                "timechart": True,
+                "pie": True,
+            },
+            "pie_group": "project",
         }
         dashboards.append(dashboard)
         created.update(dashboard)
@@ -134,11 +142,15 @@ def update_dashboard_filters(
     *,
     project_ids: list[str],
     time_range: str,
+    sections: dict[str, bool] | None = None,
+    pie_group: str = "project",
 ) -> dict[str, Any]:
     """Save the Project and time filters used by dashboard widgets."""
     path = Path(data_dir) / "users" / user_id / "dashboards.json"
     if time_range not in {"all", "7d", "30d"}:
         raise DashboardError("Time range must be all, 7d, or 30d")
+    if pie_group not in {"project", "task"}:
+        raise DashboardError("Pie group must be project or task")
     cleaned_project_ids = list(dict.fromkeys(
         project_id
         for project_id in project_ids
@@ -159,6 +171,21 @@ def update_dashboard_filters(
             raise DashboardNotFoundError(f"Dashboard {dashboard_id!r} does not exist")
         dashboard["project_ids"] = cleaned_project_ids
         dashboard["time_range"] = time_range
+        defaults = {
+            "total": True,
+            "recent": True,
+            "projects": True,
+            "timechart": True,
+            "pie": True,
+        }
+        if sections is not None:
+            defaults.update({
+                key: bool(value)
+                for key, value in sections.items()
+                if key in defaults
+            })
+        dashboard["sections"] = defaults
+        dashboard["pie_group"] = pie_group
         updated.update(dashboard)
         return document
 

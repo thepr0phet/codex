@@ -32,7 +32,9 @@
     <section class="settings-card">
         <h3>Data filters</h3>
         <form action="/dashboards/{{ dashboard.id }}/settings" method="post" class="stacked-form">
+            {% set dashboard_sections = dashboard.sections|default({}) %}
             <input type="hidden" name="setting" value="filters">
+            <input type="hidden" name="section_controls" value="true">
             <input type="hidden" name="return_to" value="{{ return_to }}">
             <fieldset class="dashboard-project-filter">
                 <legend>Projects</legend>
@@ -54,6 +56,29 @@
                     <option value="all" {% if dashboard.time_range|default('all') == 'all' %}selected{% endif %}>All time</option>
                     <option value="30d" {% if dashboard.time_range|default('all') == '30d' %}selected{% endif %}>Last 30 days</option>
                     <option value="7d" {% if dashboard.time_range|default('all') == '7d' %}selected{% endif %}>Last 7 days</option>
+                </select>
+            </label>
+            <fieldset class="dashboard-project-filter">
+                <legend>Dashboard sections</legend>
+                {% for key, label in [
+                    ("total", "Total points"),
+                    ("projects", "Points by project"),
+                    ("timechart", "Points per day"),
+                    ("pie", "Pie chart"),
+                    ("recent", "Recent activity")
+                ] %}
+                <label class="toggle-setting-row">
+                    <input type="checkbox" name="section_{{ key }}" value="true"
+                        {% if key not in dashboard_sections or dashboard_sections[key] %}checked{% endif %}>
+                    {{ label }}
+                </label>
+                {% endfor %}
+            </fieldset>
+            <label>
+                Pie chart groups
+                <select name="pie_group">
+                    <option value="project" {% if dashboard.pie_group|default('project') == 'project' %}selected{% endif %}>Project</option>
+                    <option value="task" {% if dashboard.pie_group|default('project') == 'task' %}selected{% endif %}>Task type</option>
                 </select>
             </label>
             <button type="submit" class="secondary-button compact-button">Save filters</button>

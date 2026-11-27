@@ -118,6 +118,14 @@ def dashboard_detail(dashboard_id: str):
         abort(404)
     visibility = get_profile_settings(data_dir, user_id)
     data = dashboard_data(data_dir, user_id, dashboard, now=None)
+    section_defaults = {
+        "total": True,
+        "recent": True,
+        "projects": True,
+        "timechart": True,
+        "pie": True,
+    }
+    sections = {**section_defaults, **dashboard.get("sections", {})}
     return render_template(
         "dashboard.html",
         dashboard_id=dashboard["id"],
@@ -125,6 +133,7 @@ def dashboard_detail(dashboard_id: str):
         dashboard_hidden_in_nav=dashboard["id"] in visibility["hidden_dashboards"],
         dashboard=dashboard,
         dashboard_data=data,
+        dashboard_sections=sections,
     )
 
 
@@ -166,12 +175,18 @@ def update_dashboard_settings(dashboard_id: str):
                 request.form.get("value", ""),
             )
         elif setting == "filters":
+            section_keys = ("total", "recent", "projects", "timechart", "pie")
             update_dashboard_filters(
                 data_dir,
                 user_id,
                 dashboard_id,
                 project_ids=request.form.getlist("project_ids"),
                 time_range=request.form.get("time_range", "all"),
+                pie_group=request.form.get("pie_group", "project"),
+                sections={
+                    key: "true" in request.form.getlist(f"section_{key}")
+                    for key in section_keys
+                } if request.form.get("section_controls") == "true" else None,
             )
         else:
             abort(400, "Unknown dashboard setting")
