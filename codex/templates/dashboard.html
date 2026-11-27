@@ -41,8 +41,39 @@
             </div>
         </div>
         <section class="dashboard-grid">
-            <article class="widget-card"><h2>Points</h2><strong>0</strong></article>
-            <article class="widget-card"><h2>Recent activity</h2><p>No entries yet</p></article>
+            <article class="widget-card">
+                <h2>Total points</h2>
+                <strong class="dashboard-total">{{ "{:g}".format(dashboard_data.total_points) }}</strong>
+            </article>
+            <article class="widget-card">
+                <h2>Recent activity</h2>
+                {% if dashboard_data.recent_entries %}
+                <table class="dashboard-recent-table">
+                    <thead><tr><th>Task</th><th>Points</th></tr></thead>
+                    <tbody>
+                    {% for entry in dashboard_data.recent_entries %}
+                    <tr>
+                        <td>{{ entry.task_name }}</td>
+                        <td>{{ "{:g}".format(entry.points|float) }}</td>
+                    </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+                {% else %}
+                <p>No entries in this dashboard's filters.</p>
+                {% endif %}
+            </article>
+            {% if dashboard_data.project_totals %}
+            <article class="widget-card">
+                <h2>Points by project</h2>
+                {% for project in dashboard_data.project_totals %}
+                <div class="dashboard-project-total">
+                    <span>{{ project.name }}</span>
+                    <strong>{{ "{:g}".format(project.points) }}</strong>
+                </div>
+                {% endfor %}
+            </article>
+            {% endif %}
         </section>
     </main>
     <script>

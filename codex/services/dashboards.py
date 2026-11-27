@@ -95,6 +95,8 @@ def create_dashboard(
             "id": str(uuid4()),
             "name": cleaned_name,
             "grid": [],
+            "project_ids": [],
+            "time_range": "all",
         }
         dashboards.append(dashboard)
         created.update(dashboard)
@@ -123,3 +125,42 @@ def delete_dashboard(data_dir: str | Path, user_id: str, dashboard_id: str) -> N
         item_id=dashboard_id,
         hidden=False,
     )
+
+
+def update_dashboard_filters(
+    data_dir: str | Path,
+    user_id: str,
+    dashboard_id: str,
+    *,
+    project_ids: list[str],
+    time_range: str,
+) -> dict[str, Any]:
+    """Save the Project and time filters used by dashboard widgets."""
+    path = Path(data_dir) / "users" / user_id / "dashboards.json"
+    if time_range not in {"all", "7d", "30d"}:
+        raise DashboardError("Time range must be all, 7d, or 30d")
+    cleaned_project_ids = list(dict.fromkeys(
+        project_id
+        for project_id in project_ids
+        if isinstance(project_id, str) and project_id
+    ))
+    updated: dict[str, Any] = {}
+
+    def update(document: dict[str, Any]) -> dict[str, Any]:
+        dashboard = next(
+            (
+                item
+                for item in document.get("dashboards", [])
+                if item.get("id") == dashboard_id
+            ),
+            None,
+        )
+        if dashboard is None:
+            raise DashboardNotFoundError(f"Dashboard {dashboard_id!r} does not exist")
+        dashboard["project_ids"] = cleaned_project_ids
+        dashboard["time_range"] = time_range
+        updated.update(dashboard)
+        return document
+
+    update_json(path, update)
+    return updated

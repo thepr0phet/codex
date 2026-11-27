@@ -10,7 +10,9 @@ from codex.services.dashboards import (
     get_dashboard,
     list_dashboards,
     rename_dashboard,
+    update_dashboard_filters,
 )
+from codex.dashboards.engine import dashboard_data
 from codex.services.projects import list_known_criticality_levels, list_projects
 from codex.services.todo_lists import ALL_TASKS_ID, list_lists, get_list
 from codex.services.workspace import (
@@ -115,11 +117,14 @@ def dashboard_detail(dashboard_id: str):
     if dashboard is None:
         abort(404)
     visibility = get_profile_settings(data_dir, user_id)
+    data = dashboard_data(data_dir, user_id, dashboard, now=None)
     return render_template(
         "dashboard.html",
         dashboard_id=dashboard["id"],
         dashboard_name=dashboard["name"],
         dashboard_hidden_in_nav=dashboard["id"] in visibility["hidden_dashboards"],
+        dashboard=dashboard,
+        dashboard_data=data,
     )
 
 
@@ -134,9 +139,11 @@ def dashboard_settings_page(dashboard_id: str):
     except DashboardNotFoundError as error:
         abort(404, str(error))
     visibility = get_profile_settings(data_dir, user_id)
+    projects = list_projects(data_dir, user_id)
     return render_template(
         "dashboard_settings.html",
         dashboard=dashboard,
+        projects=projects,
         dashboard_hidden_in_nav=dashboard["id"] in visibility["hidden_dashboards"],
         return_to=f"/dashboards/{dashboard['id']}/settings",
         delete_return_to="/assets",
@@ -150,15 +157,24 @@ def update_dashboard_settings(dashboard_id: str):
     if user_id is None:
         abort(400, "No active user")
     setting = request.form.get("setting", "")
-    if setting != "name":
-        abort(400, "Unknown dashboard setting")
     try:
-        rename_dashboard(
-            data_dir,
-            user_id,
-            dashboard_id,
-            request.form.get("value", ""),
-        )
+        if setting == "name":
+            rename_dashboard(
+                data_dir,
+                user_id,
+                dashboard_id,
+                request.form.get("value", ""),
+            )
+        elif setting == "filters":
+            update_dashboard_filters(
+                data_dir,
+                user_id,
+                dashboard_id,
+                project_ids=request.form.getlist("project_ids"),
+                time_range=request.form.get("time_range", "all"),
+            )
+        else:
+            abort(400, "Unknown dashboard setting")
     except DashboardNotFoundError as error:
         abort(404, str(error))
     except DashboardError as error:

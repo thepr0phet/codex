@@ -2,7 +2,15 @@ import tempfile
 import unittest
 
 from codex import create_app
-from codex.services.dashboards import create_dashboard, list_dashboards
+from codex.dashboards.engine import dashboard_data
+from codex.services.dashboards import (
+    create_dashboard,
+    list_dashboards,
+    update_dashboard_filters,
+)
+from codex.services.points import log_points_entry
+from codex.services.presets import create_preset
+from codex.services.projects import create_project
 from codex.services.users import create_user
 from codex.services.workspace import get_profile_settings, set_profile_visibility
 
@@ -43,6 +51,99 @@ class DashboardTestCase(unittest.TestCase):
             ],
         )
         self.assertEqual(self.client.get(f"/dashboards/{dashboard['id']}").status_code, 404)
+
+    def test_dashboard_counts_only_selected_project_points(self):
+        chores = create_project(
+            self.temporary_directory.name,
+            self.user["id"],
+            "Chores",
+        )
+        work = create_project(
+            self.temporary_directory.name,
+            self.user["id"],
+            "Work",
+        )
+        dishes = create_preset(
+            self.temporary_directory.name,
+            "Dishes",
+            project_id=chores["id"],
+        )
+        report = create_preset(
+            self.temporary_directory.name,
+            "Report",
+            project_id=work["id"],
+        )
+        log_points_entry(
+            self.temporary_directory.name,
+            user_id=self.user["id"],
+            task_name="Dishes",
+            points=10,
+            source="preset",
+            preset_id=dishes["id"],
+        )
+        log_points_entry(
+            self.temporary_directory.name,
+            user_id=self.user["id"],
+            task_name="Report",
+            points=25,
+            source="preset",
+            preset_id=report["id"],
+        )
+
+        dashboard = create_dashboard(
+            self.temporary_directory.name,
+            self.user["id"],
+            "Chores only",
+        )
+        dashboard = update_dashboard_filters(
+            self.temporary_directory.name,
+            self.user["id"],
+            dashboard["id"],
+            project_ids=[chores["id"]],
+            time_range="all",
+        )
+
+        data = dashboard_data(
+            self.temporary_directory.name,
+            self.user["id"],
+            dashboard,
+        )
+        self.assertEqual(data["total_points"], 10)
+        self.assertEqual(
+            [(item["name"], item["points"]) for item in data["project_totals"]],
+            [("Chores", 10)],
+        )
+        self.assertEqual(len(data["recent_entries"]), 1)
+
+    def test_dashboard_filter_settings_route_saves_projects_and_time_range(self):
+        chores = create_project(
+            self.temporary_directory.name,
+            self.user["id"],
+            "Chores",
+        )
+        dashboard = create_dashboard(
+            self.temporary_directory.name,
+            self.user["id"],
+            "Filtered",
+        )
+
+        response = self.client.post(
+            f"/dashboards/{dashboard['id']}/settings",
+            data={
+                "setting": "filters",
+                "project_ids": chores["id"],
+                "time_range": "30d",
+                "return_to": f"/dashboards/{dashboard['id']}/settings",
+            },
+        )
+
+        self.assertEqual(response.status_code, 302)
+        saved = list_dashboards(
+            self.temporary_directory.name,
+            self.user["id"],
+        )[0]
+        self.assertEqual(saved["project_ids"], [chores["id"]])
+        self.assertEqual(saved["time_range"], "30d")
 
 
 if __name__ == "__main__":

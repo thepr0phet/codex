@@ -1831,6 +1831,41 @@ body {
     grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
+.dashboard-total {
+    display: block;
+    margin-top: 8px;
+    font-size: 2.5rem;
+    color: #176b43;
+}
+
+.dashboard-recent-table {
+    width: 100%;
+    margin-top: 12px;
+    border-collapse: collapse;
+}
+
+.dashboard-recent-table th,
+.dashboard-recent-table td {
+    padding: 6px 8px;
+    text-align: left;
+    border-bottom: 1px solid #e6ebef;
+}
+
+.dashboard-project-total {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 7px 0;
+    border-bottom: 1px solid #e6ebef;
+}
+
+.dashboard-project-filter {
+    display: grid;
+    gap: 4px;
+    border: 0;
+    padding: 0;
+}
+
 .task-row {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 132px 180px 40px 96px 32px;
