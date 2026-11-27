@@ -265,7 +265,7 @@
         {% endif %}
         {% if not is_blinders_view and projects %}
             {% set create_target = "/lists/all/tasks" if is_all_tasks else "/lists/" ~ list_id ~ "/tasks" %}
-        <form action="{{ create_target }}" method="post" class="task-create-form {% if is_all_tasks %}task-create-form-all{% endif %}">
+        <form action="{{ create_target }}" method="post" class="task-create-form {% if is_all_tasks %}task-create-form-all{% endif %}" data-schedule-preview-url="/lists/schedule-preview">
             <label for="new-task-name">Add a task</label>
             {% if is_project_view %}
             <input type="hidden" name="return_project_id" value="{{ selected_project_id }}">
@@ -301,7 +301,6 @@
                 </select>
                 {% endif %}
                 <div class="task-create-actions">
-                    <button type="submit" class="primary-button">Add task</button>
                     <details class="task-schedule-popover">
                         <summary class="secondary-button task-schedule-trigger" aria-label="Schedule task" title="Schedule task">
                             <svg viewBox="0 0 20 20" aria-hidden="true">
@@ -342,8 +341,10 @@
                             </div>
                         </div>
                     </details>
+                    <button type="submit" class="primary-button">Add task</button>
                 </div>
             </div>
+            <p id="natural-schedule-preview" class="natural-schedule-preview" role="status" hidden></p>
             {% if tags_enabled or attributes_enabled %}
             <details class="task-create-extra">
                 <summary>Additional fields</summary>
@@ -652,6 +653,48 @@
             select.addEventListener("change", updateRecurrenceFields);
             updateRecurrenceFields();
         });
+        const taskCreateForm = document.querySelector(".task-create-form");
+        const taskNameInput = taskCreateForm?.querySelector("#new-task-name");
+        const naturalSchedulePreview = taskCreateForm?.querySelector("#natural-schedule-preview");
+        if (taskCreateForm && taskNameInput && naturalSchedulePreview) {
+            let previewTimer;
+            let previewController;
+            let previewVersion = 0;
+            taskNameInput.addEventListener("input", () => {
+                window.clearTimeout(previewTimer);
+                previewController?.abort();
+                const version = ++previewVersion;
+                const taskName = taskNameInput.value;
+                if (!taskName.trim()) {
+                    naturalSchedulePreview.hidden = true;
+                    naturalSchedulePreview.textContent = "";
+                    return;
+                }
+                previewTimer = window.setTimeout(async () => {
+                    const controller = new AbortController();
+                    previewController = controller;
+                    try {
+                        const response = await fetch(taskCreateForm.dataset.schedulePreviewUrl, {
+                            method: "POST",
+                            headers: {"Content-Type": "application/json"},
+                            body: JSON.stringify({task_name: taskName}),
+                            signal: controller.signal,
+                        });
+                        if (!response.ok) {
+                            throw new Error("Schedule preview request failed");
+                        }
+                        const result = await response.json();
+                        if (version !== previewVersion) return;
+                        naturalSchedulePreview.textContent = result.matched ? result.message : "";
+                        naturalSchedulePreview.hidden = !result.matched;
+                    } catch (error) {
+                        if (error.name === "AbortError" || version !== previewVersion) return;
+                        naturalSchedulePreview.textContent = "Could not check the schedule phrase.";
+                        naturalSchedulePreview.hidden = false;
+                    }
+                }, 200);
+            });
+        }
         const CompletionAudioContext =
             window.AudioContext || window.webkitAudioContext;
         let completionAudioContext;

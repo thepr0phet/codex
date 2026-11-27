@@ -1,5 +1,6 @@
 """To-do list routes."""
 
+from datetime import datetime
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -47,6 +48,7 @@ from codex.services.task_schedules import (
     parse_schedule_at,
     stop_recurring_task_schedule,
 )
+from codex.services.natural_schedule import parse_natural_task_schedule
 from codex.services.users import list_users
 from codex.services.workspace import (
     get_active_user_id,
@@ -329,7 +331,23 @@ def _create_task_for_list(
     interval_days: str = "1",
     weekdays: list[str] | None = None,
     day_of_month: str = "1",
-) -> None:
+) -> str:
+    if not schedule_action:
+        natural_schedule = parse_natural_task_schedule(task_name)
+        if natural_schedule:
+            task_name = natural_schedule["task_name"]
+            schedule_action = natural_schedule["schedule_action"]
+            schedule_at = natural_schedule["schedule_at"]
+            recurrence_kind = natural_schedule.get("recurrence_kind", recurrence_kind)
+            interval_days = str(
+                natural_schedule.get("interval_days", interval_days)
+            )
+            weekdays = [
+                str(day) for day in natural_schedule.get("weekdays", weekdays or [])
+            ]
+            day_of_month = str(
+                natural_schedule.get("day_of_month", day_of_month)
+            )
     todo_list = get_list(data_dir, user_id, list_id)
     presets = (
         list_presets(data_dir)
@@ -348,7 +366,7 @@ def _create_task_for_list(
     }
     if not schedule_action:
         add_task(data_dir, user_id, list_id, task_name, **task_options)
-        return
+        return ""
     scheduled_at = parse_schedule_at(schedule_at)
     if schedule_action == "once":
         add_task(
@@ -359,7 +377,7 @@ def _create_task_for_list(
             available_at=scheduled_at,
             **task_options,
         )
-        return
+        return "once"
     if schedule_action != "recurring":
         raise TaskScheduleError("Choose whether this task should appear once or repeat")
     pattern = normalize_recurrence_pattern(
@@ -378,6 +396,44 @@ def _create_task_for_list(
         pattern=pattern,
         **task_options,
     )
+    return "recurring"
+
+
+def _natural_schedule_preview(match: dict[str, Any]) -> str:
+    scheduled = datetime.strptime(match["schedule_at"], "%Y-%m-%dT%H:%M")
+    scheduled_label = scheduled.strftime("%A, %b %d at %I:%M %p").replace(" 0", " ")
+    if match["schedule_action"] == "once":
+        detail = f"Will appear {scheduled_label}."
+    else:
+        kind = match["recurrence_kind"]
+        if kind == "interval":
+            days = match["interval_days"]
+            cadence = "Every day" if days == 1 else f"Every {days} days"
+        elif kind == "daily":
+            cadence = "Every day"
+        elif kind == "weekly":
+            labels = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
+            weekdays = match["weekdays"]
+            cadence = "Every " + ", ".join(labels[day] for day in weekdays)
+        else:
+            cadence = f"Monthly on day {match['day_of_month']}"
+        detail = f"{cadence}; first task {scheduled_label}."
+    return (
+        f"{detail} Matched date/time text will be removed from the task title. "
+        f"Task title: {match['task_name']}"
+    )
+
+
+@lists_bp.post("/lists/schedule-preview")
+def preview_task_schedule():
+    payload = request.get_json(silent=True)
+    task_name = payload.get("task_name", "") if isinstance(payload, dict) else ""
+    if not isinstance(task_name, str) or len(task_name) > 200:
+        abort(400, "Enter a task name up to 200 characters")
+    match = parse_natural_task_schedule(task_name)
+    if match is None:
+        return jsonify({"matched": False})
+    return jsonify({"matched": True, "message": _natural_schedule_preview(match)})
 
 
 def _scheduled_task_redirect(location: str, action: str) -> str:
@@ -393,7 +449,7 @@ def create_task_from_all_tasks():
     if user_id is None:
         abort(400, "Create a user before adding a task")
     try:
-        _create_task_for_list(
+        scheduled_action = _create_task_for_list(
             data_dir,
             user_id,
             ALL_TASKS_ID,
@@ -430,7 +486,7 @@ def create_task_from_all_tasks():
         else "/lists/all"
     )
     return redirect(
-        _scheduled_task_redirect(location, request.form.get("schedule_action", ""))
+        _scheduled_task_redirect(location, scheduled_action)
     )
 
 
@@ -440,7 +496,7 @@ def create_task_route(list_id: str):
     if user_id is None:
         abort(400, "Create a user before adding a task")
     try:
-        _create_task_for_list(
+        scheduled_action = _create_task_for_list(
             data_dir,
             user_id,
             list_id,
@@ -474,7 +530,7 @@ def create_task_route(list_id: str):
     else:
         location = f"/lists/{list_id}"
     return redirect(
-        _scheduled_task_redirect(location, request.form.get("schedule_action", ""))
+        _scheduled_task_redirect(location, scheduled_action)
     )
 
 

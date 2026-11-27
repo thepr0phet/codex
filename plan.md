@@ -2,7 +2,7 @@
 
 Project plan. A self-hosted to-do list and points tracker. Completing tasks earns points, and common tasks can be logged in one tap. Points feed rechargeable dashboards. Two independent instances run: a Docker instance at home and a script instance at work (Windows). Multiple users per instance, no login, IP allow list for access control.
 
-Status: **Draft v0.43, named CODEX (Configurable Organizer for Daily Execution)**
+Status: **Draft v0.44, named CODEX (Configurable Organizer for Daily Execution)**
 
 **Approval gate:** the CSV column structure (5.8) is approved. The folder structure (Section 14) is approved.
 
@@ -331,6 +331,8 @@ Users can add, remove, and rename columns and options. Column types: text, numbe
 - From All Tasks or any saved List, the task creation bar can add a task immediately, schedule it to appear once, or create a recurring task schedule.
 - One-time tasks are saved immediately in the canonical task collection with a future availability time and stay hidden from task views until that time.
 - Recurring schedules create a new task at each occurrence. They support every N days, daily, selected weekdays, and monthly on a selected date; shorter months use their final day. Each occurrence is a distinct task.
+- Task names support Todoist-like natural date/time matching for unambiguous one-time and supported recurring phrases. A live preview shows the resolved server-local schedule; matched text is removed from the saved title. Date-only phrases use 8:00 AM local time. Ambiguous or multiple matches are left unchanged.
+- Natural matching includes relative phrases such as “tomorrow” and “in 5 days”, common explicit dates and times, weekdays, and daily/weekly/monthly recurrence patterns. It is an original implementation, not a copy of Todoist's proprietary parser.
 - Completing or rejecting an occurrence does not change the schedule. The next occurrence is created at its scheduled time even if earlier occurrences remain open.
 - Schedule times use the server/instance local timezone. If the application was offline across multiple occurrences, it creates one task for the latest missed time and resumes at the next future occurrence.
 - Recurring schedules can be stopped from a generated task's actions menu. Scheduled visibility works with All Tasks and saved filtered Lists and is separate from the sanity-check break reminder (5.6).

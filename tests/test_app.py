@@ -227,6 +227,7 @@ class AppTestCase(unittest.TestCase):
         self.assertIn("Schedule once", page)
         self.assertIn("Schedule repeating", page)
         self.assertIn("Selected weekdays", page)
+        self.assertLess(page.index('class="task-schedule-popover"'), page.index(">Add task</button>"))
 
         scheduled_at = (datetime.now() + timedelta(days=1)).replace(
             second=0, microsecond=0
@@ -276,6 +277,65 @@ class AppTestCase(unittest.TestCase):
         self.assertEqual(stop_response.status_code, 302)
         stopped_store = read_json(Path(data_dir) / "users" / user["id"] / "tasks.json")
         self.assertFalse(stopped_store["recurring_schedules"][0]["active"])
+
+    def test_natural_language_task_name_is_previewed_and_scheduled(self):
+        from datetime import datetime, timedelta
+
+        from codex.services.projects import get_default_project_id
+        from codex.services.users import create_user
+        from codex.storage.json_store import read_json
+
+        data_dir = self.app.config["DATA_DIR"]
+        user = create_user(data_dir, "Eli")
+        project_id = get_default_project_id(data_dir, user["id"])
+        preview = self.client.post(
+            "/lists/schedule-preview",
+            json={"task_name": "Buy groceries tomorrow"},
+        )
+
+        self.assertEqual(preview.status_code, 200)
+        self.assertTrue(preview.json["matched"])
+        self.assertIn("Task title: Buy groceries", preview.json["message"])
+        self.assertIn("8:00 AM", preview.json["message"])
+
+        response = self.client.post(
+            "/lists/all/tasks",
+            data={
+                "task_name": "Buy groceries tomorrow",
+                "project_id": project_id,
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertIn("scheduled=once", response.headers["Location"])
+        store = read_json(Path(data_dir) / "users" / user["id"] / "tasks.json")
+        self.assertEqual(store["tasks"][0]["task_name"], "Buy groceries")
+        scheduled = datetime.fromtimestamp(store["tasks"][0]["available_at"])
+        self.assertEqual(scheduled.date(), (datetime.now() + timedelta(days=1)).date())
+        self.assertEqual((scheduled.hour, scheduled.minute), (8, 0))
+
+    def test_natural_language_recurring_phrase_creates_repeat_schedule(self):
+        from pathlib import Path
+
+        from codex.services.projects import get_default_project_id
+        from codex.services.users import create_user
+        from codex.storage.json_store import read_json
+
+        data_dir = self.app.config["DATA_DIR"]
+        user = create_user(data_dir, "Eli")
+        project_id = get_default_project_id(data_dir, user["id"])
+        response = self.client.post(
+            "/lists/all/tasks",
+            data={
+                "task_name": "Review report every Monday at 8am",
+                "project_id": project_id,
+            },
+        )
+
+        self.assertEqual(response.status_code, 302)
+        self.assertIn("scheduled=recurring", response.headers["Location"])
+        store = read_json(Path(data_dir) / "users" / user["id"] / "tasks.json")
+        self.assertEqual(store["recurring_schedules"][0]["task_template"]["task_name"], "Review report")
+        self.assertEqual(store["recurring_schedules"][0]["pattern"]["weekdays"], [0])
 
     def test_list_task_routes_support_completion_undo_and_rejection(self):
         from codex.services.completion import finalize_expired_completions

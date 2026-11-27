@@ -1580,6 +1580,12 @@ body {
     gap: 4px;
 }
 
+.natural-schedule-preview {
+    margin: -4px 0 0;
+    color: #355a81;
+    font-size: 0.85rem;
+}
+
 .task-schedule-popover {
     position: relative;
 }
