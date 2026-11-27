@@ -48,12 +48,19 @@
                             </fieldset>
                             <strong>Widget settings</strong>
                             {% for key, label in [
+                                ("recent", "Recent Activity"),
                                 ("projects", "Points Breakdown"),
                                 ("timechart", "Points per Day"),
                                 ("pie", "Pie Chart")
                             ] %}
                             <label>
                                 {{ label }}
+                                {% if key == "recent" %}
+                                <select name="widget_recent">
+                                    <option value="disabled" {% if dashboard_sections.recent == false %}selected{% endif %}>Disabled</option>
+                                    <option value="enabled" {% if dashboard_sections.recent != false %}selected{% endif %}>Enabled</option>
+                                </select>
+                                {% else %}
                                 <select name="widget_{{ key }}">
                                     <option value="disabled" {% if dashboard_data.widget_metrics[key] == "disabled" %}selected{% endif %}>Disabled</option>
                                     <option value="project" {% if dashboard_data.widget_metrics[key] == "project" %}selected{% endif %}>Count by Project</option>
@@ -61,6 +68,7 @@
                                     <option value="user" {% if dashboard_data.widget_metrics[key] == "user" %}selected{% endif %}>Count by User</option>
                                     <option value="priority" {% if dashboard_data.widget_metrics[key] == "priority" %}selected{% endif %}>Count by Priority</option>
                                 </select>
+                                {% endif %}
                             </label>
                             {% endfor %}
                             <button type="submit" class="text-button">Apply dashboard settings</button>
@@ -85,23 +93,25 @@
                 <strong class="dashboard-total">{{ "{:g}".format(dashboard_data.total_points) }}</strong>
             </article>
             {% elif widget_key == "recent" and dashboard_sections.recent %}
-            <article class="widget-card dashboard-widget" data-widget-id="recent" draggable="true">
+            <article class="widget-card dashboard-widget dashboard-widget-recent" data-widget-id="recent" draggable="true">
                 <h2>Recent activity</h2>
-                {% if dashboard_data.recent_entries %}
-                <table class="dashboard-recent-table">
-                    <thead><tr><th>Task</th><th>Points</th></tr></thead>
-                    <tbody>
-                    {% for entry in dashboard_data.recent_entries %}
-                    <tr>
-                        <td>{{ entry.task_name }}</td>
-                        <td>{{ "{:g}".format(entry.points|float) }}</td>
-                    </tr>
-                    {% endfor %}
-                    </tbody>
-                </table>
-                {% else %}
-                <p>No entries in this dashboard's filters.</p>
-                {% endif %}
+                <div class="dashboard-recent-list">
+                    {% if dashboard_data.recent_entries %}
+                    <table class="dashboard-recent-table">
+                        <thead><tr><th>Task</th><th>Points</th></tr></thead>
+                        <tbody>
+                        {% for entry in dashboard_data.recent_entries %}
+                        <tr>
+                            <td>{{ entry.task_name }}</td>
+                            <td>{{ "{:g}".format(entry.points|float) }}</td>
+                        </tr>
+                        {% endfor %}
+                        </tbody>
+                    </table>
+                    {% else %}
+                    <p>No entries in this dashboard's filters.</p>
+                    {% endif %}
+                </div>
             </article>
             {% elif widget_key == "projects" and dashboard_sections.projects %}
             <article class="widget-card dashboard-widget" data-widget-id="projects" draggable="true">

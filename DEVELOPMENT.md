@@ -68,12 +68,13 @@ Do not ask about these. Make a sensible choice and keep moving. If it is notable
 
 Update this section every time work starts, changes, or stops. Only items actually being worked on belong here.
 
-**Current focus:** *Dashboard chart groupings, persistent widget arrangement, and profile-specific top-bar divider/order are in implementation.*
+**Current focus:** *Recent Activity controls, Default Project deletion, and centered top-bar divider are implemented and verified; restart and commit/push are next.*
 
 | Feature | Plan section | Phase | Started | What is done | Next step | Blocked on |
 |---|---|---|---|---|---|---|
-| Dashboard chart widgets and filters | 6, 9 | 9 | 2026-11-27 | Pie rendering/legend fixed; each chart can be disabled or grouped by Project, Task Type, User, or Priority; widgets are draggable; task outcomes snapshot Criticality | Run dashboard, completion, migration, settings tests; restart website; commit/push | Approval to run tests/Git commands |
-| Top-bar layout controls | 9, 9.1 | 11 | 2026-11-27 | Settings now has per-profile divider and drag-reorder controls for visible Dashboards/Lists | Validate settings route and navigation ordering; restart website; commit/push | Approval to run tests/Git commands |
+| Recent Activity widget | 6 | 9 | 2026-11-27 | Added enable/disable control and internal scroll area capped at twice its 180px minimum height; all 118 tests pass | Restart website, commit, and push | |
+| Default Project deletion | 4, 5.4, 7.3 | 7 | 2026-11-27 | When other Projects exist, deletion promotes the alphabetically first survivor without renaming it and reassigns tasks, presets, and saved project views; the sole Project stays protected | Restart website, commit, and push | |
+| Top-bar divider placement | 9, 9.1 | 11 | 2026-11-27 | Divider is positioned at the horizontal center of the top bar independently of navigation item widths | Restart website, commit, and push | |
 
 **Rules for this table:**
 - Add a row when work on a feature starts. Remove the row (and update the feature board in section 4) when it is finished or paused.
@@ -175,6 +176,7 @@ Record every approved big decision here, newest at the bottom.
 | 2026-11-25 | Made criticality levels configurable instance-wide (`task_criticality.levels` in `settings.json`) and per Project (`criticality_levels` in `projects.json`) with priority ordering and color tiers (`danger`, `warning`, `info`, `neutral`), and added per-list creation defaults (`default_assigned_user_id`, `default_urgency`) in List Settings, `⋮` menus, Settings → Lists and Dashboards, and pre-selected create-task bar controls | Eli |
 | 2026-11-27 | Task-outcome CSV rows include `project_id`; existing outcome CSVs migrate by adding that column with blank values, while new completions store the task's Project ID | Eli |
 | 2026-11-27 | Dashboard chart widgets group by Project, Task Type, User (all profiles), or Priority; User means the profile that logged the entry, and missing historical/direct-entry Priority is Unspecified. Widget order lives in dashboard JSON; top-bar divider/order lives in per-profile settings; task-outcomes adds a `priority` snapshot with legacy migration | Eli |
+| 2026-11-27 | When deleting Default with other Projects present, promote the alphabetically first remaining Project without renaming it and reassign tasks, presets, and saved project views; protect the sole remaining Project | Eli |
 
 ---
 
@@ -193,7 +195,7 @@ Newest first. One short entry per work session: what was done, what was decided,
 
 | Date | Summary |
 |---|---|
-| 2026-11-27 | Fixed the blank pie chart and added a bottom color legend; added chart widget selectors for Disabled/Count by Project/Task Type/User/Priority, all-profile User charts, Criticality snapshots with task-outcome CSV migration, draggable dashboard widget order, and per-profile top-bar divider/order controls in Lists and Dashboards settings. Styled navigation links as real buttons and aligned dashboard filter checkboxes. Awaiting validation and commit. |
+| 2026-11-27 | Added Recent Activity enable/disable and a scroll area capped at twice its 180px minimum height; enabled deleting Default when another Project exists by promoting the alphabetically first survivor and reassigning references; centered the top-bar divider. Full suite passes (118 tests); restart and commit/push are next. |
 | 2026-11-27 | Added Project checkboxes directly to each dashboard `⋮` menu. Only checked Projects contribute to total, recent activity, project totals, timechart, and pie widgets; selecting none returns zero points. The existing all-Projects behavior remains the default. Dashboard tests pass, the website was restarted, and commit `b07fcdf` was created. Push failed because GitHub HTTPS credentials are unavailable. |
 | 2026-11-27 | Full suite passed with 109 tests. Commit `63523b7` (`Complete dashboard project widgets and filters`) was created after fixing All-Projects totals, adding task-outcome Project IDs, dashboard section toggles, per-day/per-Project timechart data, and project/task pie data. GitHub push remains blocked by missing HTTPS credentials. |
 | 2026-11-27 | Fixed All-Projects point totals, added `project_id` to task outcomes with legacy CSV migration, dashboard Project/time filters, `⋮`-menu section toggles, per-day/per-Project timechart, and project/task pie charts. |

@@ -28,19 +28,21 @@
                         <p>{{ project_counts[project.id] }} tasks</p>
                     </div>
                     <a class="secondary-button" href="/projects/{{ project.id }}/tasks">View tasks</a>
-                    {% if not project.is_default %}
+                    {% if not project.is_default or projects|length > 1 %}
                     <details class="asset-card-actions">
                         <summary>Project actions</summary>
                         <div>
+                            {% if not project.is_default %}
                             <form action="/projects/{{ project.id }}/rename" method="post" class="inline-create">
                                 <input type="text" name="name" required maxlength="120" value="{{ project.name }}" aria-label="Project name">
                                 <button type="submit" class="text-button">Rename</button>
                             </form>
+                            {% endif %}
                             <form action="/projects/{{ project.id }}/delete" method="post">
                                 <button
                                     type="submit"
                                     class="text-button"
-                                    onclick="return confirm('Delete this project? Its tasks will be moved to Default.')">
+                                    onclick="return confirm('{% if project.is_default %}Delete the Default project? Another project will become the default, and its tasks will be moved there.{% else %}Delete this project? Its tasks will be moved to Default.{% endif %}')">
                                     Delete project
                                 </button>
                             </form>

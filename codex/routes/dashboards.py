@@ -122,7 +122,7 @@ def dashboard_detail(dashboard_id: str):
     projects = list_projects(data_dir, user_id)
     section_defaults = {
         "total": True,
-        "recent": True,
+        "recent": dashboard.get("sections", {}).get("recent", True) is not False,
         "projects": dashboard.get("widget_metrics", {}).get(
             "projects",
             "disabled"
@@ -231,6 +231,9 @@ def update_dashboard_settings(dashboard_id: str):
                     "true",
                 ) == "true",
                 time_range=request.form.get("time_range", "all"),
+                sections={
+                    "recent": request.form.get("widget_recent", "enabled") != "disabled",
+                } if request.form.get("widget_controls") == "true" else None,
                 widget_metrics={
                     key: request.form.get(f"widget_{key}", "disabled")
                     for key in ("projects", "timechart", "pie")

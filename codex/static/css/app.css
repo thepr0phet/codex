@@ -1837,6 +1837,7 @@ body {
 
 .dashboard-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+    --dashboard-widget-min-height: 180px;
 }
 
 .dashboard-total {
@@ -1850,6 +1851,19 @@ body {
     width: 100%;
     margin-top: 12px;
     border-collapse: collapse;
+}
+
+.dashboard-widget-recent {
+    display: flex;
+    flex-direction: column;
+    min-height: var(--dashboard-widget-min-height);
+    max-height: calc(var(--dashboard-widget-min-height) * 2);
+}
+
+.dashboard-recent-list {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
 }
 
 .dashboard-recent-table th,
@@ -2010,9 +2024,12 @@ body {
 }
 
 .nav-group-divider {
-    flex: 0 0 1px;
-    height: 26px;
-    margin: 0 5px;
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 1px;
+    height: 36px;
+    transform: translate(-50%, -50%);
     background: #3a4653;
 }
 
@@ -2602,7 +2619,8 @@ body {
     }
 
     .nav-divider,
-    .nav-spacer {
+    .nav-spacer,
+    .nav-group-divider {
         display: none;
     }
 

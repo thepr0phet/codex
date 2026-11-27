@@ -98,6 +98,9 @@ class AppTestCase(unittest.TestCase):
         css = Path("codex/static/css/app.css").read_text(encoding="utf-8")
         divider_rule = css.split(".nav-divider {", 1)[1].split("}", 1)[0]
         self.assertIn("height: 36px;", divider_rule)
+        group_divider_rule = css.split(".nav-group-divider {", 1)[1].split("}", 1)[0]
+        self.assertIn("position: absolute;", group_divider_rule)
+        self.assertIn("left: 50%;", group_divider_rule)
 
     def test_preset_gui_can_create_and_remove_a_preset(self):
         create_response = self.client.post(

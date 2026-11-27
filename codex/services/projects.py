@@ -76,8 +76,6 @@ def _validate(document: dict[str, Any], path: Path) -> None:
             raise ProjectError(f"Duplicate project name in {path}")
         if project.get("is_default", False):
             defaults += 1
-            if project["name"] != DEFAULT_PROJECT_NAME:
-                raise ProjectError(f"Invalid default project in {path}")
         if "criticality_levels" in project and project["criticality_levels"] is not None:
             try:
                 normalize_criticality_levels(project["criticality_levels"])
@@ -305,8 +303,19 @@ def delete_project(data_dir: str | Path, user_id: str, project_id: str) -> None:
     path = _ensure_projects(data_dir, user_id)
     project = get_project(data_dir, user_id, project_id)
     if project.get("is_default"):
-        raise ProjectError("The Default project cannot be deleted")
-    default_project_id = get_default_project_id(data_dir, user_id)
+        replacement = next(
+            (
+                item
+                for item in list_projects(data_dir, user_id)
+                if item["id"] != project_id
+            ),
+            None,
+        )
+        if replacement is None:
+            raise ProjectError("The Default project cannot be deleted while it is the only project")
+        default_project_id = replacement["id"]
+    else:
+        default_project_id = get_default_project_id(data_dir, user_id)
     from codex.services.presets import reassign_project_presets
     from codex.services.todo_lists import (
         list_lists,
@@ -314,7 +323,11 @@ def delete_project(data_dir: str | Path, user_id: str, project_id: str) -> None:
         update_list_document,
     )
 
-    reassign_project_presets(data_dir, project_id, "")
+    reassign_project_presets(
+        data_dir,
+        project_id,
+        default_project_id if project.get("is_default") else "",
+    )
     reassign_project_tasks(
         data_dir,
         user_id,
@@ -360,7 +373,10 @@ def delete_project(data_dir: str | Path, user_id: str, project_id: str) -> None:
         if project is None:
             raise ProjectNotFoundError(f"No project exists with ID {project_id!r}")
         if project.get("is_default"):
-            raise ProjectError("The Default project cannot be deleted")
+            replacement = next(
+                item for item in document["projects"] if item["id"] != project_id
+            )
+            replacement["is_default"] = True
         document["projects"] = [
             item for item in document["projects"] if item["id"] != project_id
         ]

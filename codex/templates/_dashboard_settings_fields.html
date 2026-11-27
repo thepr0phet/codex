@@ -59,6 +59,13 @@
             </label>
             <fieldset class="dashboard-widget-settings">
                 <legend>Widget settings</legend>
+                <label>
+                    Recent Activity
+                    <select name="widget_recent">
+                        <option value="disabled" {% if dashboard_sections.get("recent", true) == false %}selected{% endif %}>Disabled</option>
+                        <option value="enabled" {% if dashboard_sections.get("recent", true) != false %}selected{% endif %}>Enabled</option>
+                    </select>
+                </label>
                 {% for key, label in [
                     ("projects", "Points Breakdown"),
                     ("timechart", "Points per Day"),

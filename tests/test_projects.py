@@ -89,6 +89,69 @@ class ProjectTestCase(unittest.TestCase):
         with self.assertRaisesRegex(ProjectError, "cannot be renamed"):
             rename_project(self.data_dir, self.user["id"], default_id, "Other")
 
+    def test_default_project_can_be_deleted_when_another_project_exists(self):
+        default_id = get_default_project_id(self.data_dir, self.user["id"])
+        work = create_project(self.data_dir, self.user["id"], "Work")
+        task = add_task(
+            self.data_dir,
+            self.user["id"],
+            "all",
+            "Prepare report",
+            project_id=default_id,
+        )
+        project_view = create_list(
+            self.data_dir,
+            self.user["id"],
+            "Default tasks",
+            filter_field="project_id",
+            filter_value=default_id,
+        )
+        preset = create_preset(
+            self.data_dir,
+            "Daily review",
+            project_id=default_id,
+        )
+
+        delete_project(self.data_dir, self.user["id"], default_id)
+
+        projects = list_projects(self.data_dir, self.user["id"])
+        self.assertEqual(len(projects), 1)
+        self.assertEqual(projects[0]["id"], work["id"])
+        self.assertEqual(projects[0]["name"], "Work")
+        self.assertTrue(projects[0]["is_default"])
+        self.assertEqual(get_default_project_id(self.data_dir, self.user["id"]), work["id"])
+        self.assertEqual(
+            get_list(self.data_dir, self.user["id"], "all")["tasks"][0]["project_id"],
+            work["id"],
+        )
+        self.assertEqual(
+            next(item for item in list_presets(self.data_dir) if item["id"] == preset["id"])[
+                "project_id"
+            ],
+            work["id"],
+        )
+        saved_view = get_list(self.data_dir, self.user["id"], project_view["id"])
+        self.assertEqual(saved_view["filter"]["value"], work["id"])
+        self.assertEqual(saved_view["default_project_id"], work["id"])
+        self.assertEqual([item["id"] for item in saved_view["tasks"]], [task["id"]])
+
+    def test_default_project_can_only_be_deleted_after_another_project_exists(self):
+        default_id = get_default_project_id(self.data_dir, self.user["id"])
+        app = create_app({"DATA_DIR": str(self.data_dir)})
+        client = app.test_client()
+
+        page = client.get("/assets").get_data(as_text=True)
+        self.assertNotIn(f"/projects/{default_id}/delete", page)
+        self.assertEqual(client.post(f"/projects/{default_id}/delete").status_code, 400)
+
+        create_project(self.data_dir, self.user["id"], "Work")
+        page = client.get("/assets").get_data(as_text=True)
+        self.assertIn(f"/projects/{default_id}/delete", page)
+        response = client.post(f"/projects/{default_id}/delete")
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(len(list_projects(self.data_dir, self.user["id"])), 1)
+
     def test_schema_one_task_store_migrates_existing_tasks_to_default_project(self):
         task = add_task(self.data_dir, self.user["id"], "all", "Read")
         task_store = self.data_dir / "users" / self.user["id"] / "tasks.json"

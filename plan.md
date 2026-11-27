@@ -2,7 +2,7 @@
 
 Project plan. A self-hosted to-do list and points tracker. Completing tasks earns points, and common tasks can be logged in one tap. Points feed rechargeable dashboards. Two independent instances run: a Docker instance at home and a script instance at work (Windows). Multiple users per instance, no login, IP allow list for access control.
 
-Status: **Draft v0.38, named CODEX (Configurable Organizer for Daily Execution)**
+Status: **Draft v0.39, named CODEX (Configurable Organizer for Daily Execution)**
 
 **Approval gate:** the CSV column structure (5.8) is approved. The folder structure (Section 14) is approved.
 
@@ -157,7 +157,7 @@ When logging, the user picks the preset, then chooses a variant if the preset de
 
 - One-tap logging for common tasks.
 - Each preset belongs to a **Project** (defaulting to **Default**); the Log Points task wall groups buttons by Project.
-- Projects are created, renamed, and deleted on **Assets**. Deleting a non-default Project moves its presets back to **Default** (alongside its tasks and project-filter Lists).
+- Projects are created, renamed, and deleted on **Assets**. Deleting a non-default Project moves its presets back to **Default** (alongside its tasks and project-filter Lists). The Default Project may be deleted when another Project exists; the alphabetically first remaining Project becomes Default without changing its name, and tasks, presets, and project-filter Lists are reassigned to it. The sole remaining Project cannot be deleted.
 - Existing presets migrate to schema version 5, dropping legacy task folders and `section` in favor of `project_id` (defaulting migrated presets to **Default**).
 - Settings can edit existing presets without changing their IDs.
 - Edit or remove any time. Past log entries keep their recorded points.
@@ -256,7 +256,7 @@ A widget-based system, similar in spirit to Splunk dashboards but without querie
 - Pie chart of points per Project, task type, user, or priority, with a matching legend
 - Each chart widget can be Disabled or configured to count by Project, Task Type, User, or Priority
 - Widgets can be dragged to reorder without changing their dimensions; each Dashboard saves its order
-- Recent log entries (table)
+- Recent log entries (table); this widget can be disabled, and its entries become an internal scroll list when the widget reaches twice its default minimum height
 
 ---
 
@@ -318,7 +318,7 @@ Users can add, remove, and rename columns and options. Column types: text, numbe
 - Every List (including All Tasks) and Dashboard has its own dedicated settings page, a synced `⋮` menu, and can also be configured from **Settings → Lists and Dashboards**.
 - Users can create and manage Projects, Dashboards, and Lists together on the Assets page. Overview is removed.
 - Deleting a saved List removes only the filter, not its tasks. All Tasks cannot be deleted.
-- The Default project cannot be renamed or deleted. Deleting another project moves its tasks and project-filter Lists to Default.
+- The Default project cannot be renamed. It can be deleted when another Project exists; the alphabetically first remaining Project becomes Default without changing its name. Tasks, presets, and project-filter Lists are reassigned to the replacement. The sole remaining Project cannot be deleted.
 
 ### 7.6 Linked (query) lists
 
@@ -356,7 +356,7 @@ Stored in `settings.json`.
 - Per-list overrides
 - The top bar stays visible while scrolling; the current page is indicated by a text-color change only.
 - The top bar contains CODEX, the user's visible dashboards and Lists, a flexible divider, Assets, Log Points, Settings, and the profile control.
-- Per-user navigation settings can optionally show a divider between Dashboards and Lists and save a drag-and-drop ordering of visible Dashboards and Lists.
+- Per-user navigation settings can optionally show a divider fixed at the horizontal center of the top bar between Dashboards and Lists and save a drag-and-drop ordering of visible Dashboards and Lists.
 - Assets combines Projects, Users, Dashboards, and Lists, in that order. The root route opens Assets; Overview is removed.
 - The Log Points navigation link is immediately left of Settings.
 - Feedback: log and complete sound toggles (`log_sound_enabled`, `complete_sound_enabled`), animation delay (`log_animation_delay_ms`, default 750 ms / 0.75 s), undo window (`undo_window_seconds`, default 3 s), and auto-matcher minimum score (`matcher_min_score`, default 0.4). (Custom WAV uploads and bullet-mode log animation are deferred to Phase 11.)

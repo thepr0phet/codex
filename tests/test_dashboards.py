@@ -399,6 +399,54 @@ class DashboardTestCase(unittest.TestCase):
             },
         )
 
+    def test_recent_activity_can_be_disabled_and_has_a_bounded_scroll_list(self):
+        dashboard = create_dashboard(
+            self.temporary_directory.name,
+            self.user["id"],
+            "Recent activity",
+        )
+        page = self.client.get(f"/dashboards/{dashboard['id']}").get_data(as_text=True)
+        self.assertIn('data-widget-id="recent"', page)
+        self.assertIn("dashboard-recent-list", page)
+        self.assertIn('name="widget_recent"', page)
+
+        response = self.client.post(
+            f"/dashboards/{dashboard['id']}/settings",
+            data={
+                "setting": "filters",
+                "widget_controls": "true",
+                "widget_recent": "disabled",
+                "widget_projects": "project",
+                "widget_timechart": "project",
+                "widget_pie": "project",
+                "time_range": "all",
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        saved = list_dashboards(self.temporary_directory.name, self.user["id"])[0]
+        self.assertFalse(saved["sections"]["recent"])
+        disabled_page = self.client.get(
+            f"/dashboards/{dashboard['id']}"
+        ).get_data(as_text=True)
+        self.assertNotIn('data-widget-id="recent"', disabled_page)
+
+        self.client.post(
+            f"/dashboards/{dashboard['id']}/settings",
+            data={
+                "setting": "filters",
+                "widget_controls": "true",
+                "widget_recent": "enabled",
+                "widget_projects": "project",
+                "widget_timechart": "project",
+                "widget_pie": "project",
+                "time_range": "all",
+            },
+        )
+        enabled_page = self.client.get(
+            f"/dashboards/{dashboard['id']}"
+        ).get_data(as_text=True)
+        self.assertIn('data-widget-id="recent"', enabled_page)
+
     def test_widget_order_is_persisted_by_dashboard_layout_route(self):
         dashboard = create_dashboard(
             self.temporary_directory.name,

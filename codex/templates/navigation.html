@@ -9,9 +9,6 @@
             {% for dashboard in visible_dashboards %}
             <a href="/dashboards/{{ dashboard.id }}" {% if request.path == "/dashboards/" ~ dashboard.id %}aria-current="page"{% endif %}>{{ dashboard.name }}</a>
             {% endfor %}
-            {% if visible_dashboards and (not hidden_all_tasks or visible_lists) %}
-            <span class="nav-group-divider" aria-hidden="true"></span>
-            {% endif %}
             {% if not hidden_all_tasks %}
             <a href="/lists/all" {% if request.path == "/lists/all" %}aria-current="page"{% endif %}>All Tasks</a>
             {% endif %}
@@ -27,6 +24,9 @@
             {% endfor %}
         {% endif %}
     </div>
+    {% if navigation_divider_enabled and visible_dashboards and (not hidden_all_tasks or visible_lists) %}
+    <span class="nav-group-divider" aria-hidden="true"></span>
+    {% endif %}
     <span class="nav-spacer" aria-hidden="true"></span>
     <div class="top-actions">
         <span class="nav-divider" aria-hidden="true"></span>

@@ -70,9 +70,6 @@ def delete_project_route(project_id: str):
     if user_id is None:
         abort(400, "No active user")
     try:
-        project = get_project(data_dir, user_id, project_id)
-        if project.get("is_default"):
-            abort(400, "The Default project cannot be deleted")
         delete_project(data_dir, user_id, project_id)
     except ProjectNotFoundError as error:
         abort(404, str(error))
