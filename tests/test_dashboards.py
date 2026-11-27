@@ -1,5 +1,6 @@
 import tempfile
 import unittest
+from datetime import datetime
 
 from codex import create_app
 from codex.dashboards.engine import dashboard_data
@@ -147,6 +148,187 @@ class DashboardTestCase(unittest.TestCase):
         self.assertEqual(saved["time_range"], "30d")
         self.assertTrue(saved["project_filter_enabled"])
 
+    def test_dashboard_user_filter_saves_selected_profiles(self):
+        second_user = create_user(self.temporary_directory.name, "Morgan")
+        dashboard = create_dashboard(
+            self.temporary_directory.name,
+            self.user["id"],
+            "My points",
+        )
+
+        response = self.client.post(
+            f"/dashboards/{dashboard['id']}/settings",
+            data={
+                "setting": "filters",
+                "project_ids": [],
+                "user_ids": [self.user["id"]],
+                "project_filter_enabled": "true",
+                "user_filter_enabled": "true",
+                "time_range": "all",
+            },
+        )
+
+        self.assertEqual(response.status_code, 302)
+        saved = list_dashboards(
+            self.temporary_directory.name,
+            self.user["id"],
+        )[0]
+        self.assertEqual(saved["user_ids"], [self.user["id"]])
+        self.assertTrue(saved["user_filter_enabled"])
+        self.assertNotIn(second_user["id"], saved["user_ids"])
+
+    def test_dashboard_user_filter_limits_totals_and_widgets(self):
+        second_user = create_user(self.temporary_directory.name, "Morgan")
+        my_project = create_project(
+            self.temporary_directory.name,
+            self.user["id"],
+            "Shared",
+        )
+        morgan_project = create_project(
+            self.temporary_directory.name,
+            second_user["id"],
+            "Shared",
+        )
+        morgan_preset = create_preset(
+            self.temporary_directory.name,
+            "Morgan task",
+            project_id=morgan_project["id"],
+        )
+        log_points_entry(
+            self.temporary_directory.name,
+            user_id=self.user["id"],
+            task_name="My task",
+            points=12,
+            source="manual",
+        )
+        log_points_entry(
+            self.temporary_directory.name,
+            user_id=second_user["id"],
+            task_name="Morgan task",
+            points=8,
+            source="preset",
+            preset_id=morgan_preset["id"],
+        )
+        append_csv_row(
+            f"{self.temporary_directory.name}/task-outcomes.csv",
+            TASK_OUTCOMES_COLUMNS,
+            {
+                "row_id": "morgan-outcome-row",
+                "timestamp_et": datetime.now().astimezone().isoformat(timespec="seconds"),
+                "user_id": second_user["id"],
+                "entry_id": "morgan-outcome-entry",
+                "task_id": "morgan-outcome-task",
+                "task_name": "Morgan completion",
+                "outcome": "completed",
+                "project_id": morgan_project["id"],
+                "priority": "",
+                "points": "5",
+                "action": "add",
+            },
+        )
+        dashboard = create_dashboard(
+            self.temporary_directory.name,
+            self.user["id"],
+            "Morgan only",
+        )
+        dashboard = update_dashboard_filters(
+            self.temporary_directory.name,
+            self.user["id"],
+            dashboard["id"],
+            project_ids=[my_project["id"]],
+            project_filter_enabled=True,
+            user_ids=[second_user["id"]],
+            user_filter_enabled=True,
+            time_range="all",
+            widget_metrics={
+                "projects": "user",
+                "timechart": "user",
+                "pie": "user",
+            },
+        )
+
+        data = dashboard_data(
+            self.temporary_directory.name,
+            self.user["id"],
+            dashboard,
+        )
+
+        self.assertEqual(data["total_points"], 13)
+        self.assertEqual(
+            {item["name"]: item["points"] for item in data["breakdown_totals"]},
+            {"Morgan": 13},
+        )
+        self.assertEqual(
+            {item["name"]: item["points"] for item in data["pie_totals"]},
+            {"Morgan": 13},
+        )
+        self.assertEqual(
+            {name for day in data["daily_totals"] for name in day["series"]},
+            {"Morgan"},
+        )
+        self.assertEqual(
+            {entry["task_name"] for entry in data["recent_entries"]},
+            {"Morgan task", "Morgan completion"},
+        )
+        self_dashboard = update_dashboard_filters(
+            self.temporary_directory.name,
+            self.user["id"],
+            dashboard["id"],
+            project_ids=[],
+            project_filter_enabled=False,
+            user_ids=[self.user["id"]],
+            user_filter_enabled=True,
+            time_range="all",
+            widget_metrics={
+                "projects": "user",
+                "timechart": "user",
+                "pie": "user",
+            },
+        )
+        self_data = dashboard_data(
+            self.temporary_directory.name,
+            self.user["id"],
+            self_dashboard,
+        )
+        self.assertEqual(self_data["total_points"], 12)
+        self.assertEqual(
+            {entry["task_name"] for entry in self_data["recent_entries"]},
+            {"My task"},
+        )
+
+    def test_enabled_user_filter_with_no_users_counts_no_points(self):
+        log_points_entry(
+            self.temporary_directory.name,
+            user_id=self.user["id"],
+            task_name="My task",
+            points=12,
+            source="manual",
+        )
+        dashboard = create_dashboard(
+            self.temporary_directory.name,
+            self.user["id"],
+            "No users",
+        )
+        dashboard = update_dashboard_filters(
+            self.temporary_directory.name,
+            self.user["id"],
+            dashboard["id"],
+            project_ids=[],
+            project_filter_enabled=False,
+            user_ids=[],
+            user_filter_enabled=True,
+            time_range="all",
+        )
+
+        data = dashboard_data(
+            self.temporary_directory.name,
+            self.user["id"],
+            dashboard,
+        )
+
+        self.assertEqual(data["total_points"], 0)
+        self.assertEqual(data["recent_entries"], [])
+
     def test_dashboard_menu_selects_projects_and_excludes_unchecked_points(self):
         chores = create_project(
             self.temporary_directory.name,
@@ -188,6 +370,15 @@ class DashboardTestCase(unittest.TestCase):
 
         page = self.client.get(f"/dashboards/{dashboard['id']}")
         self.assertIn(b"Count points from Projects", page.data)
+        self.assertIn(b"Count points from Users", page.data)
+        self.assertIn(b"Eli (you)", page.data)
+        settings_page = self.client.get(
+            f"/dashboards/{dashboard['id']}/settings"
+        )
+        self.assertIn(b"Count points from Users", settings_page.data)
+        self.assertIn(b'name="user_ids"', settings_page.data)
+        settings_hub = self.client.get("/settings?section=lists-dashboards")
+        self.assertIn(b"Count points from Users", settings_hub.data)
         self.assertIn(chores["id"].encode(), page.data)
         self.assertIn(work["id"].encode(), page.data)
 

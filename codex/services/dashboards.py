@@ -5,6 +5,7 @@ from typing import Any
 from uuid import uuid4
 
 from codex.services.projects import list_projects
+from codex.services.users import list_users
 from codex.services.workspace import set_profile_visibility
 from codex.storage.json_store import read_json, update_json
 
@@ -102,6 +103,8 @@ def create_dashboard(
             "grid": [],
             "project_ids": [],
             "project_filter_enabled": False,
+            "user_ids": [],
+            "user_filter_enabled": False,
             "time_range": "all",
             "sections": {
                 "total": True,
@@ -154,12 +157,14 @@ def update_dashboard_filters(
     *,
     project_ids: list[str],
     project_filter_enabled: bool = True,
+    user_ids: list[str] | None = None,
+    user_filter_enabled: bool = False,
     time_range: str,
     sections: dict[str, bool] | None = None,
     pie_group: str = "project",
     widget_metrics: dict[str, str] | None = None,
 ) -> dict[str, Any]:
-    """Save the Project and time filters used by dashboard widgets."""
+    """Save the Project, User, and time filters used by dashboard widgets."""
     path = Path(data_dir) / "users" / user_id / "dashboards.json"
     if time_range not in {"all", "7d", "30d"}:
         raise DashboardError("Time range must be all, 7d, or 30d")
@@ -183,6 +188,14 @@ def update_dashboard_filters(
     }
     if any(project_id not in valid_project_ids for project_id in cleaned_project_ids):
         raise DashboardError("One or more selected Projects do not exist")
+    cleaned_user_ids = list(dict.fromkeys(
+        selected_user_id
+        for selected_user_id in user_ids or []
+        if isinstance(selected_user_id, str) and selected_user_id
+    ))
+    valid_user_ids = {user["id"] for user in list_users(data_dir)}
+    if any(selected_user_id not in valid_user_ids for selected_user_id in cleaned_user_ids):
+        raise DashboardError("One or more selected users do not exist")
     updated: dict[str, Any] = {}
 
     def update(document: dict[str, Any]) -> dict[str, Any]:
@@ -198,6 +211,8 @@ def update_dashboard_filters(
             raise DashboardNotFoundError(f"Dashboard {dashboard_id!r} does not exist")
         dashboard["project_ids"] = cleaned_project_ids
         dashboard["project_filter_enabled"] = bool(project_filter_enabled)
+        dashboard["user_ids"] = cleaned_user_ids
+        dashboard["user_filter_enabled"] = bool(user_filter_enabled)
         dashboard["time_range"] = time_range
         defaults = {
             "total": True,

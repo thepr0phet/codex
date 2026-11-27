@@ -2116,7 +2116,8 @@ body {
     min-width: 220px;
 }
 
-.dashboard-project-filter .toggle-setting-row {
+.dashboard-project-filter .toggle-setting-row,
+.dashboard-user-filter .toggle-setting-row {
     display: grid;
     grid-template-columns: 16px minmax(0, 1fr);
     align-items: center;
@@ -2125,7 +2126,22 @@ body {
     flex-direction: row;
 }
 
-.dashboard-project-filter .toggle-setting-row input[type="checkbox"] {
+.dashboard-project-filter .toggle-setting-row input[type="checkbox"],
+.dashboard-user-filter .toggle-setting-row input[type="checkbox"] {
+    width: 16px;
+    height: 16px;
+    margin: 0;
+}
+
+.dashboard-menu-filter .toggle-setting-row {
+    display: grid;
+    grid-template-columns: 16px minmax(0, 1fr);
+    align-items: center;
+    justify-content: start;
+    gap: 8px;
+}
+
+.dashboard-menu-filter .toggle-setting-row input[type="checkbox"] {
     width: 16px;
     height: 16px;
     margin: 0;
@@ -2191,19 +2207,22 @@ body {
     background: #3a4653;
 }
 
-.dashboard-menu-projects {
+.dashboard-menu-projects,
+.dashboard-menu-users {
     display: grid;
     gap: 5px;
     border: 0;
     padding: 0;
 }
 
-.dashboard-menu-projects small,
-.dashboard-project-filter small {
+.dashboard-menu-filter small,
+.dashboard-project-filter small,
+.dashboard-user-filter small {
     color: #697789;
 }
 
-.dashboard-project-filter {
+.dashboard-project-filter,
+.dashboard-user-filter {
     display: grid;
     gap: 4px;
     border: 0;

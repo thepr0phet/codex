@@ -69,6 +69,8 @@ def _dimension_value(
     priority_labels: dict[str, dict[str, str]],
 ) -> str:
     if metric == "project":
+        if row.get("_project_name"):
+            return row["_project_name"]
         project = projects_by_id.get(row.get("_project_id", ""))
         return project["name"] if project else "Unassigned"
     if metric == "task":
@@ -149,6 +151,13 @@ def dashboard_data(
         "project_filter_enabled",
         bool(project_ids),
     )
+    user_ids = [
+        selected_user_id
+        for selected_user_id in dashboard.get("user_ids", [])
+        if isinstance(selected_user_id, str) and selected_user_id
+    ]
+    user_ids_set = set(user_ids)
+    user_filter_enabled = dashboard.get("user_filter_enabled", False)
     time_range = dashboard.get("time_range", "all")
 
     point_rows = _latest_entries(
@@ -170,12 +179,17 @@ def dashboard_data(
             widget_metrics[key] = "project"
     include_all_profiles = "user" in widget_metrics.values()
 
+    def include_user_row(row_user_id: str) -> bool:
+        if user_filter_enabled:
+            return row_user_id in user_ids_set
+        return row_user_id == user_id or include_all_profiles
+
     combined: list[dict[str, str]] = []
     for row in point_rows:
-        if row["user_id"] == user_id or include_all_profiles:
+        if include_user_row(row["user_id"]):
             combined.append({**row, "_log_type": "points"})
     for row in outcome_rows:
-        if row["user_id"] == user_id or include_all_profiles:
+        if include_user_row(row["user_id"]):
             combined.append({**row, "_log_type": "outcome"})
 
     filtered: list[dict[str, str]] = []
@@ -218,32 +232,38 @@ def dashboard_data(
         row_user_id = row["user_id"]
         is_active_user = row_user_id == user_id
         project_id = resolve_entry_project_id(root, row_user_id, row)
+        if row_user_id not in projects_by_owner:
+            projects_by_owner[row_user_id] = {
+                project["id"]: project
+                for project in list_projects(root, row_user_id)
+            }
+        owner_projects = projects_by_owner[row_user_id]
+        owner_project = owner_projects.get(project_id)
         if project_filter_enabled:
             if is_active_user:
                 project_included = project_id in project_ids_set
             else:
-                if row_user_id not in projects_by_owner:
-                    projects_by_owner[row_user_id] = {
-                        project["id"]: project
-                        for project in list_projects(root, row_user_id)
-                    }
-                owner_projects = projects_by_owner[row_user_id]
-                owner_project = owner_projects.get(project_id)
                 project_included = bool(
                     owner_project
                     and owner_project["name"] in selected_project_names
                 )
             if not project_included:
                 continue
-        if not is_active_user and not include_all_profiles:
+        include_in_dashboard = is_active_user or user_filter_enabled
+        if not include_in_dashboard and not include_all_profiles:
             continue
         amount = _points(row)
-        if is_active_user:
+        if include_in_dashboard:
             total += amount
-        row_with_project = {**row, "_project_id": project_id}
+        row_with_project = {
+            **row,
+            "_project_id": project_id,
+            "_project_name": owner_project["name"] if owner_project else "Unassigned",
+        }
         breakdown_metric = widget_metrics["projects"]
         if breakdown_metric != "disabled" and (
-            is_active_user or breakdown_metric == "user"
+            include_in_dashboard
+            or breakdown_metric == "user" and include_all_profiles
         ):
             group = _dimension_value(
                 row_with_project,
@@ -260,7 +280,10 @@ def dashboard_data(
         if (
             timestamp is not None
             and timechart_metric != "disabled"
-            and (is_active_user or timechart_metric == "user")
+            and (
+                include_in_dashboard
+                or timechart_metric == "user" and include_all_profiles
+            )
         ):
             date_key = timestamp.date().isoformat()
             daily_totals.setdefault(date_key, {})
@@ -277,7 +300,9 @@ def dashboard_data(
                 daily_totals[date_key].get(series_name, 0.0) + amount
             )
         pie_metric = widget_metrics["pie"]
-        if pie_metric != "disabled" and (is_active_user or pie_metric == "user"):
+        if pie_metric != "disabled" and (
+            include_in_dashboard or pie_metric == "user" and include_all_profiles
+        ):
             pie_name = _dimension_value(
                 row_with_project,
                 pie_metric,
@@ -288,7 +313,7 @@ def dashboard_data(
                 priority_labels=priority_labels,
             )
             pie_totals[pie_name] = pie_totals.get(pie_name, 0.0) + amount
-        if is_active_user:
+        if include_in_dashboard:
             filtered.append(row_with_project)
 
     filtered.sort(
@@ -321,6 +346,8 @@ def dashboard_data(
         "projects_by_id": projects_by_id,
         "selected_project_ids": project_ids,
         "project_filter_enabled": project_filter_enabled,
+        "selected_user_ids": user_ids,
+        "user_filter_enabled": user_filter_enabled,
         "time_range": time_range,
         "widget_metrics": widget_metrics,
     }

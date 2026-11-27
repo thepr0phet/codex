@@ -16,6 +16,7 @@ from codex.services.dashboards import (
 from codex.dashboards.engine import dashboard_data
 from codex.services.projects import list_known_criticality_levels, list_projects
 from codex.services.todo_lists import ALL_TASKS_ID, list_lists, get_list
+from codex.services.users import list_users
 from codex.services.workspace import (
     get_active_user_id,
     get_profile_settings,
@@ -120,6 +121,7 @@ def dashboard_detail(dashboard_id: str):
     visibility = get_profile_settings(data_dir, user_id)
     data = dashboard_data(data_dir, user_id, dashboard, now=None)
     projects = list_projects(data_dir, user_id)
+    users = list_users(data_dir)
     section_defaults = {
         "total": True,
         "recent": dashboard.get("sections", {}).get("recent", True) is not False,
@@ -152,6 +154,8 @@ def dashboard_detail(dashboard_id: str):
         dashboard_data=data,
         dashboard_sections=sections,
         projects=projects,
+        users=users,
+        current_user_id=user_id,
         widget_order=dashboard.get(
             "widget_order",
             ["total", "recent", "projects", "timechart", "pie"],
@@ -195,10 +199,13 @@ def dashboard_settings_page(dashboard_id: str):
         abort(404, str(error))
     visibility = get_profile_settings(data_dir, user_id)
     projects = list_projects(data_dir, user_id)
+    users = list_users(data_dir)
     return render_template(
         "dashboard_settings.html",
         dashboard=dashboard,
         projects=projects,
+        users=users,
+        current_user_id=user_id,
         dashboard_hidden_in_nav=dashboard["id"] in visibility["hidden_dashboards"],
         return_to=f"/dashboards/{dashboard['id']}/settings",
         delete_return_to="/assets",
@@ -229,6 +236,11 @@ def update_dashboard_settings(dashboard_id: str):
                 project_filter_enabled=request.form.get(
                     "project_filter_enabled",
                     "true",
+                ) == "true",
+                user_ids=request.form.getlist("user_ids"),
+                user_filter_enabled=request.form.get(
+                    "user_filter_enabled",
+                    "false",
                 ) == "true",
                 time_range=request.form.get("time_range", "all"),
                 sections={

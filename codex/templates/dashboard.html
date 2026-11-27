@@ -32,8 +32,9 @@
                             <input type="hidden" name="setting" value="filters">
                             <input type="hidden" name="widget_controls" value="true">
                             <input type="hidden" name="project_filter_enabled" value="true">
+                            <input type="hidden" name="user_filter_enabled" value="true">
                             <input type="hidden" name="time_range" value="{{ dashboard.time_range|default('all') }}">
-                            <fieldset class="dashboard-menu-projects">
+                            <fieldset class="dashboard-menu-projects dashboard-menu-filter">
                                 <legend>Count points from Projects</legend>
                                 {% for project in projects %}
                                 <label class="toggle-setting-row">
@@ -45,6 +46,19 @@
                                 <p>No Projects are available.</p>
                                 {% endfor %}
                                 <small>Unselected Projects are excluded. Selecting none counts no points.</small>
+                            </fieldset>
+                            <fieldset class="dashboard-menu-users dashboard-menu-filter">
+                                <legend>Count points from Users</legend>
+                                {% for user in users %}
+                                <label class="toggle-setting-row">
+                                    <input type="checkbox" name="user_ids" value="{{ user.id }}"
+                                        {% if not dashboard.user_filter_enabled|default(false) or user.id in dashboard.user_ids|default([]) %}checked{% endif %}>
+                                    {{ user.display_name }}{% if user.id == current_user_id %} (you){% endif %}
+                                </label>
+                                {% else %}
+                                <p>No users are available.</p>
+                                {% endfor %}
+                                <small>Unselected users are excluded. Selecting none counts no points.</small>
                             </fieldset>
                             <strong>Widget settings</strong>
                             {% for key, label in [

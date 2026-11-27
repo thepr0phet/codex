@@ -2,7 +2,7 @@
 
 Project plan. A self-hosted to-do list and points tracker. Completing tasks earns points, and common tasks can be logged in one tap. Points feed rechargeable dashboards. Two independent instances run: a Docker instance at home and a script instance at work (Windows). Multiple users per instance, no login, IP allow list for access control.
 
-Status: **Draft v0.44, named CODEX (Configurable Organizer for Daily Execution)**
+Status: **Draft v0.45, named CODEX (Configurable Organizer for Daily Execution)**
 
 **Approval gate:** the CSV column structure (5.8) is approved. The folder structure (Section 14) is approved.
 
@@ -236,15 +236,17 @@ Rules for both files:
 A widget-based system, similar in spirit to Splunk dashboards but without queries. Dashboards use a fixed grid.
 
 - **Developer side:** widgets and tables are programmed over time. Each is a Python-defined component that reads the log data and renders a chart or table.
-- **User side:** users pick from available widgets, drag them to reorder on a fixed-size grid, set a time range, and choose Projects to include. Chart widgets can be disabled or grouped by Project, Task Type, User, or Priority.
+- **User side:** users pick from available widgets, drag them to reorder on a fixed-size grid, set a time range, and choose Projects and Users to include. Chart widgets can be disabled or grouped by Project, Task Type, User, or Priority.
 - The app does not provide any Today-specific view or preset time range.
 - Dashboards are per user and saved in JSON.
 - Users can create, hide, rename, and delete their dashboards from the dashboard directory, from each dashboard's `⋮` menu and dedicated settings page, or from **Settings → Lists and Dashboards**. Deletion requires confirmation.
 - The widget library is extensible: adding a new widget should not require changes to the dashboard engine.
+- User filters can be enabled per dashboard to limit every widget and total to selected profiles; they combine with Project and time filters. The current profile is labeled **(you)**, and the new filter is off by default to preserve existing dashboards.
 
 ### 6.2 Data source
 
-- Widgets read from both log files (5.8), filtered by active user, time range, and selected Projects.
+- Widgets read from both log files (5.8), filtered by time range and selected Projects, and by the active profile unless a dashboard's User filter is enabled.
+- When enabled, the User filter applies selected profile IDs consistently to totals, recent entries, breakdowns, and charts.
 - Chart grouping dimensions are Project, Task Type, User (profile that logged the entry), and Priority (task Criticality snapshot; missing historical/direct-entry values are Unspecified).
 
 ### 6.3 Starter widgets (first set)
