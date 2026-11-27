@@ -68,14 +68,14 @@ Do not ask about these. Make a sensible choice and keep moving. If it is notable
 
 Update this section every time work starts, changes, or stops. Only items actually being worked on belong here.
 
-**Current focus:** *Centered navigation divider and configurable Task Status are implemented and verified in commit `e6aa020`; GitHub push is blocked by unavailable HTTPS credentials.*
+**Current focus:** *Task Status alignment and expanded colors are implemented, verified, and committed as `fda3915`; GitHub HTTPS credentials remain unavailable for pushing.*
 
 | Feature | Plan section | Phase | Started | What is done | Next step | Blocked on |
 |---|---|---|---|---|---|---|
 | Recent Activity widget | 6 | 9 | 2026-11-27 | Added enable/disable control and internal scroll area capped at twice its 180px minimum height; all 118 tests pass | Push commit when GitHub credentials are available | GitHub HTTPS credentials |
 | Default Project deletion | 4, 5.4, 7.3 | 7 | 2026-11-27 | When other Projects exist, deletion promotes the alphabetically first survivor without renaming it and reassigns tasks, presets, and saved project views; the sole Project stays protected | Push commit when GitHub credentials are available | GitHub HTTPS credentials |
 | Top-bar divider placement | 9, 9.1 | 11 | 2026-11-27 | Divider is positioned at the horizontal center of the top bar independently of navigation item widths | Push commit when GitHub credentials are available | GitHub HTTPS credentials |
-| Task Status controls and levels | 7.1, 9.1 | 7 | 2026-11-27 | Added instance/List/Project availability, editable/reorderable intermediate levels and Project overrides with colors; Completed and Rejected remain fixed terminal states. Added a true center-grid navigation split. All 119 tests pass; website responds on port 5000. Commit `e6aa020` created without staging `.DS_Store`. | Push commit when GitHub credentials are available | GitHub HTTPS credentials |
+| Task Status controls and levels | 7.1, 9.1 | 7 | 2026-11-27 | Added instance/List/Project availability, editable/reorderable intermediate levels and Project overrides with 10 colors; Completed and Rejected remain fixed terminal states. Added a true center-grid navigation split. All 119 tests passed previously; the color/alignment regression test and compile check pass. Commits `e6aa020` and `fda3915` exclude `.DS_Store`; website is responding on port 5000. | Push commits when GitHub credentials are available | GitHub HTTPS credentials |
 
 **Rules for this table:**
 - Add a row when work on a feature starts. Remove the row (and update the feature board in section 4) when it is finished or paused.
@@ -197,6 +197,7 @@ Newest first. One short entry per work session: what was done, what was decided,
 
 | Date | Summary |
 |---|---|
+| 2026-11-27 | Fixed unequal N/A status editor input width by reserving a consistent controls column. Added Purple, Teal, Orange, Pink, and Indigo to the existing five status colors, including validation, settings dropdowns, and rendered task colors. Added regression assertions; focused test and compile check pass. Updated `plan.md` to v0.41, restarted and verified the site, and committed as `fda3915`. Push remains blocked by unavailable HTTPS credentials. |
 | 2026-11-27 | Fixed the navigation divider by separating dashboards and Lists into symmetric grid columns around a centered divider. Added Task Status settings at instance/List/Project scope, editable and reorderable colored intermediate statuses, per-Project overrides, legacy-state display, and fixed Completed/Rejected semantics; custom intermediate states do not create outcomes. Updated `plan.md` to v0.40, verified all 119 tests, restarted the website, and committed as `e6aa020`. GitHub push failed because HTTPS credentials are unavailable; `.DS_Store` remains unrelated and unstaged. |
 | 2026-11-27 | Added Recent Activity enable/disable and a scroll area capped at twice its 180px minimum height; enabled deleting Default when another Project exists by promoting the alphabetically first survivor and reassigning references; centered the top-bar divider. Full suite passes (118 tests), website restarted, commit `848346c` created; GitHub push is blocked by unavailable HTTPS credentials. |
 | 2026-11-27 | Added Project checkboxes directly to each dashboard `⋮` menu. Only checked Projects contribute to total, recent activity, project totals, timechart, and pie widgets; selecting none returns zero points. The existing all-Projects behavior remains the default. Dashboard tests pass, the website was restarted, and commit `b07fcdf` was created. Push failed because GitHub HTTPS credentials are unavailable. |
