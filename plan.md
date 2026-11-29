@@ -2,7 +2,7 @@
 
 Project plan. A self-hosted to-do list and points tracker. Completing tasks earns points, and common tasks can be logged in one tap. Points feed rechargeable dashboards. Two independent instances run: a Docker instance at home and a script instance at work (Windows). Multiple users per instance, no login, IP allow list for access control.
 
-Status: **Draft v0.45, named CODEX (Configurable Organizer for Daily Execution)**
+Status: **Draft v0.46, named CODEX (Configurable Organizer for Daily Execution)**
 
 **Approval gate:** the CSV column structure (5.8) is approved. The folder structure (Section 14) is approved.
 
@@ -61,9 +61,10 @@ Docker's default bridge network hides the real client IP, so the allow list woul
 
 ### 3.3 Access modes
 
+- **Internal networks (default):** requests from private IPv4 networks (RFC 1918), IPv6 unique-local and link-local networks, loopback, Tailscale's IPv4 range (`100.64.0.0/10`), and its IPv6 range (`fd7a:115c:a1e0::/48`, within `fc00::/7`) are allowed; public addresses are denied.
 - **Allow list:** a configured list of IPs or CIDR ranges may connect. Everything else gets a 403.
 - **Host only:** the server binds to `127.0.0.1`, so only the device it runs on can reach it.
-- Mode and list live in `settings.json` and are editable from the app.
+- Mode and allow list live in `settings.json` and are editable from the app.
 - The allow list must include the address the phone's requests arrive from (see Section 10).
 
 ### 3.4 Concurrency and file safety
@@ -81,7 +82,7 @@ On every startup, before serving requests, the app checks the data folder and cr
 
 - The data folder and its subfolders (`users/`, `uploads/`, `backups/`) if absent.
 - `settings.json`, `users.json`, and `presets.json`, with a `schema_version`, if absent:
-  - `settings.json` starts with `setup_complete: false`, `access_mode: "host_only"`, `allowed_ips: []`, and sanity check disabled with a threshold of 60 and name `"sanity check"`.
+  - `settings.json` starts with `setup_complete: false`, `access_mode: "internal"`, `allowed_ips: []`, and sanity check disabled with a threshold of 60 and name `"sanity check"`.
   - `users.json` and `presets.json` each start with an empty `users` or `presets` array.
 - A new user's folder starts with `settings.json` and `dashboards.json` containing only `schema_version: 1`, plus an empty `lists/` directory.
 - `points-log.csv` and `task-outcomes.csv`, containing only their header row, if absent. The headers come from the structure approved in 5.8.
@@ -414,7 +415,7 @@ The visual design of the wizard and the settings page is worked out with the imp
 ## 11. Build Phases
 
 1. **Foundation:** Flask skeleton, storage layer with locking and atomic writes, schema versioning, first-run bootstrap (3.5), `.gitignore`, data files, users with stable IDs, basic to-do list with statuses, sections, and urgency sort. Script run mode on Windows, Linux, and macOS.
-2. **Access:** IP allow list, host-only mode.
+2. **Access:** internal-network access (default), IP allow list, and host-only mode.
 3. **Points:** presets, formula and manual modes, variants, CSV logging (after structure approval), Enter-to-log with slide animation, log sound.
 4. **Data safety:** import/export and backups.
 5. **Completion and workspace usability:** server-side pending completions with 3-second hold and Undo, completion sound, matcher, mapping and un-mapping, outcomes log; keep the top bar visible while scrolling, put Log Points immediately left of Settings, allow list deletion, move Recent Entries below the task wall and controls, ensure the log tone plays fully after idle, allow double-click logging for configured tasks, and use preset usual duration with effort measured in points per minute.

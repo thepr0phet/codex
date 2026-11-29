@@ -35,7 +35,7 @@ class BootstrapError(RuntimeError):
 SETTINGS_DEFAULTS: dict[str, Any] = {
     "schema_version": 1,
     "setup_complete": False,
-    "access_mode": "host_only",
+    "access_mode": "internal",
     "allowed_ips": [],
     "ip_users": {},
     "sanity_check": {
@@ -94,7 +94,11 @@ def _validate_settings(settings: dict[str, Any], path: Path) -> None:
     if type(settings.get("setup_complete")) is not bool:
         raise BootstrapError(f"Invalid setup_complete value in {path}")
     access_mode = settings.get("access_mode")
-    if not isinstance(access_mode, str) or access_mode not in {"host_only", "allow_list"}:
+    if not isinstance(access_mode, str) or access_mode not in {
+        "host_only",
+        "allow_list",
+        "internal",
+    }:
         raise BootstrapError(f"Invalid access_mode value in {path}")
     allowed_ips = settings.get("allowed_ips")
     if not isinstance(allowed_ips, list) or not all(isinstance(address, str) for address in allowed_ips):

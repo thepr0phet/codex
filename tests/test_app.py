@@ -34,6 +34,34 @@ class AppTestCase(unittest.TestCase):
 
         self.assertEqual(response.status_code, 200)
 
+    def test_internal_mode_accepts_private_and_tailscale_addresses(self):
+        self.app.config["ACCESS_MODE"] = "internal"
+        for address in (
+            "10.1.2.3",
+            "172.20.1.3",
+            "192.168.1.3",
+            "100.100.1.3",
+            "fd7a:115c:a1e0::1234",
+            "fd12::1",
+            "127.0.0.1",
+            "::1",
+        ):
+            with self.subTest(address=address):
+                response = self.client.get(
+                    "/assets",
+                    environ_overrides={"REMOTE_ADDR": address},
+                )
+                self.assertEqual(response.status_code, 200)
+
+    def test_internal_mode_rejects_public_addresses(self):
+        self.app.config["ACCESS_MODE"] = "internal"
+        response = self.client.get(
+            "/assets",
+            environ_overrides={"REMOTE_ADDR": "198.51.100.20"},
+        )
+
+        self.assertEqual(response.status_code, 403)
+
     def test_allow_list_accepts_exact_ip_and_cidr(self):
         for allowed_ip in ("192.0.2.10", "192.0.2.0/24"):
             with self.subTest(allowed_ip=allowed_ip):
@@ -72,6 +100,10 @@ class AppTestCase(unittest.TestCase):
         self.assertIn(b"Register a task type", presets_response.data)
         self.assertIn(b"Estimated points for usual duration", presets_response.data)
         self.assertNotIn(b"Task folders", presets_response.data)
+
+        access_response = self.client.get("/settings?section=access")
+        self.assertEqual(access_response.status_code, 200)
+        self.assertIn(b"Internal networks (LAN and Tailscale)", access_response.data)
 
         backups_response = self.client.get("/settings?section=backups")
         self.assertEqual(backups_response.status_code, 200)
@@ -1329,7 +1361,7 @@ class AppTestCase(unittest.TestCase):
 
         user = create_user(self.app.config["DATA_DIR"], "Eli")
         defaults = get_instance_settings(self.app.config["DATA_DIR"])
-        self.assertEqual(defaults["access_mode"], "host_only")
+        self.assertEqual(defaults["access_mode"], "internal")
         self.assertEqual(defaults["undo_window_seconds"], 3.0)
         self.assertEqual(defaults["matcher_min_score"], 0.4)
         self.assertEqual(defaults["log_animation_delay_ms"], 750)
@@ -1718,6 +1750,15 @@ class AppTestCase(unittest.TestCase):
         self.assertEqual(updated["allowed_ips"], ["127.0.0.1", "192.168.1.0/24"])
         self.assertEqual(self.app.config["ACCESS_MODE"], "allow_list")
         self.assertEqual(self.app.config["BIND_HOST"], "0.0.0.0")
+        self.client.post(
+            "/settings/access",
+            data={"access_mode": "internal", "allowed_ips": ""},
+        )
+        self.assertEqual(
+            get_instance_settings(self.app.config["DATA_DIR"])["access_mode"],
+            "internal",
+        )
+        self.assertEqual(self.app.config["ACCESS_MODE"], "internal")
 
     def test_user_assignment_and_task_criticality_off_by_default_and_scoped_like_blinders(self):
         from codex.services.projects import create_project, get_default_project_id

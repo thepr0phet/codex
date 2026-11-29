@@ -68,7 +68,7 @@ Do not ask about these. Make a sensible choice and keep moving. If it is notable
 
 Update this section every time work starts, changes, or stops. Only items actually being worked on belong here.
 
-**Current focus:** *No active implementation work. Dashboard User filters are implemented, documented, and verified; local commit remains.*
+**Current focus:** *No active implementation work. Internal network access mode is implemented, validated, and enabled in the local instance; commit/push awaits Git-command approval.*
 
 | Feature | Plan section | Phase | Started | What is done | Next step | Blocked on |
 |---|---|---|---|---|---|---|
@@ -98,6 +98,7 @@ Status values: **Not started**, **In progress**, **Waiting on approval**, **Done
 | 1 | Users with stable IDs | 4 | Done | Storage-backed create/list/rename service; UUIDv4 IDs; case-insensitive unique display names; per-user profile files |
 | 1 | Basic to-do list: statuses, sections, urgency sort | 7.1 to 7.3 | Done | Storage-backed lists/tasks, validated fields and defaults, derived status sections, urgency sort, and focused tests |
 | 2 | IP allow list and host-only mode | 3.3 | Done | Request checks enforce host loopback or exact IP/CIDR allow lists; startup binds to loopback in host-only mode |
+| 2 | Internal network access mode | 3.3, 9.1 | Done | Includes RFC 1918, Tailscale CGNAT/IPv6 ULA, link-local, and loopback; default is enabled for the local instance. 54 focused tests pass and the app responds over IPv4 and IPv6. |
 | 3 | **CSV structure approval** | 5.8 | Done | Approved Eastern Time ISO 8601 offsets, two-file layout, and append-only add/edit/delete mechanism |
 | 3 | Presets, formula and manual points, variants | 5.1, 5.2, 5.4 | Done | Settings can edit presets and assign them to Projects (replacing legacy task folders via `presets.json` schema v5) |
 | 3 | CSV logging, Enter-to-log, slide animation, log sound | 5.3, 8 | Done | Append-only logging with an uninterrupted 75/25 task wall, sectioned buttons, right-side details/history, and focused Enter-to-log |
@@ -182,6 +183,7 @@ Record every approved big decision here, newest at the bottom.
 | 2026-11-27 | Dashboard chart widgets group by Project, Task Type, User (all profiles), or Priority; User means the profile that logged the entry, and missing historical/direct-entry Priority is Unspecified. Widget order lives in dashboard JSON; top-bar divider/order lives in per-profile settings; task-outcomes adds a `priority` snapshot with legacy migration | Eli |
 | 2026-11-27 | Dashboard User filters are per-dashboard and disabled by default; when enabled, selected profile IDs filter totals, recent activity, breakdowns, and charts across both points logs. The active profile is labeled “you” | Eli |
 | 2026-11-27 | When deleting Default with other Projects present, promote the alphabetically first remaining Project without renaming it and reassign tasks, presets, and saved project views; protect the sole remaining Project | Eli |
+| 2026-11-29 | Add Internal Networks access mode for RFC 1918, Tailscale IPv4/IPv6, IPv6 ULA/link-local, and loopback addresses; make it the default and enable it for this instance | Eli |
 
 ---
 
@@ -199,6 +201,7 @@ Newest first. One short entry per work session: what was done, what was decided,
 
 | Date | Summary |
 |---|---|
+| 2026-11-29 | Added Internal Networks access mode for private LAN and Tailscale addresses, wired network modes to listen on IPv4 and IPv6 interfaces, changed the bootstrap default, enabled it in local settings, and updated the approved plan. 54 focused tests pass, compile check passes, and the restarted server responds over IPv4 and IPv6. Commit/push awaits Git-command approval. |
 | 2026-11-27 | Added per-dashboard User checkboxes beside Project filters in the dashboard menu, dedicated settings page, and Settings hub. Selected profiles filter both points and task-outcome rows across totals, recent entries, breakdowns, and charts; “(you)” identifies the active profile. The filter defaults off to preserve existing dashboards. All 140 tests and compile checks pass. Restarted the website and verified it responds; commit remains. |
 | 2026-11-27 | Fixed the Bad Request when using “Schedule once” with a natural-language task time and no manually selected date. The backend now parses the task-name phrase to fill the missing time while preserving the explicit action; added coverage for “in 10 minutes fold blacks” and confirmed 10 focused tests pass. Restarted the website and verified its list and preview endpoints return HTTP 200. Committed as `47f10bd`; push remains blocked by unavailable GitHub HTTPS credentials. |
 | 2026-11-27 | Moved the schedule clock before Add task and added an original natural-language parser with live preview and automatic one-time/recurring scheduling. It recognizes common dates/times, relative phrases, weekdays, and supported recurrence rules; removes matched text; leaves ambiguous/multiple matches alone; and uses 8:00 AM local time when no time is given. All 136 tests pass; compile and diff checks pass. Restarted the website and verified the list and schedule-preview endpoints return HTTP 200. Committed as `575f353`; push remains blocked by unavailable GitHub HTTPS credentials. |

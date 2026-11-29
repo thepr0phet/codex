@@ -694,7 +694,7 @@ def save_access_settings():
     try:
         updated = update_access_settings(
             data_dir,
-            access_mode=request.form.get("access_mode", "host_only"),
+            access_mode=request.form.get("access_mode", "internal"),
             allowed_ips=allowed_ips,
         )
     except InstanceSettingsError as error:
