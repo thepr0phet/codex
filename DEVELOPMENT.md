@@ -68,7 +68,7 @@ Do not ask about these. Make a sensible choice and keep moving. If it is notable
 
 Update this section every time work starts, changes, or stops. Only items actually being worked on belong here.
 
-**Current focus:** *No active implementation work. Internal network access mode is implemented, validated, and enabled in the local instance; commit/push awaits Git-command approval.*
+**Current focus:** *No active implementation work. Internal network access mode is implemented, validated, and enabled in the local instance; commit `2f4e3e9` is local and unpushed because GitHub HTTPS credentials are unavailable.*
 
 | Feature | Plan section | Phase | Started | What is done | Next step | Blocked on |
 |---|---|---|---|---|---|---|
@@ -201,7 +201,7 @@ Newest first. One short entry per work session: what was done, what was decided,
 
 | Date | Summary |
 |---|---|
-| 2026-11-29 | Added Internal Networks access mode for private LAN and Tailscale addresses, wired network modes to listen on IPv4 and IPv6 interfaces, changed the bootstrap default, enabled it in local settings, and updated the approved plan. 54 focused tests pass, compile check passes, and the restarted server responds over IPv4 and IPv6. Commit/push awaits Git-command approval. |
+| 2026-11-29 | Added Internal Networks access mode for private LAN and Tailscale addresses, wired network modes to listen on IPv4 and IPv6 interfaces, changed the bootstrap default, enabled it in local settings, and updated the approved plan. 54 focused tests pass, compile check passes, and the restarted server responds over IPv4 and IPv6. Committed as `2f4e3e9`; push failed because GitHub HTTPS credentials are unavailable. |
 | 2026-11-27 | Added per-dashboard User checkboxes beside Project filters in the dashboard menu, dedicated settings page, and Settings hub. Selected profiles filter both points and task-outcome rows across totals, recent entries, breakdowns, and charts; “(you)” identifies the active profile. The filter defaults off to preserve existing dashboards. All 140 tests and compile checks pass. Restarted the website and verified it responds; commit remains. |
 | 2026-11-27 | Fixed the Bad Request when using “Schedule once” with a natural-language task time and no manually selected date. The backend now parses the task-name phrase to fill the missing time while preserving the explicit action; added coverage for “in 10 minutes fold blacks” and confirmed 10 focused tests pass. Restarted the website and verified its list and preview endpoints return HTTP 200. Committed as `47f10bd`; push remains blocked by unavailable GitHub HTTPS credentials. |
 | 2026-11-27 | Moved the schedule clock before Add task and added an original natural-language parser with live preview and automatic one-time/recurring scheduling. It recognizes common dates/times, relative phrases, weekdays, and supported recurrence rules; removes matched text; leaves ambiguous/multiple matches alone; and uses 8:00 AM local time when no time is given. All 136 tests pass; compile and diff checks pass. Restarted the website and verified the list and schedule-preview endpoints return HTTP 200. Committed as `575f353`; push remains blocked by unavailable GitHub HTTPS credentials. |
