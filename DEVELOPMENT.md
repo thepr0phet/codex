@@ -68,7 +68,7 @@ Do not ask about these. Make a sensible choice and keep moving. If it is notable
 
 Update this section every time work starts, changes, or stops. Only items actually being worked on belong here.
 
-**Current focus:** *No active implementation work. Internal network access mode is implemented, validated, and enabled in the local instance; commit `2f4e3e9` is local and unpushed because GitHub HTTPS credentials are unavailable.*
+**Current focus:** *No active implementation work. Blank one-time schedules now create tasks immediately, and saved Lists support filtering by one assigned user. Commit `dee6cdd` is pushed to `origin/main`.*
 
 | Feature | Plan section | Phase | Started | What is done | Next step | Blocked on |
 |---|---|---|---|---|---|---|
