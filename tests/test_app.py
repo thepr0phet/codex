@@ -517,6 +517,28 @@ class AppTestCase(unittest.TestCase):
         self.assertEqual(len(outcomes), 1)
         self.assertEqual(outcomes[0]["outcome"], "rejected")
 
+    def test_reject_status_button_submits_without_javascript(self):
+        from codex.services.todo_lists import add_task, create_list, get_list
+        from codex.services.users import create_user
+
+        data_dir = self.app.config["DATA_DIR"]
+        user = create_user(data_dir, "Test User")
+        todo_list = create_list(data_dir, user["id"], "Tasks")
+        task = add_task(data_dir, user["id"], todo_list["id"], "Discard draft")
+
+        response = self.client.post(
+            f"/lists/{todo_list['id']}/tasks/{task['id']}/status",
+            data={"status": "na", "status_button": "rejected"},
+        )
+
+        self.assertEqual(response.status_code, 302)
+        updated_list = get_list(data_dir, user["id"], todo_list["id"])
+        self.assertEqual(updated_list["tasks"][0]["status"], "rejected")
+        self.assertEqual(
+            updated_list["pending_completions"][task["id"]]["outcome"],
+            "rejected",
+        )
+
     def test_blinders_tab_toggle_clear_and_undo(self):
         from codex.services.todo_lists import add_task, get_list
         from codex.services.users import create_user

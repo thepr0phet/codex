@@ -584,7 +584,7 @@ def update_task_status_route(list_id: str, task_id: str):
             user_id,
             list_id,
             task_id,
-            request.form.get("status", ""),
+            request.form.get("status_button") or request.form.get("status", ""),
             variant_id=request.form.get("variant_id", ""),
             undo_window_seconds=undo_window_seconds,
         )

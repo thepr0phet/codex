@@ -68,7 +68,7 @@ Do not ask about these. Make a sensible choice and keep moving. If it is notable
 
 Update this section every time work starts, changes, or stops. Only items actually being worked on belong here.
 
-**Current focus:** *No active implementation work. Tracked files no longer include the project owner's name; task Lists align Project and Assignee metadata at the right and truncate long names.*
+**Current focus:** *No active implementation work. Reject buttons submit their selected status natively as well as through JavaScript, avoiding dependence on `event.submitter`.*
 
 | Feature | Plan section | Phase | Started | What is done | Next step | Blocked on |
 |---|---|---|---|---|---|---|
@@ -107,7 +107,7 @@ Status values: **Not started**, **In progress**, **Waiting on approval**, **Done
 | 5 | Log Points task search | 5.3 | Done | Task-name filter with clear action filters presets and hides empty sections |
 | 5 | Preset usual-duration and effort-rate formula | 5.1, 5.4 | Done | Schema v4 stores usual minutes; blank task time uses that estimate and effort multiplier is points/minute |
 | 5 | Points-per-minute versus points-per-task clarity | 5.1, 5.4 | Done | Settings and Log Points distinguish effort rate, usual/actual minutes, manual points, variants, and estimated totals |
-| 5 | Server-side pending completions, 3-second hold, Undo | 5.7, 7.2 | Done | Persistent expiry metadata, background finalizer, last-write-wins status changes, and cancellation before expiry |
+| 5 | Server-side pending completions, 3-second hold, Undo | 5.7, 7.2 | Done | Persistent expiry metadata, background finalizer, last-write-wins status changes, and cancellation before expiry. Status buttons submit their selected status natively; rejection has regression coverage without JavaScript |
 | 5 | Task outcomes log (completed and rejected) | 5.8 | Done | Append-only CSV rows for completed and rejected tasks, including zero-point completions |
 | 5 | Completion sound | 8 | Done | Default tone plays when the server-owned completion window expires; configurable WAV and preview remain part of Settings |
 | 5 | Matcher, mapping and un-mapping | 5.5 | Done | Token/fuzzy suggestions, one-action map/unmap, list/task enable switches, and selected-variant point logging |
@@ -202,6 +202,7 @@ Newest first. One short entry per work session: what was done, what was decided,
 
 | Date | Summary |
 |---|---|
+| 2026-11-30 | Fixed rejected-task button submissions so the selected status is sent in the native form and the server honors it even if `event.submitter` is unavailable. Added a no-JavaScript regression test; 50 app tests and 12 completion tests pass. Restarted the local app. |
 | 2026-11-30 | Removed the project owner's name from tracked docs and test fixtures; current tracked-file search found no email addresses. Moved Project and Assignee into aligned right-side task metadata, added ellipsis for long task and List names, and updated the task-row specification. All 49 app tests pass; the local server was restarted. |
 | 2026-11-29 | Added Internal Networks access mode for private LAN and Tailscale addresses, wired network modes to listen on IPv4 and IPv6 interfaces, changed the bootstrap default, enabled it in local settings, and updated the approved plan. 54 focused tests pass, compile check passes, and the restarted server responds over IPv4 and IPv6. Committed as `2f4e3e9`; push failed because GitHub HTTPS credentials are unavailable. |
 | 2026-11-27 | Added per-dashboard User checkboxes beside Project filters in the dashboard menu, dedicated settings page, and Settings hub. Selected profiles filter both points and task-outcome rows across totals, recent entries, breakdowns, and charts; “(you)” identifies the active profile. The filter defaults off to preserve existing dashboards. All 140 tests and compile checks pass. Restarted the website and verified it responds; commit remains. |

@@ -477,6 +477,8 @@
                         {% for status in task.task_status_levels %}
                         <button
                             type="submit"
+                            name="status_button"
+                            value="{{ status.key }}"
                             class="task-status-button task-status-{{ status.key }} task-status-color-{{ status.color }}"
                             data-task-status="{{ status.key }}"
                             aria-label="{{ status.label }}: {{ task.task_name }}"
@@ -869,6 +871,14 @@
         });
 
         document.querySelectorAll(".task-status-form").forEach((form) => {
+            form.querySelectorAll(".task-status-button").forEach((button) => {
+                button.addEventListener("click", () => {
+                    const clickedStatus = button.dataset.taskStatus;
+                    if (clickedStatus) {
+                        form.querySelector('[name="status"]').value = clickedStatus;
+                    }
+                });
+            });
             form.addEventListener("submit", async (event) => {
                 const statusControl = form.querySelector('[name="status"]');
                 const clickedStatus = event.submitter?.dataset.taskStatus;
