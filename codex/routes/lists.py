@@ -369,6 +369,9 @@ def _create_task_for_list(
     if not schedule_action:
         add_task(data_dir, user_id, list_id, task_name, **task_options)
         return ""
+    if schedule_action == "once" and not schedule_at:
+        add_task(data_dir, user_id, list_id, task_name, **task_options)
+        return ""
     scheduled_at = parse_schedule_at(schedule_at)
     if schedule_action == "once":
         add_task(

@@ -315,7 +315,7 @@ Users can add, remove, and rename columns and options. Column types: text, numbe
 
 ### 7.5 Multiple lists
 
-- Unlimited saved Lists filter the canonical All Tasks collection by project, tags, task fields, statuses, or custom attributes.
+- Unlimited saved Lists filter the canonical All Tasks collection by project, tags, task fields, statuses, or custom attributes. A saved List can filter `assigned_user_id` by equality to one selected user profile, showing only tasks assigned to that user.
 - Each saved List can be renamed, choose the project assigned to new tasks created from that view, enable or disable point mapping, configure status controls/notes/link/tags/attributes, toggle top-bar visibility, and toggle Blinders.
 - All Tasks supports per-view toggles (top-bar visibility, Blinders, preset mapping, status control style, notes, link, tags, and custom attributes) stored in the user's `settings.json`, without overriding individual saved Lists.
 - Every List (including All Tasks) and Dashboard has its own dedicated settings page, a synced `⋮` menu, and can also be configured from **Settings → Lists and Dashboards**.
@@ -331,7 +331,7 @@ Users can add, remove, and rename columns and options. Column types: text, numbe
 
 ### 7.7 Task reminders
 
-- From All Tasks or any saved List, the task creation bar can add a task immediately, schedule it to appear once, or create a recurring task schedule.
+- From All Tasks or any saved List, the task creation bar can add a task immediately, schedule it to appear once, or create a recurring task schedule. If no time is supplied, the task is added to the list immediately, including when **Schedule once** is selected with its date/time left blank. A recognized natural-language date/time still schedules the task even when the date/time control is blank.
 - One-time tasks are saved immediately in the canonical task collection with a future availability time and stay hidden from task views until that time.
 - Recurring schedules create a new task at each occurrence. They support every N days, daily, selected weekdays, and monthly on a selected date; shorter months use their final day. Each occurrence is a distinct task.
 - Task names support Todoist-like natural date/time matching for unambiguous one-time and supported recurring phrases. A live preview shows the resolved server-local schedule; matched text is removed from the saved title. Date-only phrases use 8:00 AM local time. Ambiguous or multiple matches are left unchanged.

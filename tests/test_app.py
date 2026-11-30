@@ -310,6 +310,31 @@ class AppTestCase(unittest.TestCase):
         stopped_store = read_json(Path(data_dir) / "users" / user["id"] / "tasks.json")
         self.assertFalse(stopped_store["recurring_schedules"][0]["active"])
 
+    def test_one_time_schedule_without_a_time_adds_task_immediately(self):
+        from codex.services.projects import get_default_project_id
+        from codex.services.todo_lists import get_list
+        from codex.services.users import create_user
+
+        data_dir = self.app.config["DATA_DIR"]
+        user = create_user(data_dir, "Eli")
+        project_id = get_default_project_id(data_dir, user["id"])
+
+        response = self.client.post(
+            "/lists/all/tasks",
+            data={
+                "task_name": "Start report",
+                "project_id": project_id,
+                "schedule_action": "once",
+                "schedule_at": "",
+            },
+        )
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.headers["Location"], "/lists/all")
+        task = get_list(data_dir, user["id"], "all")["tasks"][0]
+        self.assertEqual(task["task_name"], "Start report")
+        self.assertNotIn("available_at", task)
+
     def test_natural_language_task_name_is_previewed_and_scheduled(self):
         from datetime import datetime, timedelta
 
@@ -793,6 +818,46 @@ class AppTestCase(unittest.TestCase):
             "Plan week",
             self.client.get(f"/lists/{todo_list['id']}").get_data(as_text=True),
         )
+
+    def test_saved_list_filter_shows_only_tasks_assigned_to_selected_user(self):
+        from codex.services.todo_lists import add_task, create_list, list_tasks
+        from codex.services.users import create_user
+
+        data_dir = self.app.config["DATA_DIR"]
+        user = create_user(data_dir, "Eli")
+        assignee = create_user(data_dir, "Sam")
+        other_assignee = create_user(data_dir, "Alex")
+        todo_list = create_list(data_dir, user["id"], "Sam's tasks")
+        matching = add_task(
+            data_dir,
+            user["id"],
+            "all",
+            "Task for Sam",
+            assigned_user_id=assignee["id"],
+        )
+        add_task(
+            data_dir,
+            user["id"],
+            "all",
+            "Task for Alex",
+            assigned_user_id=other_assignee["id"],
+        )
+
+        response = self.client.post(
+            f"/lists/{todo_list['id']}/filter",
+            data={
+                "filter_field": "assigned_user_id",
+                "filter_operator": "equals",
+                "filter_assigned_user": assignee["id"],
+            },
+        )
+
+        self.assertEqual(response.status_code, 302)
+        filtered_tasks = list_tasks(data_dir, user["id"], todo_list["id"])
+        self.assertEqual([task["id"] for task in filtered_tasks], [matching["id"]])
+        page = self.client.get(f"/lists/{todo_list['id']}").get_data(as_text=True)
+        self.assertIn("Task for Sam", page)
+        self.assertNotIn("Task for Alex", page)
 
     def test_custom_attribute_filter_and_task_creation_apply_filter(self):
         from codex.services.todo_lists import get_list, list_lists
