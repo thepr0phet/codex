@@ -29,7 +29,7 @@ class TodoListServiceTestCase(unittest.TestCase):
         self.temporary_directory = tempfile.TemporaryDirectory()
         self.addCleanup(self.temporary_directory.cleanup)
         self.data_dir = Path(self.temporary_directory.name) / "data"
-        self.user = create_user(self.data_dir, "Eli")
+        self.user = create_user(self.data_dir, "Test User")
 
     def test_user_starts_without_a_list_and_can_create_one(self):
         self.assertEqual(list_lists(self.data_dir, self.user["id"]), [])

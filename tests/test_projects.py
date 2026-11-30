@@ -24,7 +24,7 @@ class ProjectTestCase(unittest.TestCase):
         self.temporary_directory = tempfile.TemporaryDirectory()
         self.addCleanup(self.temporary_directory.cleanup)
         self.data_dir = Path(self.temporary_directory.name)
-        self.user = create_user(self.data_dir, "Eli")
+        self.user = create_user(self.data_dir, "Test User")
 
     def test_default_project_exists_and_tasks_use_it_by_default(self):
         projects = list_projects(self.data_dir, self.user["id"])

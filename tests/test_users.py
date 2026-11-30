@@ -22,12 +22,12 @@ class UserServiceTestCase(unittest.TestCase):
         self.data_dir = Path(self.temporary_directory.name) / "data"
 
     def test_create_user_creates_stable_identity_and_profile(self):
-        user = create_user(self.data_dir, "  Eli  ")
+        user = create_user(self.data_dir, "  Test User  ")
         parsed_id = uuid.UUID(user["id"])
         profile_dir = self.data_dir / "users" / user["id"]
 
         self.assertEqual(parsed_id.version, 4)
-        self.assertEqual(user["display_name"], "Eli")
+        self.assertEqual(user["display_name"], "Test User")
         self.assertEqual(list_users(self.data_dir), [user])
         self.assertTrue((profile_dir / "lists").is_dir())
         self.assertEqual(
@@ -40,10 +40,10 @@ class UserServiceTestCase(unittest.TestCase):
         )
 
     def test_display_names_are_case_insensitively_unique(self):
-        create_user(self.data_dir, "Eli")
+        create_user(self.data_dir, "Test User")
 
         with self.assertRaisesRegex(UserError, "already exists"):
-            create_user(self.data_dir, "eli")
+            create_user(self.data_dir, "test user")
 
         self.assertEqual(len(list_users(self.data_dir)), 1)
 

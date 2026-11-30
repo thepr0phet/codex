@@ -132,7 +132,7 @@ class PresetServiceTestCase(unittest.TestCase):
         self.assertEqual(v5_doc["schema_version"], 5)
 
     def test_project_assignment_grouping_and_deletion_reassignment(self):
-        user = create_user(self.data_dir, "Eli")
+        user = create_user(self.data_dir, "Test User")
         chores = create_project(self.data_dir, user["id"], "Chores")
         work = create_project(self.data_dir, user["id"], "Work")
 
@@ -177,7 +177,7 @@ class PresetServiceTestCase(unittest.TestCase):
         self.assertEqual(refreshed_after[foreign_preset["id"]]["project_id"], "")
 
     def test_preset_edits_preserve_task_and_variant_ids(self):
-        user = create_user(self.data_dir, "Eli")
+        user = create_user(self.data_dir, "Test User")
         home = create_project(self.data_dir, user["id"], "Home")
         preset = create_preset(
             self.data_dir,
