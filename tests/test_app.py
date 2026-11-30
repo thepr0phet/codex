@@ -1251,7 +1251,7 @@ class AppTestCase(unittest.TestCase):
         self.assertEqual(entry["points"], "6")
         self.assertEqual(entry["time_spent_minutes"], "3")
 
-    def test_task_row_renders_project_blinders_inline_and_mapping_dropdown_before_status(self):
+    def test_task_row_aligns_project_metadata_and_truncates_long_names(self):
         from codex.services.presets import create_preset
         from codex.services.todo_lists import add_task, create_list
         from codex.services.users import create_user
@@ -1278,22 +1278,21 @@ class AppTestCase(unittest.TestCase):
         title_row_start = page.index('class="task-title-row"')
         title_row_end = page.index("</div>", title_row_start)
         title_row = page[title_row_start:title_row_end]
-        self.assertIn("<h2>Wash dishes</h2>", title_row)
-        self.assertIn('<p class="task-project-name">Default</p>', title_row)
+        self.assertIn('<h2 title="Wash dishes">Wash dishes</h2>', title_row)
+        self.assertNotIn("task-project-name", title_row)
         self.assertIn('class="task-blinders-form"', title_row)
         self.assertIn("Blinders", title_row)
-        self.assertLess(
-            title_row.index("<h2>Wash dishes</h2>"),
-            title_row.index("Default"),
-        )
-        self.assertLess(
-            title_row.index("Default"),
-            title_row.index("Blinders"),
-        )
-        main_end = page.index('class="task-inline-mapping-form"', title_row_end)
+        metadata_start = page.index('class="task-side-metadata"', title_row_end)
+        main_end = page.index('class="task-inline-mapping-form"', metadata_start)
+        metadata = page[metadata_start:main_end]
+        self.assertIn('<p class="task-project-name" title="Default">Default</p>', metadata)
+        self.assertIn('class="task-assignee-slot"', metadata)
         status_index = page.index('class="task-status-form"', main_end)
-        self.assertLess(title_row_start, main_end)
         self.assertLess(main_end, status_index)
+        css = Path("codex/static/css/app.css").read_text(encoding="utf-8")
+        title_rule = css.split(".task-main h2 {", 1)[1].split("}", 1)[0]
+        self.assertIn("text-overflow: ellipsis;", title_rule)
+        self.assertIn("white-space: nowrap;", title_rule)
         mapping_slice = page[main_end:status_index]
         self.assertIn('<option value="" selected>Unmapped</option>', mapping_slice)
         self.assertIn(f'<option value="{preset["id"]}" >Dishes</option>', mapping_slice)
@@ -1902,6 +1901,14 @@ class AppTestCase(unittest.TestCase):
         house_page = self.client.get(f"/lists/{house_list['id']}").get_data(as_text=True)
         self.assertIn('class="task-assignment-form"', house_page)
         self.assertIn('class="task-criticality-form"', house_page)
+        self.assertLess(
+            house_page.index('class="task-side-metadata"'),
+            house_page.index('class="task-assignment-form"'),
+        )
+        self.assertLess(
+            house_page.index('class="task-assignment-form"'),
+            house_page.index('class="task-inline-mapping-form"'),
+        )
         work_page = self.client.get(f"/lists/{work_list['id']}").get_data(as_text=True)
         self.assertNotIn('class="task-assignment-form"', work_page)
         self.assertNotIn('class="task-criticality-form"', work_page)

@@ -68,7 +68,7 @@ Do not ask about these. Make a sensible choice and keep moving. If it is notable
 
 Update this section every time work starts, changes, or stops. Only items actually being worked on belong here.
 
-**Current focus:** *No active implementation work. Blank one-time schedules now create tasks immediately, and saved Lists support filtering by one assigned user. Commit `dee6cdd` is pushed to `origin/main`.*
+**Current focus:** *No active implementation work. Tracked files no longer include the project owner's name; task Lists align Project and Assignee metadata at the right and truncate long names.*
 
 | Feature | Plan section | Phase | Started | What is done | Next step | Blocked on |
 |---|---|---|---|---|---|---|
@@ -113,7 +113,7 @@ Status values: **Not started**, **In progress**, **Waiting on approval**, **Done
 | 5 | Matcher, mapping and un-mapping | 5.5 | Done | Token/fuzzy suggestions, one-action map/unmap, list/task enable switches, and selected-variant point logging |
 | 6 | Blinders checkbox, tab, Clear Blinders and Undo | 7.4 | Done | Added the task checkbox and tab; tasks are grouped by Project because Lists are saved filters. Clear and exact-set Undo are persisted in task-store schema v3 |
 | 7 | Multiple lists, custom columns, per-list rules | 7.5, 7.1 | In progress | Canonical All Tasks, saved filtered Lists, project assignment, and tag/attribute view settings implemented; custom columns and richer per-list rules remain |
-| 7 | Compact inline task-row layout | 5.5, 7.1, 7.4, 9 | Done | Moved project label (e.g. Default) and Blinders checkbox inline next to the task name (`.task-title-row`), replaced suggested-preset text with a `132px` current-mapping dropdown directly left of status controls, and tightened task-row padding and gaps |
+| 7 | Compact inline task-row layout | 5.5, 7.1, 7.4, 9 | Done | Keeps Blinders and Criticality beside the task name, moves Project and Assignee into aligned right-side metadata columns, truncates long task names with an ellipsis, and keeps the `132px` mapping dropdown directly left of status controls |
 | 7 | Blinders instance, list, and project disable setting | 7.4, 9 | Done | Added `blinders` (`enabled`, `disabled_list_ids`, `disabled_project_ids`) in `settings.json`, Settings controls, per-view `⋮` toggle, nav/route guards, and tests |
 | 7 | User Assignment & Task Criticality | 7.1, 7.4, 9.1 | Done | Added `task_assignment` (`assigned_user_id`, tasks schema v4) and `task_criticality` (exposing `urgency`), both off by default (`enabled: false`) with all/some/none Settings & per-view toggles matching Blinders. Saved Lists can filter to tasks assigned to one selected user profile |
 | 7 | Configurable per-project criticality & list creation defaults | 7.1, 7.4, 9.1 | Done | Added instance & per-project criticality level editors (`settings.py`, `criticality.py`, `projects.py`), task-row color tiers & legacy fallback, `default_assigned_user_id` & `default_urgency` list settings/create-task defaults, and verified 105 passing tests |
@@ -184,6 +184,7 @@ Record every approved big decision here, newest at the bottom.
 | 2026-11-27 | Dashboard User filters are per-dashboard and disabled by default; when enabled, selected profile IDs filter totals, recent activity, breakdowns, and charts across both points logs. The active profile is labeled “you” | Project owner |
 | 2026-11-27 | When deleting Default with other Projects present, promote the alphabetically first remaining Project without renaming it and reassign tasks, presets, and saved project views; protect the sole remaining Project | Project owner |
 | 2026-11-29 | Add Internal Networks access mode for RFC 1918, Tailscale IPv4/IPv6, IPv6 ULA/link-local, and loopback addresses; make it the default and enable it for this instance | Project owner |
+| 2026-11-30 | Keep task names, Blinders, and Criticality in the left column; align Project and Assignee in right-side metadata columns and truncate long names | Project owner |
 
 ---
 
@@ -201,6 +202,7 @@ Newest first. One short entry per work session: what was done, what was decided,
 
 | Date | Summary |
 |---|---|
+| 2026-11-30 | Removed the project owner's name from tracked docs and test fixtures; current tracked-file search found no email addresses. Moved Project and Assignee into aligned right-side task metadata, added ellipsis for long task and List names, and updated the task-row specification. All 49 app tests pass; the local server was restarted. |
 | 2026-11-29 | Added Internal Networks access mode for private LAN and Tailscale addresses, wired network modes to listen on IPv4 and IPv6 interfaces, changed the bootstrap default, enabled it in local settings, and updated the approved plan. 54 focused tests pass, compile check passes, and the restarted server responds over IPv4 and IPv6. Committed as `2f4e3e9`; push failed because GitHub HTTPS credentials are unavailable. |
 | 2026-11-27 | Added per-dashboard User checkboxes beside Project filters in the dashboard menu, dedicated settings page, and Settings hub. Selected profiles filter both points and task-outcome rows across totals, recent entries, breakdowns, and charts; “(you)” identifies the active profile. The filter defaults off to preserve existing dashboards. All 140 tests and compile checks pass. Restarted the website and verified it responds; commit remains. |
 | 2026-11-27 | Fixed the Bad Request when using “Schedule once” with a natural-language task time and no manually selected date. The backend now parses the task-name phrase to fill the missing time while preserving the explicit action; added coverage for “in 10 minutes fold blacks” and confirmed 10 focused tests pass. Restarted the website and verified its list and preview endpoints return HTTP 200. Committed as `47f10bd`; push remains blocked by unavailable GitHub HTTPS credentials. |

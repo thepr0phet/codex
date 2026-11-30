@@ -2,7 +2,7 @@
 
 Project plan. A self-hosted to-do list and points tracker. Completing tasks earns points, and common tasks can be logged in one tap. Points feed rechargeable dashboards. Two independent instances run: a Docker instance at home and a script instance at work (Windows). Multiple users per instance, no login, IP allow list for access control.
 
-Status: **Draft v0.46, named CODEX (Configurable Organizer for Daily Execution)**
+Status: **Draft v0.47, named CODEX (Configurable Organizer for Daily Execution)**
 
 **Approval gate:** the CSV column structure (5.8) is approved. The folder structure (Section 14) is approved.
 
@@ -267,7 +267,7 @@ A widget-based system, similar in spirit to Splunk dashboards but without querie
 
 ### 7.1 Core task row
 
-Each task is a row, like a spreadsheet. To keep vertical height compact and fit more tasks on screen, each task row places the project label (e.g., **Default**), the **Blinders** checkbox, and (when enabled) the inline **Assignee** and **Criticality** controls inline next to the task name on the same flex-wrapped line rather than stacked beneath it, places the current-mapping preset dropdown directly to the left of the status buttons/dropdown, and uses tight vertical row padding and list gaps.
+Each task is a row, like a spreadsheet. To keep rows aligned and compact, the task name, **Blinders** checkbox, and (when enabled) **Criticality** control stay in the left task column; the Project label and (when enabled) Assignee control occupy fixed-width, right-aligned metadata columns, so those values line up across tasks. Long task names truncate with an ellipsis while retaining the full name in the heading's accessible text/title. The current-mapping preset dropdown sits directly to the left of the status controls, and task rows use tight vertical padding and list gaps.
 
 Tasks are stored once per user in the canonical All Tasks collection. All Tasks is the complete collection, not a copy of tasks in other lists. Each user starts with a **Default** project, and every task has a required project ID; users can create additional projects such as Housekeeping, Work, and Finances.
 
@@ -306,7 +306,7 @@ Users can add, remove, and rename columns and options. Column types: text, numbe
 
 - Tasks with Blinders checked appear in a separate Blinders tab. The Blinders checkbox sits inline beside the task name on each task row to avoid adding a second row of height.
 - Blinders can be enabled or disabled across the entire instance from Settings, and can also be disabled per List or per Project (either from Settings or from a view's actions menu). Disabling Blinders hides the UI controls and blocks Blinders updates for disabled scopes while preserving existing task flags.
-- **User Assignment & Task Criticality** follow the same availability model (`task_assignment` and `task_criticality` in `settings.json`, configurable for all, some, or no Lists/Projects via Settings and per-view `⋮` / List Settings), except **both are off by default** (`enabled: false`). When enabled, tasks display inline Assignee (`Unassigned` or any user profile) and Criticality selectors; existing task values are preserved when disabled.
+- **User Assignment & Task Criticality** follow the same availability model (`task_assignment` and `task_criticality` in `settings.json`, configurable for all, some, or no Lists/Projects via Settings and per-view `⋮` / List Settings), except **both are off by default** (`enabled: false`). When enabled, the Assignee selector (`Unassigned` or any user profile) appears in the right-side metadata column and Criticality remains beside the task name; existing task values are preserved when disabled.
 - **Configurable & per-project criticality levels:** `task_criticality.levels` in `settings.json` defines the default ordered criticality levels (default: `Critical` [`danger`], `High` [`warning`], `Medium` [`info`], `Low` [`neutral`]), editable in **Settings → Task Criticality** (add, rename, remove, reorder priority, and pick a color tier). Each Project in `projects.json` can either inherit those defaults or define its own custom ordered `criticality_levels`. Task rows render their Project's active levels and color tier (preserving removed/unknown values as `(legacy)` until reassigned), tasks sort within each status section by their Project's criticality rank (highest first), and list filter selectors list all known levels across the instance and user projects.
 - **Per-list creation defaults:** Each saved List can configure `default_project_id`, `default_assigned_user_id`, and `default_urgency` from its `⋮` menu, dedicated List Settings page, and **Settings → Lists and Dashboards**, so tasks created in that List inherit those defaults automatically (changing `default_project_id` clears an incompatible `default_urgency`). When User Assignment or Task Criticality is enabled on a view, the create-task bar also pre-selects the list's configured defaults (and updates criticality options when switching projects) for optional per-task override.
 - Same section and sort order, grouped by list.
