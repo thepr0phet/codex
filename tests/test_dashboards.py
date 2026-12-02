@@ -23,7 +23,7 @@ class DashboardTestCase(unittest.TestCase):
         self.addCleanup(self.temporary_directory.cleanup)
         self.app = create_app({"DATA_DIR": self.temporary_directory.name})
         self.client = self.app.test_client()
-        self.user = create_user(self.temporary_directory.name, "Eli")
+        self.user = create_user(self.temporary_directory.name, "Test User")
 
     def test_dashboard_can_be_deleted_with_confirmation_ui(self):
         dashboard = create_dashboard(
@@ -371,7 +371,7 @@ class DashboardTestCase(unittest.TestCase):
         page = self.client.get(f"/dashboards/{dashboard['id']}")
         self.assertIn(b"Count points from Projects", page.data)
         self.assertIn(b"Count points from Users", page.data)
-        self.assertIn(b"Eli (you)", page.data)
+        self.assertIn(b"Test User (you)", page.data)
         settings_page = self.client.get(
             f"/dashboards/{dashboard['id']}/settings"
         )
@@ -542,10 +542,10 @@ class DashboardTestCase(unittest.TestCase):
             {item["name"]: item["points"] for item in data["breakdown_totals"]},
             {"Dishes": 12, "Urgent task": 5},
         )
-        self.assertEqual(data["pie_totals"][0]["name"], "Eli")
+        self.assertEqual(data["pie_totals"][0]["name"], "Test User")
         self.assertEqual(
             {item["name"]: item["points"] for item in data["pie_totals"]},
-            {"Eli": 17, "Morgan": 8},
+            {"Test User": 17, "Morgan": 8},
         )
         self.assertEqual(
             {name for day in data["daily_totals"] for name in day["series"]},

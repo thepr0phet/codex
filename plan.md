@@ -2,7 +2,7 @@
 
 Project plan. A self-hosted to-do list and points tracker. Completing tasks earns points, and common tasks can be logged in one tap. Points feed rechargeable dashboards. Two independent instances run: a Docker instance at home and a script instance at work (Windows). Multiple users per instance, no login, IP allow list for access control.
 
-Status: **Draft v0.45, named CODEX (Configurable Organizer for Daily Execution)**
+Status: **Draft v0.47, named CODEX (Configurable Organizer for Daily Execution)**
 
 **Approval gate:** the CSV column structure (5.8) is approved. The folder structure (Section 14) is approved.
 
@@ -61,9 +61,10 @@ Docker's default bridge network hides the real client IP, so the allow list woul
 
 ### 3.3 Access modes
 
+- **Internal networks (default):** requests from private IPv4 networks (RFC 1918), IPv6 unique-local and link-local networks, loopback, Tailscale's IPv4 range (`100.64.0.0/10`), and its IPv6 range (`fd7a:115c:a1e0::/48`, within `fc00::/7`) are allowed; public addresses are denied.
 - **Allow list:** a configured list of IPs or CIDR ranges may connect. Everything else gets a 403.
 - **Host only:** the server binds to `127.0.0.1`, so only the device it runs on can reach it.
-- Mode and list live in `settings.json` and are editable from the app.
+- Mode and allow list live in `settings.json` and are editable from the app.
 - The allow list must include the address the phone's requests arrive from (see Section 10).
 
 ### 3.4 Concurrency and file safety
@@ -81,7 +82,7 @@ On every startup, before serving requests, the app checks the data folder and cr
 
 - The data folder and its subfolders (`users/`, `uploads/`, `backups/`) if absent.
 - `settings.json`, `users.json`, and `presets.json`, with a `schema_version`, if absent:
-  - `settings.json` starts with `setup_complete: false`, `access_mode: "host_only"`, `allowed_ips: []`, and sanity check disabled with a threshold of 60 and name `"sanity check"`.
+  - `settings.json` starts with `setup_complete: false`, `access_mode: "internal"`, `allowed_ips: []`, and sanity check disabled with a threshold of 60 and name `"sanity check"`.
   - `users.json` and `presets.json` each start with an empty `users` or `presets` array.
 - A new user's folder starts with `settings.json` and `dashboards.json` containing only `schema_version: 1`, plus an empty `lists/` directory.
 - `points-log.csv` and `task-outcomes.csv`, containing only their header row, if absent. The headers come from the structure approved in 5.8.
@@ -266,7 +267,7 @@ A widget-based system, similar in spirit to Splunk dashboards but without querie
 
 ### 7.1 Core task row
 
-Each task is a row, like a spreadsheet. To keep vertical height compact and fit more tasks on screen, each task row places the project label (e.g., **Default**), the **Blinders** checkbox, and (when enabled) the inline **Assignee** and **Criticality** controls inline next to the task name on the same flex-wrapped line rather than stacked beneath it, places the current-mapping preset dropdown directly to the left of the status buttons/dropdown, and uses tight vertical row padding and list gaps.
+Each task is a row, like a spreadsheet. To keep rows aligned and compact, the task name, **Blinders** checkbox, and (when enabled) **Criticality** control stay in the left task column; the Project label and (when enabled) Assignee control occupy fixed-width, right-aligned metadata columns, so those values line up across tasks. Long task names truncate with an ellipsis while retaining the full name in the heading's accessible text/title. The current-mapping preset dropdown sits directly to the left of the status controls, and task rows use tight vertical padding and list gaps.
 
 Tasks are stored once per user in the canonical All Tasks collection. All Tasks is the complete collection, not a copy of tasks in other lists. Each user starts with a **Default** project, and every task has a required project ID; users can create additional projects such as Housekeeping, Work, and Finances.
 
@@ -305,7 +306,7 @@ Users can add, remove, and rename columns and options. Column types: text, numbe
 
 - Tasks with Blinders checked appear in a separate Blinders tab. The Blinders checkbox sits inline beside the task name on each task row to avoid adding a second row of height.
 - Blinders can be enabled or disabled across the entire instance from Settings, and can also be disabled per List or per Project (either from Settings or from a view's actions menu). Disabling Blinders hides the UI controls and blocks Blinders updates for disabled scopes while preserving existing task flags.
-- **User Assignment & Task Criticality** follow the same availability model (`task_assignment` and `task_criticality` in `settings.json`, configurable for all, some, or no Lists/Projects via Settings and per-view `⋮` / List Settings), except **both are off by default** (`enabled: false`). When enabled, tasks display inline Assignee (`Unassigned` or any user profile) and Criticality selectors; existing task values are preserved when disabled.
+- **User Assignment & Task Criticality** follow the same availability model (`task_assignment` and `task_criticality` in `settings.json`, configurable for all, some, or no Lists/Projects via Settings and per-view `⋮` / List Settings), except **both are off by default** (`enabled: false`). When enabled, the Assignee selector (`Unassigned` or any user profile) appears in the right-side metadata column and Criticality remains beside the task name; existing task values are preserved when disabled.
 - **Configurable & per-project criticality levels:** `task_criticality.levels` in `settings.json` defines the default ordered criticality levels (default: `Critical` [`danger`], `High` [`warning`], `Medium` [`info`], `Low` [`neutral`]), editable in **Settings → Task Criticality** (add, rename, remove, reorder priority, and pick a color tier). Each Project in `projects.json` can either inherit those defaults or define its own custom ordered `criticality_levels`. Task rows render their Project's active levels and color tier (preserving removed/unknown values as `(legacy)` until reassigned), tasks sort within each status section by their Project's criticality rank (highest first), and list filter selectors list all known levels across the instance and user projects.
 - **Per-list creation defaults:** Each saved List can configure `default_project_id`, `default_assigned_user_id`, and `default_urgency` from its `⋮` menu, dedicated List Settings page, and **Settings → Lists and Dashboards**, so tasks created in that List inherit those defaults automatically (changing `default_project_id` clears an incompatible `default_urgency`). When User Assignment or Task Criticality is enabled on a view, the create-task bar also pre-selects the list's configured defaults (and updates criticality options when switching projects) for optional per-task override.
 - Same section and sort order, grouped by list.
@@ -314,7 +315,7 @@ Users can add, remove, and rename columns and options. Column types: text, numbe
 
 ### 7.5 Multiple lists
 
-- Unlimited saved Lists filter the canonical All Tasks collection by project, tags, task fields, statuses, or custom attributes.
+- Unlimited saved Lists filter the canonical All Tasks collection by project, tags, task fields, statuses, or custom attributes. A saved List can filter `assigned_user_id` by equality to one selected user profile, showing only tasks assigned to that user.
 - Each saved List can be renamed, choose the project assigned to new tasks created from that view, enable or disable point mapping, configure status controls/notes/link/tags/attributes, toggle top-bar visibility, and toggle Blinders.
 - All Tasks supports per-view toggles (top-bar visibility, Blinders, preset mapping, status control style, notes, link, tags, and custom attributes) stored in the user's `settings.json`, without overriding individual saved Lists.
 - Every List (including All Tasks) and Dashboard has its own dedicated settings page, a synced `⋮` menu, and can also be configured from **Settings → Lists and Dashboards**.
@@ -330,7 +331,7 @@ Users can add, remove, and rename columns and options. Column types: text, numbe
 
 ### 7.7 Task reminders
 
-- From All Tasks or any saved List, the task creation bar can add a task immediately, schedule it to appear once, or create a recurring task schedule.
+- From All Tasks or any saved List, the task creation bar can add a task immediately, schedule it to appear once, or create a recurring task schedule. If no time is supplied, the task is added to the list immediately, including when **Schedule once** is selected with its date/time left blank. A recognized natural-language date/time still schedules the task even when the date/time control is blank.
 - One-time tasks are saved immediately in the canonical task collection with a future availability time and stay hidden from task views until that time.
 - Recurring schedules create a new task at each occurrence. They support every N days, daily, selected weekdays, and monthly on a selected date; shorter months use their final day. Each occurrence is a distinct task.
 - Task names support Todoist-like natural date/time matching for unambiguous one-time and supported recurring phrases. A live preview shows the resolved server-local schedule; matched text is removed from the saved title. Date-only phrases use 8:00 AM local time. Ambiguous or multiple matches are left unchanged.
@@ -414,7 +415,7 @@ The visual design of the wizard and the settings page is worked out with the imp
 ## 11. Build Phases
 
 1. **Foundation:** Flask skeleton, storage layer with locking and atomic writes, schema versioning, first-run bootstrap (3.5), `.gitignore`, data files, users with stable IDs, basic to-do list with statuses, sections, and urgency sort. Script run mode on Windows, Linux, and macOS.
-2. **Access:** IP allow list, host-only mode.
+2. **Access:** internal-network access (default), IP allow list, and host-only mode.
 3. **Points:** presets, formula and manual modes, variants, CSV logging (after structure approval), Enter-to-log with slide animation, log sound.
 4. **Data safety:** import/export and backups.
 5. **Completion and workspace usability:** server-side pending completions with 3-second hold and Undo, completion sound, matcher, mapping and un-mapping, outcomes log; keep the top bar visible while scrolling, put Log Points immediately left of Settings, allow list deletion, move Recent Entries below the task wall and controls, ensure the log tone plays fully after idle, allow double-click logging for configured tasks, and use preset usual duration with effort measured in points per minute.

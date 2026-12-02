@@ -23,7 +23,7 @@ class BackupTestCase(unittest.TestCase):
         bootstrap_data(self.data_dir)
 
     def test_backup_contains_instance_data_but_not_backups_or_lock_files(self):
-        create_user(self.data_dir, "Eli")
+        create_user(self.data_dir, "Test User")
 
         backup = create_backup(self.data_dir)
 

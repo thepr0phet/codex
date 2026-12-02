@@ -29,7 +29,7 @@ class TaskScheduleTestCase(unittest.TestCase):
         self.temporary_directory = tempfile.TemporaryDirectory()
         self.addCleanup(self.temporary_directory.cleanup)
         self.data_dir = Path(self.temporary_directory.name) / "data"
-        self.user = create_user(self.data_dir, "Eli")
+        self.user = create_user(self.data_dir, "Test User")
         self.project_id = get_default_project_id(self.data_dir, self.user["id"])
 
     def test_one_time_task_is_hidden_until_its_scheduled_time(self):

@@ -792,13 +792,14 @@
 
             <section class="settings-card">
                 <h3>Access mode &amp; IP allow list</h3>
-                <p>Control which client addresses can reach this CODEX instance. Request checks update immediately; changing bind host (<code>127.0.0.1</code> vs <code>0.0.0.0</code>) takes effect after restarting the server.</p>
+                <p>Control which client addresses can reach this CODEX instance. Internal mode allows private LAN, link-local, loopback, and Tailscale addresses while blocking public addresses. Request checks update immediately; changing the listening interfaces takes effect after restarting the server.</p>
                 <form action="/settings/access" method="post" class="stacked-form">
                     <label>
                         Access mode
                         <select name="access_mode">
                             <option value="host_only" {% if instance_settings.access_mode == "host_only" %}selected{% endif %}>Host only (127.0.0.1)</option>
                             <option value="allow_list" {% if instance_settings.access_mode == "allow_list" %}selected{% endif %}>IP allow list (0.0.0.0)</option>
+                            <option value="internal" {% if instance_settings.access_mode == "internal" %}selected{% endif %}>Internal networks (LAN and Tailscale)</option>
                         </select>
                     </label>
                     <label>

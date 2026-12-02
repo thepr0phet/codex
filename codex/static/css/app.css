@@ -17,7 +17,7 @@
     box-sizing: border-box;
 }
 
-.task-main .task-project-name {
+.task-side-metadata .task-project-name {
     color: #2468d3;
     font-size: 0.78rem;
     font-weight: 700;
@@ -2246,7 +2246,7 @@ body {
 
 .task-row {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 132px 180px 40px 96px 32px;
+    grid-template-columns: minmax(0, 1fr) 220px 132px 180px 40px 96px 32px;
     align-items: center;
     gap: 8px;
     padding: 6px 12px;
@@ -2261,7 +2261,10 @@ body {
 .task-main h2 {
     font-size: 1rem;
     line-height: 1.25;
-    overflow-wrap: anywhere;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .task-title-row {
@@ -2275,15 +2278,54 @@ body {
     margin: 0;
 }
 
+.task-title-row .task-list-name {
+    max-width: 140px;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
 .task-title-row .task-blinders-form,
-.task-title-row .task-assignment-form,
 .task-title-row .task-criticality-form {
     display: flex;
     align-items: center;
     margin: 0;
 }
 
-.custom-select--task-assignment-select,
+.task-side-metadata {
+    display: grid;
+    grid-column: 2;
+    grid-template-columns: minmax(0, 1fr) 108px;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+}
+
+.task-side-metadata .task-project-name {
+    min-width: 0;
+    margin: 0;
+    overflow: hidden;
+    text-align: right;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.task-side-metadata .task-assignment-form {
+    width: 100%;
+    min-width: 0;
+    margin: 0;
+}
+
+.task-assignee-slot {
+    min-width: 0;
+}
+
+.custom-select--task-assignment-select {
+    width: 100%;
+    min-width: 0;
+}
+
 .custom-select--task-criticality-select {
     width: auto;
     min-width: 108px;
@@ -2391,7 +2433,7 @@ body {
 
 .task-inline-mapping-form,
 .task-inline-mapping-slot {
-    grid-column: 2;
+    grid-column: 3;
     width: 132px;
     margin: 0;
 }
@@ -2402,7 +2444,7 @@ body {
 
 .task-status-form {
     display: grid;
-    grid-column: 3 / 6;
+    grid-column: 4 / 7;
     grid-template-columns: 180px 40px 96px;
     align-items: center;
     gap: 8px;
@@ -2539,7 +2581,7 @@ body {
 
 .task-actions {
     position: relative;
-    grid-column: 6;
+    grid-column: 7;
     justify-self: end;
 }
 
@@ -3019,6 +3061,12 @@ body {
 
     .task-main {
         grid-column: 1;
+    }
+
+    .task-side-metadata {
+        grid-column: 1 / -1;
+        justify-self: end;
+        width: min(100%, 320px);
     }
 
     .blinders-scope-grid {

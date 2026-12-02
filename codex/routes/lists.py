@@ -369,6 +369,9 @@ def _create_task_for_list(
     if not schedule_action:
         add_task(data_dir, user_id, list_id, task_name, **task_options)
         return ""
+    if schedule_action == "once" and not schedule_at:
+        add_task(data_dir, user_id, list_id, task_name, **task_options)
+        return ""
     scheduled_at = parse_schedule_at(schedule_at)
     if schedule_action == "once":
         add_task(
@@ -581,7 +584,7 @@ def update_task_status_route(list_id: str, task_id: str):
             user_id,
             list_id,
             task_id,
-            request.form.get("status", ""),
+            request.form.get("status_button") or request.form.get("status", ""),
             variant_id=request.form.get("variant_id", ""),
             undo_window_seconds=undo_window_seconds,
         )

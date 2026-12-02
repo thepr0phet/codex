@@ -34,6 +34,34 @@ class AppTestCase(unittest.TestCase):
 
         self.assertEqual(response.status_code, 200)
 
+    def test_internal_mode_accepts_private_and_tailscale_addresses(self):
+        self.app.config["ACCESS_MODE"] = "internal"
+        for address in (
+            "10.1.2.3",
+            "172.20.1.3",
+            "192.168.1.3",
+            "100.100.1.3",
+            "fd7a:115c:a1e0::1234",
+            "fd12::1",
+            "127.0.0.1",
+            "::1",
+        ):
+            with self.subTest(address=address):
+                response = self.client.get(
+                    "/assets",
+                    environ_overrides={"REMOTE_ADDR": address},
+                )
+                self.assertEqual(response.status_code, 200)
+
+    def test_internal_mode_rejects_public_addresses(self):
+        self.app.config["ACCESS_MODE"] = "internal"
+        response = self.client.get(
+            "/assets",
+            environ_overrides={"REMOTE_ADDR": "198.51.100.20"},
+        )
+
+        self.assertEqual(response.status_code, 403)
+
     def test_allow_list_accepts_exact_ip_and_cidr(self):
         for allowed_ip in ("192.0.2.10", "192.0.2.0/24"):
             with self.subTest(allowed_ip=allowed_ip):
@@ -72,6 +100,10 @@ class AppTestCase(unittest.TestCase):
         self.assertIn(b"Register a task type", presets_response.data)
         self.assertIn(b"Estimated points for usual duration", presets_response.data)
         self.assertNotIn(b"Task folders", presets_response.data)
+
+        access_response = self.client.get("/settings?section=access")
+        self.assertEqual(access_response.status_code, 200)
+        self.assertIn(b"Internal networks (LAN and Tailscale)", access_response.data)
 
         backups_response = self.client.get("/settings?section=backups")
         self.assertEqual(backups_response.status_code, 200)
@@ -137,7 +169,7 @@ class AppTestCase(unittest.TestCase):
         from codex.services.projects import create_project, delete_project, rename_project
         from codex.services.users import create_user
 
-        user = create_user(self.app.config["DATA_DIR"], "Eli")
+        user = create_user(self.app.config["DATA_DIR"], "Test User")
         chores = create_project(self.app.config["DATA_DIR"], user["id"], "Chores")
         preset = create_preset(self.app.config["DATA_DIR"], "Dishes")
 
@@ -184,7 +216,7 @@ class AppTestCase(unittest.TestCase):
         from codex.services.todo_lists import create_list, list_lists
         from codex.services.users import create_user
 
-        user = create_user(self.app.config["DATA_DIR"], "Eli")
+        user = create_user(self.app.config["DATA_DIR"], "Test User")
         todo_list = create_list(self.app.config["DATA_DIR"], user["id"], "House")
         page = self.client.get("/assets").get_data(as_text=True)
 
@@ -204,7 +236,7 @@ class AppTestCase(unittest.TestCase):
         from codex.services.todo_lists import create_list
         from codex.services.users import create_user
 
-        user = create_user(self.app.config["DATA_DIR"], "Eli")
+        user = create_user(self.app.config["DATA_DIR"], "Test User")
         todo_list = create_list(self.app.config["DATA_DIR"], user["id"], "House")
 
         page = self.client.get(f"/lists/{todo_list['id']}").get_data(as_text=True)
@@ -220,7 +252,7 @@ class AppTestCase(unittest.TestCase):
         from codex.storage.json_store import read_json
 
         data_dir = self.app.config["DATA_DIR"]
-        user = create_user(data_dir, "Eli")
+        user = create_user(data_dir, "Test User")
         project_id = get_default_project_id(data_dir, user["id"])
         page = self.client.get("/lists/all").get_data(as_text=True)
         self.assertIn('aria-label="Schedule task"', page)
@@ -278,6 +310,31 @@ class AppTestCase(unittest.TestCase):
         stopped_store = read_json(Path(data_dir) / "users" / user["id"] / "tasks.json")
         self.assertFalse(stopped_store["recurring_schedules"][0]["active"])
 
+    def test_one_time_schedule_without_a_time_adds_task_immediately(self):
+        from codex.services.projects import get_default_project_id
+        from codex.services.todo_lists import get_list
+        from codex.services.users import create_user
+
+        data_dir = self.app.config["DATA_DIR"]
+        user = create_user(data_dir, "Test User")
+        project_id = get_default_project_id(data_dir, user["id"])
+
+        response = self.client.post(
+            "/lists/all/tasks",
+            data={
+                "task_name": "Start report",
+                "project_id": project_id,
+                "schedule_action": "once",
+                "schedule_at": "",
+            },
+        )
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.headers["Location"], "/lists/all")
+        task = get_list(data_dir, user["id"], "all")["tasks"][0]
+        self.assertEqual(task["task_name"], "Start report")
+        self.assertNotIn("available_at", task)
+
     def test_natural_language_task_name_is_previewed_and_scheduled(self):
         from datetime import datetime, timedelta
 
@@ -286,7 +343,7 @@ class AppTestCase(unittest.TestCase):
         from codex.storage.json_store import read_json
 
         data_dir = self.app.config["DATA_DIR"]
-        user = create_user(data_dir, "Eli")
+        user = create_user(data_dir, "Test User")
         project_id = get_default_project_id(data_dir, user["id"])
         preview = self.client.post(
             "/lists/schedule-preview",
@@ -321,7 +378,7 @@ class AppTestCase(unittest.TestCase):
         from codex.storage.json_store import read_json
 
         data_dir = self.app.config["DATA_DIR"]
-        user = create_user(data_dir, "Eli")
+        user = create_user(data_dir, "Test User")
         project_id = get_default_project_id(data_dir, user["id"])
         response = self.client.post(
             "/lists/all/tasks",
@@ -346,7 +403,7 @@ class AppTestCase(unittest.TestCase):
         from codex.storage.json_store import read_json
 
         data_dir = self.app.config["DATA_DIR"]
-        user = create_user(data_dir, "Eli")
+        user = create_user(data_dir, "Test User")
         project_id = get_default_project_id(data_dir, user["id"])
         before_submit = time.time()
         response = self.client.post(
@@ -373,7 +430,7 @@ class AppTestCase(unittest.TestCase):
         from codex.services.users import create_user
         from codex.storage.csv_store import TASK_OUTCOMES_COLUMNS, read_csv_rows
 
-        user = create_user(self.app.config["DATA_DIR"], "Eli")
+        user = create_user(self.app.config["DATA_DIR"], "Test User")
         todo_list = create_list(self.app.config["DATA_DIR"], user["id"], "House")
         add_response = self.client.post(
             f"/lists/{todo_list['id']}/tasks",
@@ -460,11 +517,33 @@ class AppTestCase(unittest.TestCase):
         self.assertEqual(len(outcomes), 1)
         self.assertEqual(outcomes[0]["outcome"], "rejected")
 
+    def test_reject_status_button_submits_without_javascript(self):
+        from codex.services.todo_lists import add_task, create_list, get_list
+        from codex.services.users import create_user
+
+        data_dir = self.app.config["DATA_DIR"]
+        user = create_user(data_dir, "Test User")
+        todo_list = create_list(data_dir, user["id"], "Tasks")
+        task = add_task(data_dir, user["id"], todo_list["id"], "Discard draft")
+
+        response = self.client.post(
+            f"/lists/{todo_list['id']}/tasks/{task['id']}/status",
+            data={"status": "na", "status_button": "rejected"},
+        )
+
+        self.assertEqual(response.status_code, 302)
+        updated_list = get_list(data_dir, user["id"], todo_list["id"])
+        self.assertEqual(updated_list["tasks"][0]["status"], "rejected")
+        self.assertEqual(
+            updated_list["pending_completions"][task["id"]]["outcome"],
+            "rejected",
+        )
+
     def test_blinders_tab_toggle_clear_and_undo(self):
         from codex.services.todo_lists import add_task, get_list
         from codex.services.users import create_user
 
-        user = create_user(self.app.config["DATA_DIR"], "Eli")
+        user = create_user(self.app.config["DATA_DIR"], "Test User")
         first = add_task(
             self.app.config["DATA_DIR"],
             user["id"],
@@ -524,7 +603,7 @@ class AppTestCase(unittest.TestCase):
         from codex.services.todo_lists import add_task, create_list, get_list
         from codex.services.users import create_user
 
-        user = create_user(self.app.config["DATA_DIR"], "Eli")
+        user = create_user(self.app.config["DATA_DIR"], "Test User")
         todo_list = create_list(self.app.config["DATA_DIR"], user["id"], "House")
         task = add_task(
             self.app.config["DATA_DIR"],
@@ -631,7 +710,7 @@ class AppTestCase(unittest.TestCase):
         from codex.services.todo_lists import add_task, create_list, get_list
         from codex.services.users import create_user
 
-        user = create_user(self.app.config["DATA_DIR"], "Eli")
+        user = create_user(self.app.config["DATA_DIR"], "Test User")
         todo_list = create_list(self.app.config["DATA_DIR"], user["id"], "House")
         task = add_task(
             self.app.config["DATA_DIR"],
@@ -700,7 +779,7 @@ class AppTestCase(unittest.TestCase):
         from codex.services.todo_lists import create_list, get_list
         from codex.services.users import create_user
 
-        user = create_user(self.app.config["DATA_DIR"], "Eli")
+        user = create_user(self.app.config["DATA_DIR"], "Test User")
         todo_list = create_list(self.app.config["DATA_DIR"], user["id"], "House")
 
         page = self.client.get("/lists/all").get_data(as_text=True)
@@ -762,11 +841,51 @@ class AppTestCase(unittest.TestCase):
             self.client.get(f"/lists/{todo_list['id']}").get_data(as_text=True),
         )
 
+    def test_saved_list_filter_shows_only_tasks_assigned_to_selected_user(self):
+        from codex.services.todo_lists import add_task, create_list, list_tasks
+        from codex.services.users import create_user
+
+        data_dir = self.app.config["DATA_DIR"]
+        user = create_user(data_dir, "Test User")
+        assignee = create_user(data_dir, "Sam")
+        other_assignee = create_user(data_dir, "Alex")
+        todo_list = create_list(data_dir, user["id"], "Sam's tasks")
+        matching = add_task(
+            data_dir,
+            user["id"],
+            "all",
+            "Task for Sam",
+            assigned_user_id=assignee["id"],
+        )
+        add_task(
+            data_dir,
+            user["id"],
+            "all",
+            "Task for Alex",
+            assigned_user_id=other_assignee["id"],
+        )
+
+        response = self.client.post(
+            f"/lists/{todo_list['id']}/filter",
+            data={
+                "filter_field": "assigned_user_id",
+                "filter_operator": "equals",
+                "filter_assigned_user": assignee["id"],
+            },
+        )
+
+        self.assertEqual(response.status_code, 302)
+        filtered_tasks = list_tasks(data_dir, user["id"], todo_list["id"])
+        self.assertEqual([task["id"] for task in filtered_tasks], [matching["id"]])
+        page = self.client.get(f"/lists/{todo_list['id']}").get_data(as_text=True)
+        self.assertIn("Task for Sam", page)
+        self.assertNotIn("Task for Alex", page)
+
     def test_custom_attribute_filter_and_task_creation_apply_filter(self):
         from codex.services.todo_lists import get_list, list_lists
         from codex.services.users import create_user
 
-        user = create_user(self.app.config["DATA_DIR"], "Eli")
+        user = create_user(self.app.config["DATA_DIR"], "Test User")
         response = self.client.post(
             "/lists",
             data={
@@ -839,7 +958,7 @@ class AppTestCase(unittest.TestCase):
         from codex.services.todo_lists import create_list, get_list
         from codex.services.users import create_user
 
-        user = create_user(self.app.config["DATA_DIR"], "Eli")
+        user = create_user(self.app.config["DATA_DIR"], "Test User")
         todo_list = create_list(self.app.config["DATA_DIR"], user["id"], "House")
         preset = create_preset(
             self.app.config["DATA_DIR"],
@@ -957,9 +1076,9 @@ class AppTestCase(unittest.TestCase):
     def test_ip_can_be_assigned_to_a_user_and_is_remembered(self):
         from codex.services.users import create_user, set_ip_user
 
-        eli = create_user(self.app.config["DATA_DIR"], "Eli")
+        primary_user = create_user(self.app.config["DATA_DIR"], "Test User")
         sam = create_user(self.app.config["DATA_DIR"], "Sam")
-        set_ip_user(self.app.config["DATA_DIR"], "127.0.0.1", eli["id"])
+        set_ip_user(self.app.config["DATA_DIR"], "127.0.0.1", primary_user["id"])
 
         response = self.client.post(
             "/users/select",
@@ -993,12 +1112,12 @@ class AppTestCase(unittest.TestCase):
     def test_assets_lists_user_profiles_and_switches_to_selected_profile(self):
         from codex.services.users import create_user
 
-        eli = create_user(self.app.config["DATA_DIR"], "Eli")
+        primary_user = create_user(self.app.config["DATA_DIR"], "Test User")
         sam = create_user(self.app.config["DATA_DIR"], "Sam")
 
         page = self.client.get("/assets").get_data(as_text=True)
         self.assertIn('id="users-heading">Users</h2>', page)
-        self.assertIn("Eli", page)
+        self.assertIn("Test User", page)
         self.assertIn("Sam", page)
         self.assertIn("Current profile", page)
         self.assertIn('action="/users/create"', page)
@@ -1019,15 +1138,15 @@ class AppTestCase(unittest.TestCase):
         updated_page = self.client.get("/assets").get_data(as_text=True)
         self.assertIn("Sam", updated_page)
         self.assertIn("Switch to profile", updated_page)
-        self.assertNotEqual(eli["id"], sam["id"])
+        self.assertNotEqual(primary_user["id"], sam["id"])
 
     def test_duplicate_member_name_keeps_user_on_current_gui(self):
         from codex.services.users import create_user
 
-        create_user(self.app.config["DATA_DIR"], "Eli")
+        create_user(self.app.config["DATA_DIR"], "Test User")
         response = self.client.post(
             "/users/create",
-            data={"display_name": "Eli", "return_to": "/points"},
+            data={"display_name": "Test User", "return_to": "/points"},
             environ_overrides={"REMOTE_ADDR": "127.0.0.1"},
         )
 
@@ -1054,7 +1173,7 @@ class AppTestCase(unittest.TestCase):
         from codex.services.users import create_user
         from codex.services.points import list_points_entries
 
-        user = create_user(self.app.config["DATA_DIR"], "Eli")
+        user = create_user(self.app.config["DATA_DIR"], "Test User")
         chores = create_project(self.app.config["DATA_DIR"], user["id"], "Chores")
         preset = create_preset(
             self.app.config["DATA_DIR"],
@@ -1098,7 +1217,7 @@ class AppTestCase(unittest.TestCase):
         from codex.services.points import log_points_entry
         from codex.services.users import create_user
 
-        user = create_user(self.app.config["DATA_DIR"], "Eli")
+        user = create_user(self.app.config["DATA_DIR"], "Test User")
         older = log_points_entry(
             self.app.config["DATA_DIR"],
             user_id=user["id"],
@@ -1132,7 +1251,7 @@ class AppTestCase(unittest.TestCase):
         from codex.services.users import create_user
         from codex.services.points import list_points_entries
 
-        create_user(self.app.config["DATA_DIR"], "Eli")
+        create_user(self.app.config["DATA_DIR"], "Test User")
         preset = create_preset(
             self.app.config["DATA_DIR"],
             "Quick task",
@@ -1154,12 +1273,12 @@ class AppTestCase(unittest.TestCase):
         self.assertEqual(entry["points"], "6")
         self.assertEqual(entry["time_spent_minutes"], "3")
 
-    def test_task_row_renders_project_blinders_inline_and_mapping_dropdown_before_status(self):
+    def test_task_row_aligns_project_metadata_and_truncates_long_names(self):
         from codex.services.presets import create_preset
         from codex.services.todo_lists import add_task, create_list
         from codex.services.users import create_user
 
-        user = create_user(self.app.config["DATA_DIR"], "Eli")
+        user = create_user(self.app.config["DATA_DIR"], "Test User")
         todo_list = create_list(self.app.config["DATA_DIR"], user["id"], "House")
         add_task(
             self.app.config["DATA_DIR"],
@@ -1181,22 +1300,21 @@ class AppTestCase(unittest.TestCase):
         title_row_start = page.index('class="task-title-row"')
         title_row_end = page.index("</div>", title_row_start)
         title_row = page[title_row_start:title_row_end]
-        self.assertIn("<h2>Wash dishes</h2>", title_row)
-        self.assertIn('<p class="task-project-name">Default</p>', title_row)
+        self.assertIn('<h2 title="Wash dishes">Wash dishes</h2>', title_row)
+        self.assertNotIn("task-project-name", title_row)
         self.assertIn('class="task-blinders-form"', title_row)
         self.assertIn("Blinders", title_row)
-        self.assertLess(
-            title_row.index("<h2>Wash dishes</h2>"),
-            title_row.index("Default"),
-        )
-        self.assertLess(
-            title_row.index("Default"),
-            title_row.index("Blinders"),
-        )
-        main_end = page.index('class="task-inline-mapping-form"', title_row_end)
+        metadata_start = page.index('class="task-side-metadata"', title_row_end)
+        main_end = page.index('class="task-inline-mapping-form"', metadata_start)
+        metadata = page[metadata_start:main_end]
+        self.assertIn('<p class="task-project-name" title="Default">Default</p>', metadata)
+        self.assertIn('class="task-assignee-slot"', metadata)
         status_index = page.index('class="task-status-form"', main_end)
-        self.assertLess(title_row_start, main_end)
         self.assertLess(main_end, status_index)
+        css = Path("codex/static/css/app.css").read_text(encoding="utf-8")
+        title_rule = css.split(".task-main h2 {", 1)[1].split("}", 1)[0]
+        self.assertIn("text-overflow: ellipsis;", title_rule)
+        self.assertIn("white-space: nowrap;", title_rule)
         mapping_slice = page[main_end:status_index]
         self.assertIn('<option value="" selected>Unmapped</option>', mapping_slice)
         self.assertIn(f'<option value="{preset["id"]}" >Dishes</option>', mapping_slice)
@@ -1206,7 +1324,7 @@ class AppTestCase(unittest.TestCase):
         from codex.services.todo_lists import add_task, create_list, get_list
         from codex.services.users import create_user
 
-        user = create_user(self.app.config["DATA_DIR"], "Eli")
+        user = create_user(self.app.config["DATA_DIR"], "Test User")
         default_project_id = get_default_project_id(self.app.config["DATA_DIR"], user["id"])
         work_project = create_project(self.app.config["DATA_DIR"], user["id"], "Work")
         house_list = create_list(self.app.config["DATA_DIR"], user["id"], "House")
@@ -1327,9 +1445,9 @@ class AppTestCase(unittest.TestCase):
         )
         from codex.storage.json_store import update_json
 
-        user = create_user(self.app.config["DATA_DIR"], "Eli")
+        user = create_user(self.app.config["DATA_DIR"], "Test User")
         defaults = get_instance_settings(self.app.config["DATA_DIR"])
-        self.assertEqual(defaults["access_mode"], "host_only")
+        self.assertEqual(defaults["access_mode"], "internal")
         self.assertEqual(defaults["undo_window_seconds"], 3.0)
         self.assertEqual(defaults["matcher_min_score"], 0.4)
         self.assertEqual(defaults["log_animation_delay_ms"], 750)
@@ -1419,7 +1537,7 @@ class AppTestCase(unittest.TestCase):
         from codex.services.users import create_user, list_users
         from codex.services.workspace import update_matching_feedback_settings
 
-        user = create_user(self.app.config["DATA_DIR"], "Eli")
+        user = create_user(self.app.config["DATA_DIR"], "Test User")
         create_user(self.app.config["DATA_DIR"], "Sam")
         rename_resp = self.client.post(
             f"/users/{user['id']}/rename",
@@ -1499,7 +1617,7 @@ class AppTestCase(unittest.TestCase):
             update_matching_feedback_settings,
         )
 
-        user = create_user(self.app.config["DATA_DIR"], "Eli")
+        user = create_user(self.app.config["DATA_DIR"], "Test User")
         todo_list = create_list(self.app.config["DATA_DIR"], user["id"], "Errands")
         dashboard = create_dashboard(self.app.config["DATA_DIR"], user["id"], "Overview")
 
@@ -1605,7 +1723,7 @@ class AppTestCase(unittest.TestCase):
         from codex.services.users import create_user, list_users
         from codex.services.workspace import get_instance_settings
 
-        user = create_user(self.app.config["DATA_DIR"], "Eli")
+        user = create_user(self.app.config["DATA_DIR"], "Test User")
         todo_list = create_list(self.app.config["DATA_DIR"], user["id"], "Chores")
         dashboard = create_dashboard(self.app.config["DATA_DIR"], user["id"], "Stats")
 
@@ -1620,9 +1738,9 @@ class AppTestCase(unittest.TestCase):
         # General & Profiles: rename user, set IP mapping, mark setup complete.
         self.client.post(
             f"/users/{user['id']}/rename",
-            data={"display_name": "Eli W", "return_to": "/settings?section=general"},
+            data={"display_name": "Test User W", "return_to": "/settings?section=general"},
         )
-        self.assertEqual(list_users(self.app.config["DATA_DIR"])[0]["display_name"], "Eli W")
+        self.assertEqual(list_users(self.app.config["DATA_DIR"])[0]["display_name"], "Test User W")
         self.client.post(
             "/settings/general/ip-users",
             data={"ip_address": "10.0.0.5", "user_id": user["id"]},
@@ -1718,6 +1836,15 @@ class AppTestCase(unittest.TestCase):
         self.assertEqual(updated["allowed_ips"], ["127.0.0.1", "192.168.1.0/24"])
         self.assertEqual(self.app.config["ACCESS_MODE"], "allow_list")
         self.assertEqual(self.app.config["BIND_HOST"], "0.0.0.0")
+        self.client.post(
+            "/settings/access",
+            data={"access_mode": "internal", "allowed_ips": ""},
+        )
+        self.assertEqual(
+            get_instance_settings(self.app.config["DATA_DIR"])["access_mode"],
+            "internal",
+        )
+        self.assertEqual(self.app.config["ACCESS_MODE"], "internal")
 
     def test_user_assignment_and_task_criticality_off_by_default_and_scoped_like_blinders(self):
         from codex.services.projects import create_project, get_default_project_id
@@ -1725,14 +1852,14 @@ class AppTestCase(unittest.TestCase):
         from codex.services.users import create_user
         from codex.services.workspace import get_instance_settings
 
-        eli = create_user(self.app.config["DATA_DIR"], "Eli")
+        primary_user = create_user(self.app.config["DATA_DIR"], "Test User")
         sam = create_user(self.app.config["DATA_DIR"], "Sam")
-        default_project_id = get_default_project_id(self.app.config["DATA_DIR"], eli["id"])
-        work_project = create_project(self.app.config["DATA_DIR"], eli["id"], "Work")
-        house_list = create_list(self.app.config["DATA_DIR"], eli["id"], "House")
+        default_project_id = get_default_project_id(self.app.config["DATA_DIR"], primary_user["id"])
+        work_project = create_project(self.app.config["DATA_DIR"], primary_user["id"], "Work")
+        house_list = create_list(self.app.config["DATA_DIR"], primary_user["id"], "House")
         work_list = create_list(
             self.app.config["DATA_DIR"],
-            eli["id"],
+            primary_user["id"],
             "Work List",
             filter_field="project_id",
             filter_operator="equals",
@@ -1740,19 +1867,19 @@ class AppTestCase(unittest.TestCase):
         )
         house_first = add_task(
             self.app.config["DATA_DIR"],
-            eli["id"],
+            primary_user["id"],
             house_list["id"],
             "Vacuum",
         )
         house_second = add_task(
             self.app.config["DATA_DIR"],
-            eli["id"],
+            primary_user["id"],
             house_list["id"],
             "Fix leak",
         )
         work_task = add_task(
             self.app.config["DATA_DIR"],
-            eli["id"],
+            primary_user["id"],
             work_list["id"],
             "Submit report",
         )
@@ -1796,6 +1923,14 @@ class AppTestCase(unittest.TestCase):
         house_page = self.client.get(f"/lists/{house_list['id']}").get_data(as_text=True)
         self.assertIn('class="task-assignment-form"', house_page)
         self.assertIn('class="task-criticality-form"', house_page)
+        self.assertLess(
+            house_page.index('class="task-side-metadata"'),
+            house_page.index('class="task-assignment-form"'),
+        )
+        self.assertLess(
+            house_page.index('class="task-assignment-form"'),
+            house_page.index('class="task-inline-mapping-form"'),
+        )
         work_page = self.client.get(f"/lists/{work_list['id']}").get_data(as_text=True)
         self.assertNotIn('class="task-assignment-form"', work_page)
         self.assertNotIn('class="task-criticality-form"', work_page)
@@ -1845,7 +1980,7 @@ class AppTestCase(unittest.TestCase):
         self.assertNotIn('class="task-criticality-form"', disabled_house)
         stored = {
             item["id"]: item
-            for item in get_list(self.app.config["DATA_DIR"], eli["id"], "all")["tasks"]
+            for item in get_list(self.app.config["DATA_DIR"], primary_user["id"], "all")["tasks"]
         }
         self.assertEqual(stored[house_first["id"]]["assigned_user_id"], sam["id"])
         self.assertEqual(stored[house_second["id"]]["urgency"], "critical")
@@ -1855,10 +1990,10 @@ class AppTestCase(unittest.TestCase):
         from codex.services.todo_lists import create_list, get_list
         from codex.services.users import create_user
 
-        eli = create_user(self.app.config["DATA_DIR"], "Eli")
+        primary_user = create_user(self.app.config["DATA_DIR"], "Test User")
         sam = create_user(self.app.config["DATA_DIR"], "Sam")
-        default_project_id = get_default_project_id(self.app.config["DATA_DIR"], eli["id"])
-        work_project = create_project(self.app.config["DATA_DIR"], eli["id"], "Work")
+        default_project_id = get_default_project_id(self.app.config["DATA_DIR"], primary_user["id"])
+        work_project = create_project(self.app.config["DATA_DIR"], primary_user["id"], "Work")
 
         # Enable both user assignment and task criticality across the instance.
         for slug in ("task-assignment", "task-criticality"):
@@ -1900,7 +2035,7 @@ class AppTestCase(unittest.TestCase):
         self.assertIn("Custom (2 levels)", crit_settings_page)
 
         # Create a saved list and configure default_project_id, default_assigned_user_id, and default_urgency.
-        inbox_list = create_list(self.app.config["DATA_DIR"], eli["id"], "Inbox")
+        inbox_list = create_list(self.app.config["DATA_DIR"], primary_user["id"], "Inbox")
         self.client.post(
             "/settings/task-assignment",
             data={
@@ -1994,7 +2129,7 @@ class AppTestCase(unittest.TestCase):
 
         tasks_by_name = {
             item["task_name"]: item
-            for item in get_list(self.app.config["DATA_DIR"], eli["id"], "all")["tasks"]
+            for item in get_list(self.app.config["DATA_DIR"], primary_user["id"], "all")["tasks"]
         }
         self.assertEqual(tasks_by_name["Respond to incident"]["project_id"], work_project["id"])
         self.assertEqual(tasks_by_name["Respond to incident"]["assigned_user_id"], sam["id"])
@@ -2030,9 +2165,9 @@ class AppTestCase(unittest.TestCase):
         from codex.services.workspace import get_instance_settings
 
         data_dir = self.app.config["DATA_DIR"]
-        eli = create_user(data_dir, "Eli")
-        default_project_id = get_default_project_id(data_dir, eli["id"])
-        work_project = create_project(data_dir, eli["id"], "Work")
+        primary_user = create_user(data_dir, "Test User")
+        default_project_id = get_default_project_id(data_dir, primary_user["id"])
+        work_project = create_project(data_dir, primary_user["id"], "Work")
 
         settings_response = self.client.post(
             "/settings/task-status/levels",
@@ -2061,7 +2196,7 @@ class AppTestCase(unittest.TestCase):
 
         task = add_task(
             data_dir,
-            eli["id"],
+            primary_user["id"],
             "all",
             "Review deployment",
             project_id=work_project["id"],
@@ -2071,7 +2206,7 @@ class AppTestCase(unittest.TestCase):
             data={"status": "approval"},
         )
         self.assertEqual(update_response.status_code, 302)
-        saved = get_list(data_dir, eli["id"], "all")["tasks"][0]
+        saved = get_list(data_dir, primary_user["id"], "all")["tasks"][0]
         self.assertEqual(saved["status"], "approval")
         status_view = self.client.get("/lists/all").get_data(as_text=True)
         self.assertIn('data-task-status="approval"', status_view)

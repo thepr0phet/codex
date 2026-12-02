@@ -511,7 +511,7 @@ def get_instance_settings(data_dir: str | Path) -> dict[str, Any]:
     return {
         "schema_version": settings.get("schema_version", 1),
         "setup_complete": bool(settings.get("setup_complete", False)),
-        "access_mode": settings.get("access_mode", "host_only"),
+        "access_mode": settings.get("access_mode", "internal"),
         "allowed_ips": list(settings.get("allowed_ips", [])),
         "ip_users": dict(settings.get("ip_users", {})),
         "sanity_check": _normalize_sanity_check(settings.get("sanity_check")),
@@ -555,8 +555,10 @@ def update_access_settings(
 ) -> dict[str, Any]:
     """Validate and persist access_mode and allowed_ips."""
     mode = access_mode.strip() if isinstance(access_mode, str) else ""
-    if mode not in {"host_only", "allow_list"}:
-        raise InstanceSettingsError("Access mode must be host_only or allow_list")
+    if mode not in {"host_only", "allow_list", "internal"}:
+        raise InstanceSettingsError(
+            "Access mode must be host_only, allow_list, or internal"
+        )
 
     cleaned_ips: list[str] = []
     seen: set[str] = set()
