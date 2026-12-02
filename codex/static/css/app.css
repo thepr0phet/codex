@@ -2110,10 +2110,25 @@ body {
     border-radius: 3px;
 }
 
-.dashboard-section-menu {
+.list-actions-menu .dashboard-section-menu {
     display: grid;
-    gap: 7px;
+    gap: 10px;
     min-width: 220px;
+}
+
+.dashboard-section-menu > strong {
+    border-top: 1px solid #e3e8ed;
+    padding-top: 10px;
+}
+
+.dashboard-section-menu > label {
+    display: grid;
+    gap: 5px;
+}
+
+.dashboard-section-menu > label select {
+    min-height: 36px;
+    width: 100%;
 }
 
 .dashboard-project-filter .toggle-setting-row,
@@ -2210,7 +2225,7 @@ body {
 .dashboard-menu-projects,
 .dashboard-menu-users {
     display: grid;
-    gap: 5px;
+    gap: 8px;
     border: 0;
     padding: 0;
 }
