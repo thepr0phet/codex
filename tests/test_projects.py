@@ -40,6 +40,84 @@ class ProjectTestCase(unittest.TestCase):
         self.assertEqual(default["name"], DEFAULT_PROJECT_NAME)
         self.assertEqual(task["project_id"], default["id"])
 
+    def test_list_defaults_apply_to_new_tasks_and_can_be_overridden(self):
+        todo_list = create_list(self.data_dir, self.user["id"], "Chores")
+        client = create_app({"DATA_DIR": str(self.data_dir)}).test_client()
+        response = client.post(
+            f"/lists/{todo_list['id']}/settings/save",
+            data={
+                "list_name": "Chores",
+                "task_user_scope": "all",
+                "default_project_id": get_default_project_id(
+                    self.data_dir, self.user["id"]
+                ),
+                "default_assigned_user_id": "",
+                "default_urgency": "",
+                "default_tags": "home, weekly",
+                "default_attributes": "room=kitchen\ncategory=maintenance",
+                "filter_field": ["tag"],
+                "filter_attribute": [""],
+                "filter_operator": ["contains"],
+                "filter_value": ["Chores"],
+                "filter_project": [""],
+                "filter_assigned_user": [""],
+                "filter_urgency": [""],
+                "filter_mode": "all",
+                "mapping_enabled": "true",
+                "status_buttons_enabled": "true",
+                "notes_enabled": "false",
+                "link_enabled": "false",
+                "tags_enabled": "true",
+                "attributes_enabled": "true",
+            },
+        )
+
+        self.assertEqual(response.status_code, 302)
+        settings_response = client.get(f"/lists/{todo_list['id']}/settings")
+        self.assertEqual(settings_response.status_code, 200)
+        self.assertIn(b'value="home, weekly"', settings_response.data)
+        self.assertIn(b"room=kitchen\ncategory=maintenance", settings_response.data)
+        list_response = client.get(f"/lists/{todo_list['id']}")
+        self.assertIn(b'value="home, weekly"', list_response.data)
+        self.assertIn(b"room=kitchen\ncategory=maintenance", list_response.data)
+
+        default_response = client.post(
+            f"/lists/{todo_list['id']}/tasks",
+            data={"task_name": "Sweep floor"},
+        )
+        override_response = client.post(
+            f"/lists/{todo_list['id']}/tasks",
+            data={
+                "task_name": "Pack supplies",
+                "tags": "travel",
+                "attributes": "room=garage\ncategory=project",
+            },
+        )
+
+        self.assertEqual(default_response.status_code, 302)
+        self.assertEqual(override_response.status_code, 302)
+        tasks = {
+            task["task_name"]: task
+            for task in get_list(
+                self.data_dir,
+                self.user["id"],
+                todo_list["id"],
+            )["tasks"]
+        }
+        self.assertEqual(
+            tasks["Sweep floor"]["tags"],
+            ["home", "weekly", "Chores"],
+        )
+        self.assertEqual(
+            tasks["Sweep floor"]["attributes"],
+            {"room": "kitchen", "category": "maintenance"},
+        )
+        self.assertEqual(tasks["Pack supplies"]["tags"], ["travel", "Chores"])
+        self.assertEqual(
+            tasks["Pack supplies"]["attributes"],
+            {"room": "garage", "category": "project"},
+        )
+
     def test_existing_projects_merge_and_become_visible_to_everyone(self):
         second_user = create_user(self.data_dir, "Second User")
         first_default_id, second_default_id = str(uuid4()), str(uuid4())

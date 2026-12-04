@@ -136,11 +136,11 @@
                 <summary>Additional fields</summary>
                 {% if tags_enabled %}
                 <label for="new-task-tags">Tags, separated by commas</label>
-                <input id="new-task-tags" type="text" name="tags" maxlength="1000">
+                <input id="new-task-tags" type="text" name="tags" maxlength="1000" value="{{ selected_default_tags|default('') }}">
                 {% endif %}
                 {% if attributes_enabled %}
                 <label for="new-task-attributes">Attributes, one key=value per line</label>
-                <textarea id="new-task-attributes" name="attributes" rows="2" maxlength="5000"></textarea>
+                <textarea id="new-task-attributes" name="attributes" rows="2" maxlength="5000">{{ selected_default_attributes|default('') }}</textarea>
                 {% endif %}
             </details>
             {% endif %}

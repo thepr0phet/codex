@@ -146,7 +146,7 @@ def create_recurring_task_schedule(
     blinders: bool = False,
     notes: str = "",
     link: str = "",
-    tags: str | list[str] = "",
+    tags: str | list[str] | None = None,
     attributes: str | dict[str, str] | None = None,
     preset_id: str = "",
     project_id: str | None = None,

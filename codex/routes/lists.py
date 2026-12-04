@@ -29,6 +29,8 @@ from codex.services.todo_lists import (
     TaskNotFoundError,
     TodoListError,
     TodoListNotFoundError,
+    _normalize_attributes,
+    _normalize_tags,
     _require_assigned_user,
     add_task,
     clear_blinders,
@@ -281,6 +283,17 @@ def save_list_settings_route(list_id: str):
                 }:
                     abort(400, "Selected criticality level is not available for this list")
                 updates["default_urgency"] = normalized_urgency
+            if "default_tags" in request.form:
+                updates["default_tags"] = _normalize_tags(
+                    request.form.get("default_tags", "")
+                )
+            if "default_attributes" in request.form:
+                default_attributes = request.form.get("default_attributes", "")
+                if len(default_attributes) > 5000:
+                    abort(400, "Default attributes cannot exceed 5000 characters")
+                updates["default_attributes"] = _normalize_attributes(
+                    default_attributes
+                )
         except ProjectError as error:
             abort(400, str(error))
         except TodoListError as error:
@@ -601,8 +614,8 @@ def _create_task_for_list(
     list_id: str,
     task_name: str,
     *,
-    tags: str = "",
-    attributes: str = "",
+    tags: str | None = None,
+    attributes: str | None = None,
     project_id: str = "",
     assigned_user_id: str | None = None,
     urgency: str | None = None,
@@ -740,8 +753,8 @@ def create_task_from_all_tasks():
             user_id,
             ALL_TASKS_ID,
             request.form.get("task_name", ""),
-            tags=request.form.get("tags", ""),
-            attributes=request.form.get("attributes", ""),
+            tags=request.form.get("tags"),
+            attributes=request.form.get("attributes"),
             project_id=request.form.get("project_id", ""),
             assigned_user_id=(
                 request.form["assigned_user_id"]
@@ -787,8 +800,8 @@ def create_task_route(list_id: str):
             user_id,
             list_id,
             request.form.get("task_name", ""),
-            tags=request.form.get("tags", ""),
-            attributes=request.form.get("attributes", ""),
+            tags=request.form.get("tags"),
+            attributes=request.form.get("attributes"),
             project_id=request.form.get("project_id", ""),
             assigned_user_id=(
                 request.form["assigned_user_id"]
@@ -1782,6 +1795,8 @@ def _all_tasks_view_context(
         "selected_project_id": selected_project_id,
         "selected_assigned_user_id": "",
         "selected_urgency": "",
+        "selected_default_tags": "",
+        "selected_default_attributes": "",
         "task_user_filter_enabled": task_document.get(
             "task_user_filter_enabled", True
         ),
@@ -1890,6 +1905,11 @@ def list_settings_page(list_id: str):
         selected_project_id=selected_project_id,
         selected_assigned_user_id=todo_list.get("default_assigned_user_id", ""),
         selected_urgency=todo_list.get("default_urgency", ""),
+        selected_default_tags=", ".join(todo_list.get("default_tags", [])),
+        selected_default_attributes="\n".join(
+            f"{key}={value}"
+            for key, value in todo_list.get("default_attributes", {}).items()
+        ),
         return_to=_safe_return_target(
             request.args.get("return_to", ""),
             f"/lists/{todo_list['id']}",
@@ -2014,6 +2034,11 @@ def list_detail(list_id: str):
         selected_project_id=selected_project_id,
         selected_assigned_user_id=todo_list.get("default_assigned_user_id", ""),
         selected_urgency=todo_list.get("default_urgency", ""),
+        selected_default_tags=", ".join(todo_list.get("default_tags", [])),
+        selected_default_attributes="\n".join(
+            f"{key}={value}"
+            for key, value in todo_list.get("default_attributes", {}).items()
+        ),
         tasks=[
             _display_task(
                 task,

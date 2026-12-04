@@ -118,6 +118,14 @@
                 </select>
             </label>
             {% endif %}
+            <label>
+                Default tags for new tasks (comma-separated)
+                <input type="text" name="default_tags" maxlength="1000" value="{{ selected_default_tags }}">
+            </label>
+            <label>
+                Default custom attributes for new tasks (one name=value per line)
+                <textarea name="default_attributes" rows="3" maxlength="5000">{{ selected_default_attributes }}</textarea>
+            </label>
         </section>
         {% endif %}
 

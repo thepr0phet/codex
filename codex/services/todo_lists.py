@@ -206,6 +206,33 @@ def _validate_list(document: dict[str, Any], list_id: str, path: Path) -> None:
         document["default_urgency"], str
     ):
         raise TodoListError(f"Invalid default criticality in {path}")
+    if "default_tags" in document:
+        default_tags = document["default_tags"]
+        if not isinstance(default_tags, list):
+            raise TodoListError(f"Invalid default tags in {path}")
+        try:
+            normalized_tags = _normalize_tags(default_tags)
+        except TodoListError as error:
+            raise TodoListError(f"Invalid default tags in {path}") from error
+        if normalized_tags != default_tags:
+            raise TodoListError(f"Invalid default tags in {path}")
+    if "default_attributes" in document:
+        default_attributes = document["default_attributes"]
+        if not isinstance(default_attributes, dict):
+            raise TodoListError(f"Invalid default attributes in {path}")
+        try:
+            normalized_attributes = _normalize_attributes(default_attributes)
+        except TodoListError as error:
+            raise TodoListError(f"Invalid default attributes in {path}") from error
+        if (
+            normalized_attributes != default_attributes
+            or any(
+                any(character in key for character in "=\r\n")
+                or any(character in value for character in "\r\n")
+                for key, value in default_attributes.items()
+            )
+        ):
+            raise TodoListError(f"Invalid default attributes in {path}")
     tasks = document.get("tasks", [])
     if not isinstance(tasks, list) or not all(isinstance(task, dict) for task in tasks):
         raise TodoListError(f"Invalid tasks collection in {path}")
@@ -856,6 +883,8 @@ def create_list(
                 "default_urgency": (
                     _normalize_urgency(value) if field == "urgency" else ""
                 ),
+                "default_tags": [],
+                "default_attributes": {},
                 "mapping_enabled": True,
                 "status_buttons_enabled": True,
                 "notes_enabled": False,
@@ -1078,7 +1107,7 @@ def _build_task(
     blinders: bool = False,
     notes: str = "",
     link: str = "",
-    tags: str | list[str] = "",
+    tags: str | list[str] | None = None,
     attributes: str | dict[str, str] | None = None,
     preset_id: str = "",
     project_id: str | None = None,
@@ -1093,9 +1122,13 @@ def _build_task(
         raise TodoListError("Notes and link must be text")
     if not isinstance(preset_id, str):
         raise TodoListError("Preset ID must be text")
-    normalized_tags = _normalize_tags(tags)
-    normalized_attributes = _normalize_attributes(attributes or {})
     todo_list = get_list(data_dir, user_id, list_id) if list_id != ALL_TASKS_ID else None
+    default_tags = todo_list.get("default_tags", []) if todo_list else []
+    default_attributes = todo_list.get("default_attributes", {}) if todo_list else {}
+    tag_values = default_tags if tags is None else tags
+    attribute_values = default_attributes if attributes is None else attributes
+    normalized_tags = _normalize_tags(tag_values)
+    normalized_attributes = _normalize_attributes(attribute_values)
     view_project_id = (
         todo_list.get("default_project_id")
         or (
@@ -1184,7 +1217,7 @@ def add_task(
     blinders: bool = False,
     notes: str = "",
     link: str = "",
-    tags: str | list[str] = "",
+    tags: str | list[str] | None = None,
     attributes: str | dict[str, str] | None = None,
     preset_id: str = "",
     project_id: str | None = None,
