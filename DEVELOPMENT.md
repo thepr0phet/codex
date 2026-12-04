@@ -208,6 +208,7 @@ Newest first. One short entry per work session: what was done, what was decided,
 
 | Date | Summary |
 |---|---|
+| 2026-12-04 | Fixed Project deletion when a stale page submits a legacy Project ID by resolving it to the shared catalog ID before deletion. Added a regression test; all 12 Project tests and compile checks pass. Restarted the app and verified Assets responds with HTTP 200. |
 | 2026-12-04 | Reworked List, All Tasks, and Dashboard settings into draft-based pages with one Save and Return or Discard and Return action; added direct three-dot entry points from views, Assets, and Settings → Lists and Dashboards. Deletion remains separately confirmed in-app. Matched Save and Return typography to Discard and Return, and moved the task-page three-dot button beside Preset mapping to reduce vertical space. All 153 tests and compile checks pass; the restarted app serves All Tasks with HTTP 200. |
 | 2026-12-04 | Added multiple removable filter rules to each saved List, configurable all/AND or any/OR matching, legacy single-filter compatibility, and project-deletion updates for every rule. Focused and full tests pass (153 total); restarted app serves Assets and task lists with HTTP 200. |
 | 2026-12-04 | Replaced native browser confirmation popups for deletion, Blinders clearing, and data restore with a shared accessible in-app dialog; documented the rule against native browser dialogs. |

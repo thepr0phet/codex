@@ -579,6 +579,7 @@ def update_project_task_status_levels(
 
 def delete_project(data_dir: str | Path, user_id: str, project_id: str) -> None:
     path = _ensure_projects(data_dir, user_id)
+    project_id = canonical_project_id(data_dir, project_id)
     project = get_project(data_dir, user_id, project_id)
     if project.get("owner_user_id") != user_id:
         raise ProjectError("Only the project owner can delete this project")

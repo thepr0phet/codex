@@ -307,6 +307,21 @@ class ProjectTestCase(unittest.TestCase):
         self.assertEqual(saved_view["default_project_id"], work["id"])
         self.assertEqual([item["id"] for item in saved_view["tasks"]], [task["id"]])
 
+    def test_delete_project_resolves_legacy_project_ids(self):
+        project = create_project(self.data_dir, self.user["id"], "Work")
+        legacy_id = str(uuid4())
+        projects_path = self.data_dir / "projects.json"
+        document = read_json(projects_path)
+        document["legacy_project_id_map"] = {legacy_id: project["id"]}
+        write_json(projects_path, document)
+
+        delete_project(self.data_dir, self.user["id"], legacy_id)
+
+        self.assertNotIn(
+            project["id"],
+            {item["id"] for item in list_projects(self.data_dir, self.user["id"])},
+        )
+
     def test_default_project_can_only_be_deleted_after_another_project_exists(self):
         default_id = get_default_project_id(self.data_dir, self.user["id"])
         app = create_app({"DATA_DIR": str(self.data_dir)})
