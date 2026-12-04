@@ -1,0 +1,22 @@
+<div class="list-filters-editor">
+    <label>
+        Match rules
+        <select name="filter_mode">
+            <option value="all" {% if filter_mode == "all" %}selected{% endif %}>All filters (AND)</option>
+            <option value="any" {% if filter_mode == "any" %}selected{% endif %}>Any filter (OR)</option>
+        </select>
+    </label>
+    <div class="list-filter-rules" data-filter-rules>
+        {% for filter_rule in list_filters %}
+            {% include "_list_filter_rule_fields.html" %}
+        {% endfor %}
+    </div>
+    {% if not list_filters %}
+    <p class="empty-state">No filters set. This List shows every task from its selected profiles.</p>
+    {% endif %}
+    <button type="button" class="secondary-button compact-button" data-add-filter>Add filter</button>
+    <template data-filter-rule-template>
+        {% set filter_rule = {"field": "tag", "operator": "contains", "value": ""} %}
+        {% include "_list_filter_rule_fields.html" %}
+    </template>
+</div>

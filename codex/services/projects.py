@@ -617,25 +617,30 @@ def delete_project(data_dir: str | Path, user_id: str, project_id: str) -> None:
             default_project_id,
         )
         for todo_list in list_lists(data_dir, project_user_id):
-            filter_rule = todo_list.get("filter", {})
-            reassign_filter = (
+            reassign_filter = any(
                 filter_rule.get("field") == "project_id"
                 and filter_rule.get("value") == project_id
+                for filter_rule in todo_list.get("filters", [])
             )
             reassign_default = todo_list.get("default_project_id") == project_id
             if reassign_filter or reassign_default:
                 def reassign_project_defaults(
                     document: dict[str, Any],
                 ) -> dict[str, Any]:
-                    current_filter = document.get("filter", {})
-                    if (
-                        current_filter.get("field") == "project_id"
-                        and current_filter.get("value") == project_id
-                    ):
-                        document["filter"] = {
-                            **current_filter,
+                    filters = document.get("filters", [])
+                    document["filters"] = [
+                        {
+                            **filter_rule,
                             "value": default_project_id,
                         }
+                        if filter_rule.get("field") == "project_id"
+                        and filter_rule.get("value") == project_id
+                        else filter_rule
+                        for filter_rule in filters
+                    ]
+                    document["filter"] = (
+                        document["filters"][0] if document["filters"] else {}
+                    )
                     if document.get("default_project_id") == project_id:
                         document["default_project_id"] = default_project_id
                     return document

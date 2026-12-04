@@ -36,6 +36,7 @@ from codex.services.todo_lists import (
     delete_list,
     get_list,
     get_list_across_users,
+    list_lists,
     list_tasks,
     list_tasks_across_users,
     rename_list,
@@ -62,6 +63,7 @@ from codex.services.workspace import (
     is_scoped_feature_enabled_for_task,
     set_all_tasks_view_setting,
     set_all_tasks_task_users,
+    set_all_tasks_visibility,
     set_profile_visibility,
     set_scoped_feature_scope_enabled,
 )
@@ -115,8 +117,8 @@ def _all_tasks_return_location(
     return _all_tasks_location(data_dir, user_id, project_id)
 
 
-def _safe_return_to(default: str) -> str:
-    candidate = request.form.get("return_to", "").strip()
+def _safe_return_target(candidate: str, default: str) -> str:
+    candidate = candidate.strip()
     if (
         not candidate
         or not candidate.startswith("/")
@@ -125,6 +127,259 @@ def _safe_return_to(default: str) -> str:
     ):
         return default
     return candidate
+
+
+def _safe_return_to(default: str) -> str:
+    return _safe_return_target(request.form.get("return_to", ""), default)
+
+
+def _list_filter_rules_from_form() -> tuple[list[dict[str, str]], str]:
+    fields = request.form.getlist("filter_field")
+    attributes = request.form.getlist("filter_attribute")
+    operators = request.form.getlist("filter_operator")
+    text_values = request.form.getlist("filter_value")
+    project_values = request.form.getlist("filter_project")
+    assigned_values = request.form.getlist("filter_assigned_user")
+    urgency_values = request.form.getlist("filter_urgency")
+    if not (
+        len(fields)
+        == len(attributes)
+        == len(operators)
+        == len(text_values)
+        == len(project_values)
+        == len(assigned_values)
+        == len(urgency_values)
+    ):
+        abort(400, "Filter fields are incomplete")
+    if len(fields) > 20:
+        abort(400, "A list can have no more than 20 filters")
+
+    filter_rules: list[dict[str, str]] = []
+    for index, field in enumerate(fields):
+        if field == "attribute":
+            attribute = attributes[index].strip()
+            if not attribute:
+                abort(400, "Custom attribute filters need an attribute name")
+            field = f"attribute:{attribute}"
+        if field in {"project_id", "assigned_user_id", "urgency"}:
+            value = {
+                "project_id": project_values[index],
+                "assigned_user_id": assigned_values[index],
+                "urgency": urgency_values[index],
+            }[field]
+        else:
+            value = text_values[index]
+        filter_rules.append({
+            "field": field,
+            "operator": operators[index],
+            "value": value.strip(),
+        })
+
+    filter_mode = request.form.get("filter_mode", "all").strip().lower()
+    if filter_mode not in {"all", "any"}:
+        abort(400, "Filter mode must be all or any")
+    return filter_rules, filter_mode
+
+
+@lists_bp.post("/lists/<list_id>/settings/save")
+def save_list_settings_route(list_id: str):
+    data_dir, user_id = _context()
+    if user_id is None:
+        abort(400, "No active user")
+    is_all_tasks = list_id == ALL_TASKS_ID
+    return_project_id = request.form.get("return_project_id", "").strip()
+    if return_project_id and not is_all_tasks:
+        abort(400, "Only All Tasks settings can be scoped to a Project")
+    if return_project_id:
+        try:
+            get_project(data_dir, user_id, return_project_id)
+        except ProjectError as error:
+            abort(400, str(error))
+
+    task_user_scope = request.form.get("task_user_scope", "").strip()
+    if task_user_scope not in {"all", "selected"}:
+        abort(400, "Task user scope must be all or selected")
+    task_user_ids = list(dict.fromkeys(request.form.getlist("task_user_ids")))
+    valid_user_ids = {user["id"] for user in list_users(data_dir)}
+    if any(selected_id not in valid_user_ids for selected_id in task_user_ids):
+        abort(400, "One or more selected users do not exist")
+
+    todo_list = None
+    filter_rules: list[dict[str, str]] = []
+    filter_mode = "all"
+    updates: dict[str, Any] = {}
+    if is_all_tasks:
+        try:
+            get_list(data_dir, user_id, ALL_TASKS_ID)
+        except TodoListNotFoundError as error:
+            abort(404, str(error))
+    else:
+        try:
+            todo_list = get_list(data_dir, user_id, list_id)
+        except TodoListNotFoundError as error:
+            abort(404, str(error))
+
+        list_name = request.form.get("list_name", "").strip()
+        if not list_name or len(list_name) > 120:
+            abort(400, "List name must be between 1 and 120 characters")
+        if any(
+            item["id"] != list_id
+            and item["name"].casefold() == list_name.casefold()
+            for item in list_lists(data_dir, user_id)
+        ):
+            abort(400, f"A list named {list_name!r} already exists")
+
+        filter_rules, filter_mode = _list_filter_rules_from_form()
+        try:
+            for rule in filter_rules:
+                if rule["field"] == "project_id":
+                    get_project(data_dir, user_id, rule["value"])
+                elif rule["field"] == "assigned_user_id":
+                    _require_assigned_user(data_dir, rule["value"])
+                elif rule["field"] == "urgency" and rule["value"] not in {
+                    level["key"]
+                    for level in list_known_criticality_levels(data_dir, user_id)
+                }:
+                    abort(400, "Selected criticality level is not available")
+
+            project_filter = next(
+                (
+                    rule["value"]
+                    for rule in filter_rules
+                    if rule["field"] == "project_id"
+                ),
+                "",
+            )
+            default_project_id = request.form.get("default_project_id", "").strip()
+            if default_project_id:
+                get_project(data_dir, user_id, default_project_id)
+                updates["default_project_id"] = default_project_id
+            elif "default_project_id" in request.form:
+                abort(400, "A default project is required")
+
+            default_assignee = request.form.get("default_assigned_user_id", "").strip()
+            if "default_assigned_user_id" in request.form:
+                updates["default_assigned_user_id"] = _require_assigned_user(
+                    data_dir, default_assignee
+                )
+
+            if "default_urgency" in request.form:
+                normalized_urgency = (
+                    request.form.get("default_urgency", "").strip().lower()
+                )
+                selected_project_id = (
+                    default_project_id
+                    or project_filter
+                    or todo_list.get("default_project_id")
+                    or get_default_project_id(data_dir, user_id)
+                )
+                if normalized_urgency and normalized_urgency not in {
+                    level["key"]
+                    for level in get_effective_criticality_levels(
+                        data_dir, user_id, selected_project_id
+                    )
+                }:
+                    abort(400, "Selected criticality level is not available for this list")
+                updates["default_urgency"] = normalized_urgency
+        except ProjectError as error:
+            abort(400, str(error))
+        except TodoListError as error:
+            abort(400, str(error))
+
+        updates.update({
+            "name": list_name,
+            "filters": filter_rules,
+            "filter": filter_rules[0] if filter_rules else {},
+            "filter_mode": filter_mode,
+            "task_user_filter_enabled": task_user_scope == "selected",
+            "task_user_ids": task_user_ids,
+            **{
+                setting: request.form.get(setting) == "true"
+                for setting in (
+                    "mapping_enabled",
+                    "status_buttons_enabled",
+                    "notes_enabled",
+                    "link_enabled",
+                    "tags_enabled",
+                    "attributes_enabled",
+                )
+            },
+        })
+
+    if not is_all_tasks:
+        try:
+            update_list_document(
+                data_dir,
+                user_id,
+                list_id,
+                lambda document: {**document, **updates},
+            )
+            if "visibility_control" in request.form:
+                set_profile_visibility(
+                    data_dir,
+                    user_id,
+                    kind="lists",
+                    item_id=list_id,
+                    hidden=request.form.get("visible_in_top_bar") != "true",
+                )
+        except TodoListNotFoundError as error:
+            abort(404, str(error))
+        except TodoListError as error:
+            abort(400, str(error))
+    else:
+        try:
+            set_all_tasks_task_users(
+                data_dir,
+                user_id,
+                filter_enabled=task_user_scope == "selected",
+                user_ids=task_user_ids,
+            )
+            if "visibility_control" in request.form:
+                set_all_tasks_visibility(
+                    data_dir,
+                    user_id,
+                    request.form.get("visible_in_top_bar") != "true",
+                )
+            for setting in (
+                "mapping_enabled",
+                "status_buttons_enabled",
+                "notes_enabled",
+                "link_enabled",
+                "tags_enabled",
+                "attributes_enabled",
+            ):
+                set_all_tasks_view_setting(
+                    data_dir,
+                    user_id,
+                    setting=setting,
+                    enabled=request.form.get(setting) == "true",
+                )
+        except ValueError as error:
+            abort(400, str(error))
+
+    feature_scopes = (
+        ("blinders_enabled", "blinders"),
+        ("task_assignment_enabled", "task_assignment"),
+        ("task_criticality_enabled", "task_criticality"),
+        ("task_status_enabled", "task_status"),
+    )
+    for setting, feature in feature_scopes:
+        if setting not in request.form:
+            continue
+        set_scoped_feature_scope_enabled(
+            data_dir,
+            feature,
+            scope=("project" if return_project_id else "list"),
+            target_id=return_project_id or list_id,
+            enabled=request.form.get(setting) == "true",
+        )
+
+    default_return = (
+        f"/lists/all?project_id={return_project_id}"
+        if return_project_id
+        else ("/lists/all" if is_all_tasks else f"/lists/{list_id}")
+    )
+    return redirect(_safe_return_to(default_return))
 
 
 def _task_from_shared_view(
@@ -1012,40 +1267,74 @@ def update_list_filter_route(list_id: str):
     data_dir, user_id = _context()
     if user_id is None:
         abort(400, "No active user")
-    field, operator, value = _parsed_filter_payload()
-    if field == "project_id":
+    action = request.form.get("filter_action", "save").strip().lower()
+    filter_rule = None
+    filter_index = None
+    if action == "mode":
+        filter_mode = request.form.get("filter_mode", "").strip().lower()
+        if filter_mode not in {"all", "any"}:
+            abort(400, "Filter mode must be all or any")
+    elif action == "remove":
         try:
-            get_project(data_dir, user_id, value)
-        except ProjectError as error:
-            abort(400, str(error))
-    filter_rule = {
-        "field": field,
-        "operator": operator,
-        "value": value,
-    }
+            filter_index = int(request.form.get("filter_index", ""))
+        except ValueError:
+            abort(400, "Filter index must be an integer")
+    elif action in {"add", "save"}:
+        field, operator, value = _parsed_filter_payload()
+        if field == "project_id":
+            try:
+                get_project(data_dir, user_id, value)
+            except ProjectError as error:
+                abort(400, str(error))
+        elif field == "assigned_user_id":
+            try:
+                _require_assigned_user(data_dir, value)
+            except TodoListError as error:
+                abort(400, str(error))
+        filter_rule = {"field": field, "operator": operator, "value": value}
+        if action == "save":
+            try:
+                filter_index = int(request.form.get("filter_index", "0"))
+            except ValueError:
+                abort(400, "Filter index must be an integer")
+    else:
+        abort(400, "Unknown filter action")
+
     try:
-        update_list_document(
-            data_dir,
-            user_id,
-            list_id,
-            lambda document: {
-                **document,
-                "filter": filter_rule,
-                **(
-                    {"default_project_id": value}
-                    if field == "project_id"
-                    else (
-                        {"default_assigned_user_id": value}
-                        if field == "assigned_user_id"
-                        else (
-                            {"default_urgency": value.lower()}
-                            if field == "urgency"
-                            else {}
-                        )
-                    )
-                ),
-            },
-        )
+        def update_filters(document: dict[str, Any]) -> dict[str, Any]:
+            filters = list(document.get("filters", []))
+            if action == "mode":
+                document["filter_mode"] = filter_mode
+            elif action == "remove":
+                if filter_index is None or not 0 <= filter_index < len(filters):
+                    raise TodoListError("No filter exists at that position")
+                filters.pop(filter_index)
+            elif action == "add":
+                if len(filters) >= 20:
+                    raise TodoListError("A list cannot have more than 20 filters")
+                filters.append(filter_rule)
+            else:
+                if filter_index is None or filter_index < 0:
+                    raise TodoListError("Filter index must not be negative")
+                if filter_index == len(filters):
+                    filters.append(filter_rule)
+                elif filter_index < len(filters):
+                    filters[filter_index] = filter_rule
+                else:
+                    raise TodoListError("No filter exists at that position")
+
+            document["filters"] = filters
+            document["filter"] = filters[0] if filters else {}
+            if action in {"add", "save"}:
+                if field == "project_id":
+                    document["default_project_id"] = value
+                elif field == "assigned_user_id":
+                    document["default_assigned_user_id"] = value
+                elif field == "urgency":
+                    document["default_urgency"] = value.lower()
+            return document
+
+        update_list_document(data_dir, user_id, list_id, update_filters)
     except TodoListNotFoundError as error:
         abort(404, str(error))
     except TodoListError as error:
@@ -1517,20 +1806,15 @@ def all_tasks_settings_page():
     data_dir, user_id = _context()
     filter_project_id = request.args.get("project_id", "").strip()
     ctx = _all_tasks_view_context(data_dir, user_id, filter_project_id)
-    back_url = (
+    default_return = (
         f"/lists/all?project_id={filter_project_id}"
         if ctx["is_project_view"]
         else "/lists/all"
     )
-    return_to = (
-        f"/lists/all/settings?project_id={filter_project_id}"
-        if ctx["is_project_view"]
-        else "/lists/all/settings"
-    )
+    return_to = _safe_return_target(request.args.get("return_to", ""), default_return)
     return render_template(
         "list_settings.html",
         **ctx,
-        back_url=back_url,
         return_to=return_to,
     )
 
@@ -1551,10 +1835,18 @@ def list_settings_page(list_id: str):
     except TodoListNotFoundError as error:
         abort(404, str(error))
     projects = list_projects(data_dir, user_id)
-    selected_project_id = todo_list.get("default_project_id") or (
-        todo_list.get("filter", {}).get("value", "")
-        if todo_list.get("filter", {}).get("field") == "project_id"
-        else get_default_project_id(data_dir, user_id)
+    project_filter = next(
+        (
+            rule
+            for rule in todo_list.get("filters", [])
+            if rule.get("field") == "project_id"
+        ),
+        {},
+    )
+    selected_project_id = (
+        todo_list.get("default_project_id")
+        or project_filter.get("value", "")
+        or get_default_project_id(data_dir, user_id)
     )
     list_criticality_levels = get_effective_criticality_levels(
         data_dir, user_id, selected_project_id
@@ -1588,6 +1880,8 @@ def list_settings_page(list_id: str):
         tags_enabled=todo_list.get("tags_enabled", False),
         attributes_enabled=todo_list.get("attributes_enabled", False),
         list_filter=todo_list.get("filter", {}),
+        list_filters=todo_list.get("filters", []),
+        filter_mode=todo_list.get("filter_mode", "all"),
         projects=projects,
         users=list_users(data_dir),
         current_user_id=user_id,
@@ -1596,9 +1890,10 @@ def list_settings_page(list_id: str):
         selected_project_id=selected_project_id,
         selected_assigned_user_id=todo_list.get("default_assigned_user_id", ""),
         selected_urgency=todo_list.get("default_urgency", ""),
-        back_url=f"/lists/{todo_list['id']}",
-        return_to=f"/lists/{todo_list['id']}/settings",
-        delete_return_to="/assets",
+        return_to=_safe_return_target(
+            request.args.get("return_to", ""),
+            f"/lists/{todo_list['id']}",
+        ),
     )
 
 
@@ -1713,6 +2008,8 @@ def list_detail(list_id: str):
         tags_enabled=todo_list.get("tags_enabled", False),
         attributes_enabled=todo_list.get("attributes_enabled", False),
         list_filter=todo_list.get("filter", {}),
+        list_filters=todo_list.get("filters", []),
+        filter_mode=todo_list.get("filter_mode", "all"),
         projects=projects,
         selected_project_id=selected_project_id,
         selected_assigned_user_id=todo_list.get("default_assigned_user_id", ""),

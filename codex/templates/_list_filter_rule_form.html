@@ -1,0 +1,103 @@
+{% set filter_fields = ["tag", "task_name", "status", "urgency", "blinders", "notes", "link", "preset_id", "project_id", "assigned_user_id"] %}
+{% set current_field = filter_rule.field|default("tag") %}
+{% set current_value = filter_rule.value|default("") %}
+<form action="/lists/{{ list_id }}/filter" method="post" class="stacked-form list-filter-settings-form">
+    <input type="hidden" name="return_to" value="{{ return_to }}">
+    {% if filter_index is not none %}
+    <input type="hidden" name="filter_index" value="{{ filter_index }}">
+    <h4>Filter {{ filter_index + 1 }}</h4>
+    {% else %}
+    <h4>Add a filter</h4>
+    {% endif %}
+    <label>
+        Match field
+        <select name="filter_field" class="filter-field-select">
+            <option value="tag" {% if current_field == "tag" %}selected{% endif %}>Tag</option>
+            <option value="task_name" {% if current_field == "task_name" %}selected{% endif %}>Task name</option>
+            <option value="attribute" {% if current_field not in filter_fields %}selected{% endif %}>Custom attribute</option>
+            <option value="project_id" {% if current_field == "project_id" %}selected{% endif %}>Project</option>
+            <option value="assigned_user_id" {% if current_field == "assigned_user_id" %}selected{% endif %}>Assigned user</option>
+            <option value="urgency" {% if current_field == "urgency" %}selected{% endif %}>Criticality</option>
+            <option value="status" {% if current_field == "status" %}selected{% endif %}>Status</option>
+            <option value="blinders" {% if current_field == "blinders" %}selected{% endif %}>Blinders</option>
+            <option value="notes" {% if current_field == "notes" %}selected{% endif %}>Notes</option>
+            <option value="link" {% if current_field == "link" %}selected{% endif %}>Link</option>
+            <option value="preset_id" {% if current_field == "preset_id" %}selected{% endif %}>Task type</option>
+        </select>
+    </label>
+    <label>
+        Custom attribute name
+        <input
+            type="text"
+            name="filter_attribute"
+            maxlength="80"
+            placeholder="Attribute name"
+            value="{{ current_field[10:] if current_field.startswith('attribute:') else '' }}">
+    </label>
+    <label>
+        Match operator
+        <select name="filter_operator" aria-label="Filter matching">
+            <option value="contains" {% if filter_rule.operator|default("contains") == "contains" %}selected{% endif %}>Contains</option>
+            <option value="equals" {% if filter_rule.operator|default("contains") == "equals" %}selected{% endif %}>Equals</option>
+        </select>
+    </label>
+    <div class="filter-text-value" {% if current_field in ["project_id", "assigned_user_id", "urgency"] %}hidden{% endif %}>
+        <label>
+            Match value
+            <input type="text" name="filter_value" maxlength="200" required value="{{ current_value }}">
+        </label>
+    </div>
+    <div class="filter-project-value" {% if current_field != "project_id" %}hidden{% endif %}>
+        <label>
+            Project
+            <select name="filter_project">
+                {% for project in projects %}
+                <option value="{{ project.id }}" {% if project.id == current_value %}selected{% endif %}>{{ project.name }}</option>
+                {% endfor %}
+            </select>
+        </label>
+    </div>
+    <div class="filter-assigned-user-value" {% if current_field != "assigned_user_id" %}hidden{% endif %}>
+        <label>
+            Assigned user
+            <select name="filter_assigned_user">
+                {% for user in users %}
+                <option value="{{ user.id }}" {% if user.id == current_value %}selected{% endif %}>{{ user.display_name }}</option>
+                {% endfor %}
+            </select>
+        </label>
+    </div>
+    <div class="filter-urgency-value" {% if current_field != "urgency" %}hidden{% endif %}>
+        <label>
+            Criticality
+            <select name="filter_urgency">
+                {% set known_filter_levels = filter_criticality_levels|default(list_criticality_levels|default([])) %}
+                {% set known_filter_keys = known_filter_levels|map(attribute='key')|list %}
+                {% if current_field == "urgency" and current_value and current_value not in known_filter_keys %}
+                <option value="{{ current_value }}" selected>{{ current_value|replace('_', ' ')|title }} (legacy)</option>
+                {% endif %}
+                {% for level in known_filter_levels %}
+                <option value="{{ level.key }}" {% if level.key == current_value %}selected{% endif %}>{{ level.label }}</option>
+                {% endfor %}
+            </select>
+        </label>
+    </div>
+    <div class="list-filter-rule-actions">
+        <button
+            type="submit"
+            name="filter_action"
+            value="{{ filter_action }}"
+            class="secondary-button compact-button">
+            {{ filter_action_label }}
+        </button>
+        {% if filter_index is not none %}
+        <button
+            type="submit"
+            name="filter_action"
+            value="remove"
+            class="text-button">
+            Remove filter
+        </button>
+        {% endif %}
+    </div>
+</form>

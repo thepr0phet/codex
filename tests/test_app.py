@@ -276,7 +276,7 @@ class AppTestCase(unittest.TestCase):
         user = create_user(self.app.config["DATA_DIR"], "Test User")
         todo_list = create_list(self.app.config["DATA_DIR"], user["id"], "House")
 
-        page = self.client.get(f"/lists/{todo_list['id']}").get_data(as_text=True)
+        page = self.client.get(f"/lists/{todo_list['id']}/settings").get_data(as_text=True)
         self.assertIn(f'action="/lists/{todo_list["id"]}/delete"', page)
         self.assertIn("Delete this saved filter?", page)
 
@@ -686,8 +686,12 @@ class AppTestCase(unittest.TestCase):
         self.assertIn('<option value="" selected>Unmapped</option>', page)
         self.assertIn('role="switch"', page)
         self.assertIn('aria-checked="true"', page)
-        self.assertIn('class="list-actions"', page)
-        self.assertIn("Delete filter", page)
+        self.assertIn('class="list-actions-link"', page)
+        self.assertNotIn("Delete filter", page)
+        settings_page = self.client.get(
+            f"/lists/{todo_list['id']}/settings"
+        ).get_data(as_text=True)
+        self.assertIn("Delete filter", settings_page)
         self.assertIn('document.addEventListener("click"', page)
         self.assertIn('document.addEventListener("keydown"', page)
 
@@ -896,6 +900,122 @@ class AppTestCase(unittest.TestCase):
         self.assertNotIn(
             "Plan week",
             self.client.get(f"/lists/{todo_list['id']}").get_data(as_text=True),
+        )
+
+    def test_saved_list_supports_multiple_filters_with_all_or_any_matching(self):
+        from codex.services.todo_lists import add_task, get_list, list_lists
+        from codex.services.users import create_user
+
+        data_dir = self.app.config["DATA_DIR"]
+        user = create_user(data_dir, "Test User")
+        response = self.client.post(
+            "/lists",
+            data={
+                "name": "Home focus",
+                "filter_field": "tag",
+                "filter_operator": "equals",
+                "filter_value": "Home",
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        todo_list = list_lists(data_dir, user["id"])[0]
+
+        rule_response = self.client.post(
+            f"/lists/{todo_list['id']}/filter",
+            data={
+                "filter_action": "add",
+                "filter_field": "blinders",
+                "filter_operator": "equals",
+                "filter_value": "true",
+            },
+        )
+        self.assertEqual(rule_response.status_code, 302)
+
+        home_blinded = add_task(
+            data_dir,
+            user["id"],
+            "all",
+            "Home focus task",
+            tags="Home",
+            blinders=True,
+        )
+        home_unblinded = add_task(
+            data_dir,
+            user["id"],
+            "all",
+            "Home regular task",
+            tags="Home",
+        )
+        work_blinded = add_task(
+            data_dir,
+            user["id"],
+            "all",
+            "Work focus task",
+            tags="Work",
+            blinders=True,
+        )
+
+        and_view = get_list(data_dir, user["id"], todo_list["id"])
+        self.assertEqual(
+            [task["id"] for task in and_view["tasks"]],
+            [home_blinded["id"]],
+        )
+        self.assertEqual(and_view["filter_mode"], "all")
+
+        and_created = add_task(
+            data_dir,
+            user["id"],
+            todo_list["id"],
+            "Created with all filters",
+            tags="Other",
+        )
+        self.assertTrue(and_created["blinders"])
+        self.assertIn("Home", and_created["tags"])
+
+        mode_response = self.client.post(
+            f"/lists/{todo_list['id']}/filter",
+            data={"filter_action": "mode", "filter_mode": "any"},
+        )
+        self.assertEqual(mode_response.status_code, 302)
+        or_view = get_list(data_dir, user["id"], todo_list["id"])
+        self.assertEqual(
+            {task["id"] for task in or_view["tasks"]},
+            {
+                home_blinded["id"],
+                home_unblinded["id"],
+                work_blinded["id"],
+                and_created["id"],
+            },
+        )
+        list_page = self.client.get(f"/lists/{todo_list['id']}").get_data(
+            as_text=True
+        )
+        self.assertIn(f'href="/lists/{todo_list["id"]}/settings?', list_page)
+        self.assertIn(
+            "Any filter (OR)",
+            self.client.get(f"/lists/{todo_list['id']}/settings").get_data(as_text=True),
+        )
+
+        remove_response = self.client.post(
+            f"/lists/{todo_list['id']}/filter",
+            data={"filter_action": "remove", "filter_index": "1"},
+        )
+        self.assertEqual(remove_response.status_code, 302)
+        self.assertEqual(
+            len(get_list(data_dir, user["id"], todo_list["id"])["filters"]),
+            1,
+        )
+
+        created_from_view = add_task(
+            data_dir,
+            user["id"],
+            todo_list["id"],
+            "New focus task",
+            tags="Other",
+        )
+        self.assertIn(
+            created_from_view["id"],
+            {task["id"] for task in get_list(data_dir, user["id"], todo_list["id"])["tasks"]},
         )
 
     def test_saved_list_filter_shows_only_tasks_assigned_to_selected_user(self):
@@ -1678,48 +1798,97 @@ class AppTestCase(unittest.TestCase):
         todo_list = create_list(self.app.config["DATA_DIR"], user["id"], "Errands")
         dashboard = create_dashboard(self.app.config["DATA_DIR"], user["id"], "Overview")
 
-        # List 3-dot menu links to dedicated settings page and exposes synced actions.
-        list_page = self.client.get(f"/lists/{todo_list['id']}").get_data(as_text=True)
-        self.assertIn(f'href="/lists/{todo_list["id"]}/settings"', list_page)
-        self.assertIn('class="list-rename-form"', list_page)
-        self.assertIn("Hide in top bar", list_page)
-
-        # Dedicated list settings page updates name, top-bar visibility, and notes, keeping return_to.
-        settings_page = self.client.get(
-            f"/lists/{todo_list['id']}/settings"
+        assets_page = self.client.get("/assets").get_data(as_text=True)
+        self.assertIn(
+            f'href="/lists/{todo_list["id"]}/settings?return_to=%2Fassets"',
+            assets_page,
+        )
+        self.assertIn(
+            f'href="/dashboards/{dashboard["id"]}/settings?return_to=%2Fassets"',
+            assets_page,
+        )
+        settings_hub = self.client.get(
+            "/settings?section=lists-dashboards"
         ).get_data(as_text=True)
-        self.assertIn('data-in-place-settings="list"', settings_page)
+        self.assertIn(
+            f'href="/lists/{todo_list["id"]}/settings?return_to=%2Fsettings%3Fsection%3Dlists-dashboards"',
+            settings_hub,
+        )
+        self.assertIn(
+            f'href="/dashboards/{dashboard["id"]}/settings?return_to=%2Fsettings%3Fsection%3Dlists-dashboards"',
+            settings_hub,
+        )
+
+        # List 3-dot links directly to the draft settings page.
+        list_page = self.client.get(f"/lists/{todo_list['id']}").get_data(as_text=True)
+        self.assertIn(
+            f'href="/lists/{todo_list["id"]}/settings?return_to=%2Flists%2F{todo_list["id"]}"',
+            list_page,
+        )
+        self.assertNotIn('class="list-rename-form"', list_page)
+
+        # Changes stay on the page until the single save action is submitted.
+        settings_page = self.client.get(
+            f"/lists/{todo_list['id']}/settings?return_to=%2Fassets"
+        ).get_data(as_text=True)
+        self.assertNotIn("data-in-place-settings", settings_page)
         self.assertIn("List settings", settings_page)
-        self.assertIn("Rename list", settings_page)
+        self.assertIn('name="list_name"', settings_page)
         self.assertIn("Notes section", settings_page)
+        self.assertIn("Save and Return", settings_page)
+        self.assertIn('href="/assets">Discard and Return', settings_page)
         self.assertIn("Delete filter", settings_page)
 
-        rename_resp = self.client.post(
-            f"/lists/{todo_list['id']}/settings",
+        from codex.services.projects import get_default_project_id
+
+        list_save = self.client.post(
+            f"/lists/{todo_list['id']}/settings/save",
             data={
-                "setting": "name",
-                "value": "Weekend Errands",
-                "return_to": f"/lists/{todo_list['id']}/settings",
+                "list_name": "Weekend Errands",
+                "task_user_scope": "selected",
+                "task_user_ids": [user["id"]],
+                "visibility_control": "true",
+                "filter_mode": "any",
+                "filter_field": ["tag", "status"],
+                "filter_attribute": ["", ""],
+                "filter_operator": ["contains", "equals"],
+                "filter_value": ["home", "in_progress"],
+                "filter_project": ["", ""],
+                "filter_assigned_user": ["", ""],
+                "filter_urgency": ["", ""],
+                "default_project_id": get_default_project_id(
+                    self.app.config["DATA_DIR"], user["id"]
+                ),
+                "default_assigned_user_id": user["id"],
+                "default_urgency": "",
+                "mapping_enabled": "true",
+                "status_buttons_enabled": "true",
+                "notes_enabled": "true",
+                "link_enabled": "true",
+                "tags_enabled": "true",
+                "attributes_enabled": "true",
+                "return_to": "/assets",
             },
         )
-        self.assertEqual(rename_resp.status_code, 302)
-        self.assertEqual(
-            rename_resp.headers["Location"], f"/lists/{todo_list['id']}/settings"
-        )
-        self.assertEqual(
-            get_list(self.app.config["DATA_DIR"], user["id"], todo_list["id"])["name"],
-            "Weekend Errands",
-        )
+        self.assertEqual(list_save.status_code, 302)
+        self.assertEqual(list_save.headers["Location"], "/assets")
+        saved_list = get_list(self.app.config["DATA_DIR"], user["id"], todo_list["id"])
+        self.assertEqual(saved_list["name"], "Weekend Errands")
+        self.assertEqual(saved_list["filter_mode"], "any")
+        self.assertEqual(len(saved_list["filters"]), 2)
+        self.assertTrue(saved_list["notes_enabled"])
+        self.assertEqual(saved_list["default_assigned_user_id"], user["id"])
+        self.assertEqual(saved_list["task_user_ids"], [user["id"]])
 
         hide_resp = self.client.post(
             f"/lists/{todo_list['id']}/hide",
-            data={"hidden": "true", "return_to": f"/lists/{todo_list['id']}/settings"},
+            data={"hidden": "false", "return_to": f"/lists/{todo_list['id']}"},
         )
         self.assertEqual(hide_resp.status_code, 302)
         self.assertEqual(
-            hide_resp.headers["Location"], f"/lists/{todo_list['id']}/settings"
+            hide_resp.headers["Location"], f"/lists/{todo_list['id']}"
         )
-        self.assertIn(
+        self.assertNotIn(
             todo_list["id"],
             get_profile_settings(self.app.config["DATA_DIR"], user["id"])["hidden_lists"],
         )
@@ -1728,37 +1897,80 @@ class AppTestCase(unittest.TestCase):
         all_settings = self.client.get("/lists/all/settings").get_data(as_text=True)
         self.assertIn("All Tasks", all_settings)
         self.assertIn("Notes section", all_settings)
+        self.assertIn("Save and Return", all_settings)
         self.assertNotIn("Delete filter", all_settings)
-
-        # Dashboard 3-dot menu and dedicated settings page.
-        dash_page = self.client.get(f"/dashboards/{dashboard['id']}").get_data(as_text=True)
-        self.assertIn(f'href="/dashboards/{dashboard["id"]}/settings"', dash_page)
-        self.assertIn("Rename dashboard", dash_page)
-        self.assertIn("Hide in top bar", dash_page)
-        self.assertIn("Delete dashboard", dash_page)
-
-        dash_settings = self.client.get(
-            f"/dashboards/{dashboard['id']}/settings"
+        default_project_id = get_default_project_id(
+            self.app.config["DATA_DIR"], user["id"]
+        )
+        all_project_settings = self.client.get(
+            f"/lists/all/settings?project_id={default_project_id}&return_to=%2Fassets"
         ).get_data(as_text=True)
-        self.assertIn('data-in-place-settings="dashboard"', dash_settings)
-        self.assertIn("Dashboard settings", dash_settings)
-        dash_rename = self.client.post(
-            f"/dashboards/{dashboard['id']}/settings",
+        self.assertIn(
+            f'name="return_project_id" value="{default_project_id}"',
+            all_project_settings,
+        )
+        self.assertIn('href="/assets">Discard and Return', all_project_settings)
+        all_project_save = self.client.post(
+            "/lists/all/settings/save",
             data={
-                "setting": "name",
-                "value": "Weekly Points",
-                "return_to": f"/dashboards/{dashboard['id']}/settings",
+                "return_project_id": default_project_id,
+                "task_user_scope": "all",
+                "task_user_ids": [user["id"]],
+                "mapping_enabled": "true",
+                "status_buttons_enabled": "true",
+                "notes_enabled": "true",
+                "link_enabled": "true",
+                "tags_enabled": "true",
+                "attributes_enabled": "true",
+                "return_to": f"/lists/all?project_id={default_project_id}",
             },
         )
-        self.assertEqual(dash_rename.status_code, 302)
+        self.assertEqual(all_project_save.status_code, 302)
         self.assertEqual(
-            dash_rename.headers["Location"],
-            f"/dashboards/{dashboard['id']}/settings",
+            all_project_save.headers["Location"],
+            f"/lists/all?project_id={default_project_id}",
         )
-        self.assertEqual(
-            get_dashboard(self.app.config["DATA_DIR"], user["id"], dashboard["id"])["name"],
-            "Weekly Points",
+
+        # Dashboard three-dot links directly to a single-save settings page.
+        dash_page = self.client.get(f"/dashboards/{dashboard['id']}").get_data(as_text=True)
+        self.assertIn(
+            f'href="/dashboards/{dashboard["id"]}/settings?return_to=%2Fdashboards%2F{dashboard["id"]}"',
+            dash_page,
         )
+        self.assertNotIn("Rename dashboard", dash_page)
+
+        dash_settings = self.client.get(
+            f"/dashboards/{dashboard['id']}/settings?return_to=%2Fassets"
+        ).get_data(as_text=True)
+        self.assertNotIn("data-in-place-settings", dash_settings)
+        self.assertIn("Dashboard settings", dash_settings)
+        self.assertIn("Save and Return", dash_settings)
+        self.assertIn("Discard and Return", dash_settings)
+        self.assertIn("Delete dashboard", dash_settings)
+        dash_save = self.client.post(
+            f"/dashboards/{dashboard['id']}/settings/save",
+            data={
+                "dashboard_name": "Weekly Points",
+                "project_ids": [],
+                "user_ids": [user["id"]],
+                "time_range": "30d",
+                "widget_recent": "disabled",
+                "widget_tasks": "enabled",
+                "widget_projects": "project",
+                "widget_timechart": "task",
+                "widget_pie": "priority",
+                "return_to": "/assets",
+            },
+        )
+        self.assertEqual(dash_save.status_code, 302)
+        self.assertEqual(dash_save.headers["Location"], "/assets")
+        saved_dashboard = get_dashboard(
+            self.app.config["DATA_DIR"], user["id"], dashboard["id"]
+        )
+        self.assertEqual(saved_dashboard["name"], "Weekly Points")
+        self.assertEqual(saved_dashboard["time_range"], "30d")
+        self.assertEqual(saved_dashboard["widget_metrics"]["timechart"], "task")
+        self.assertFalse(saved_dashboard["sections"]["recent"])
 
         # Sound & animation settings flow into rendered list and points templates.
         update_matching_feedback_settings(
@@ -1819,8 +2031,15 @@ class AppTestCase(unittest.TestCase):
         self.assertIn("All Tasks", hub_page)
         self.assertIn("Chores", hub_page)
         self.assertIn("Stats", hub_page)
-        self.assertIn("Notes section", hub_page)
-        self.assertIn("Rename dashboard", hub_page)
+        self.assertIn(
+            f'href="/lists/{todo_list["id"]}/settings?return_to=%2Fsettings%3Fsection%3Dlists-dashboards"',
+            hub_page,
+        )
+        self.assertIn(
+            f'href="/dashboards/{dashboard["id"]}/settings?return_to=%2Fsettings%3Fsection%3Dlists-dashboards"',
+            hub_page,
+        )
+        self.assertNotIn("Rename dashboard", hub_page)
 
         hub_list_save = self.client.post(
             f"/lists/{todo_list['id']}/settings",
@@ -2142,20 +2361,23 @@ class AppTestCase(unittest.TestCase):
             302,
         )
 
-        # Verify Settings -> Lists and Dashboards, List Settings, and List view all expose and pre-select the defaults.
+        # Verify the dedicated List settings page and task view expose the defaults.
         list_settings_html = self.client.get(f"/lists/{inbox_list['id']}/settings").get_data(as_text=True)
         self.assertIn("Default assignee for new tasks", list_settings_html)
         self.assertIn("Default criticality for new tasks", list_settings_html)
         self.assertIn(f'<option value="{sam["id"]}" selected>Sam</option>', list_settings_html)
         self.assertIn('<option value="p0" selected>P0</option>', list_settings_html)
+        self.assertIn('name="default_assigned_user_id"', list_settings_html)
+        self.assertIn('name="default_urgency"', list_settings_html)
 
         hub_html = self.client.get("/settings?section=lists-dashboards").get_data(as_text=True)
-        self.assertIn("Default assignee for new tasks", hub_html)
-        self.assertIn('<option value="p0" selected>P0</option>', hub_html)
+        self.assertIn(
+            f'href="/lists/{inbox_list["id"]}/settings?return_to=%2Fsettings%3Fsection%3Dlists-dashboards"',
+            hub_html,
+        )
+        self.assertNotIn("Default assignee for new tasks", hub_html)
 
         list_html = self.client.get(f"/lists/{inbox_list['id']}").get_data(as_text=True)
-        self.assertIn('id="list-default-assignee"', list_html)
-        self.assertIn('id="list-default-urgency"', list_html)
         self.assertIn('id="new-task-assignee"', list_html)
         self.assertIn('id="new-task-criticality"', list_html)
 

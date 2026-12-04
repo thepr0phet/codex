@@ -2,7 +2,7 @@
 
 Project plan. A self-hosted to-do list and points tracker. Completing tasks earns points, and common tasks can be logged in one tap. Points feed rechargeable dashboards. Two independent instances run: a Docker instance at home and a script instance at work (Windows). Multiple users per instance, no login, IP allow list for access control.
 
-Status: **Draft v0.47, named CODEX (Configurable Organizer for Daily Execution)**
+Status: **Draft v0.48, named CODEX (Configurable Organizer for Daily Execution)**
 
 **Approval gate:** the CSV column structure (5.8) is approved. The folder structure (Section 14) is approved.
 
@@ -318,10 +318,12 @@ Users can add, remove, and rename columns and options. Column types: text, numbe
 ### 7.5 Multiple lists
 
 - Unlimited saved Lists filter the canonical All Tasks collection by project, tags, task fields, statuses, or custom attributes. A saved List can filter `assigned_user_id` by equality to one selected user profile, showing only tasks assigned to that user.
+- Each saved List supports up to 20 filter rules and can require all rules to match (AND) or any rule to match (OR). Removing every rule leaves the List unfiltered.
 - All Tasks and saved Lists can select the active profile, specific profiles, or all profiles as task sources. Combined views preserve task ownership, and changes apply to the profile that owns each task.
 - Each saved List can be renamed, choose the project assigned to new tasks created from that view, enable or disable point mapping, configure status controls/notes/link/tags/attributes, toggle top-bar visibility, and toggle Blinders.
 - All Tasks supports per-view toggles (top-bar visibility, Blinders, preset mapping, status control style, notes, link, tags, and custom attributes) stored in the user's `settings.json`, without overriding individual saved Lists.
-- Every List (including All Tasks) and Dashboard has its own dedicated settings page, a synced `⋮` menu, and can also be configured from **Settings → Lists and Dashboards**.
+- Every List (including All Tasks) and Dashboard has its own dedicated settings page, opened directly from its `⋮` button and available from each Assets card and **Settings → Lists and Dashboards**.
+- List and Dashboard settings are drafts: one **Save and Return** applies all edited settings, while **Discard and Return** leaves the saved settings unchanged. Deletion remains a separate action with an in-app confirmation.
 - Users can create and manage Projects, Dashboards, and Lists together on the Assets page. Overview is removed.
 - Deleting a saved List removes only the filter, not its tasks. All Tasks cannot be deleted.
 - The Default project cannot be renamed. It can be deleted when another Project exists; the alphabetically first remaining Project becomes Default without changing its name. Tasks, presets, and project-filter Lists are reassigned to the replacement. The sole remaining Project cannot be deleted.
@@ -379,11 +381,11 @@ Stored in `settings.json`.
 
 A dedicated settings page in the web app organized with a large left navigation bar divided into labeled sections and horizontal dividers:
 
-- **Workspace:** *General & Profiles* (users create/switch/rename, IP-to-user mappings, setup flag, instance info), *Lists and Dashboards* (configure every existing List, All Tasks, and Dashboard using the exact same settings as their `⋮` menus and dedicated settings pages), *Blinders*, *User Assignment* (off by default), *Task Criticality* (off by default; includes instance default levels and per-project overrides), and *Task Status* (availability at instance/List/Project scope plus configurable ordered, colored intermediate levels and per-Project overrides).
+- **Workspace:** *General & Profiles* (users create/switch/rename, IP-to-user mappings, setup flag, instance info), *Lists and Dashboards* (links to dedicated settings pages for every existing List, All Tasks, and Dashboard), *Blinders*, *User Assignment* (off by default), *Task Criticality* (off by default; includes instance default levels and per-project overrides), and *Task Status* (availability at instance/List/Project scope plus configurable ordered, colored intermediate levels and per-Project overrides).
 - **Points & Tracker:** *Task Types*, *Matching & Completion* (undo window, matcher threshold, animation delay, sound toggles & previews), and *Sanity Check*.
 - **System:** *Access & Network* (host-only vs allow-list mode, IP/CIDR allow list) and *Backups & Data* (backup, export, restore).
 - Center the Settings content column within the available space to the right of the fixed category sidebar, while retaining its readable maximum width.
-- Per-list and per-dashboard settings are reachable from each view's `⋮` menu, its own settings page, and **Settings → Lists and Dashboards**.
+- Per-list and per-dashboard settings are reachable from each view's `⋮` button, its own settings page, each matching Assets card, and **Settings → Lists and Dashboards**. Changes remain drafts until one **Save and Return**; **Discard and Return** returns without saving. Deletion is a separate in-app-confirmed action.
 - Themes, custom fonts, density, background images, and per-section reset remain deferred to Phase 11.
 - It works well on a phone.
 

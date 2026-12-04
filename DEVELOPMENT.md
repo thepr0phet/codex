@@ -69,11 +69,11 @@ Do not ask about these. Make a sensible choice and keep moving. If it is notable
 
 Update this section every time work starts, changes, or stops. Only items actually being worked on belong here.
 
-**Current focus:** *Verify in-place updates in the Android kiosk WebView.*
+**Current focus:** *Verify in-place task updates in the Android kiosk WebView.*
 
 | Feature | Plan section | Phase | Started | What is done | Next step | Blocked on |
 |---|---|---|---|---|---|---|
-| In-place task and settings saves | 7, 9 | 14 | 2026-12-04 | Task statuses, creation, row controls/details, list actions, Settings-shell forms, and dedicated List/Dashboard settings submit in the background and replace only affected content. Existing task rows retain their current order until the page is revisited; back/forward cache returns reapply the server sort. | Verify the behavior in the Android kiosk WebView | |
+| In-place task saves and draft view settings | 7, 9 | 14 | 2026-12-04 | Task statuses, creation, row controls/details, list actions, and Settings-shell forms submit in place. Dedicated List/Dashboard settings pages use drafts with one Save and Return or Discard and Return action; settings pages are linked from each view, Assets, and the settings hub. Task rows retain their current order until the page is revisited; back/forward cache returns reapply the server sort. | Verify task updates in the Android kiosk WebView | |
 | Recent Activity widget | 6 | 9 | 2026-11-27 | Added enable/disable control and internal scroll area capped at twice its 180px minimum height; all 118 tests pass | Push commit when GitHub credentials are available | GitHub HTTPS credentials |
 | Default Project deletion | 4, 5.4, 7.3 | 7 | 2026-11-27 | When other Projects exist, deletion promotes the alphabetically first survivor without renaming it and reassigns tasks, presets, and saved project views; the sole Project stays protected | Push commit when GitHub credentials are available | GitHub HTTPS credentials |
 | Top-bar divider placement | 9, 9.1 | 11 | 2026-11-27 | Divider is positioned at the horizontal center of the top bar independently of navigation item widths | Push commit when GitHub credentials are available | GitHub HTTPS credentials |
@@ -114,7 +114,7 @@ Status values: **Not started**, **In progress**, **Waiting on approval**, **Done
 | 5 | Completion sound | 8 | Done | Default tone plays when the server-owned completion window expires; configurable WAV and preview remain part of Settings |
 | 5 | Matcher, mapping and un-mapping | 5.5 | Done | Token/fuzzy suggestions, one-action map/unmap, list/task enable switches, and selected-variant point logging |
 | 6 | Blinders checkbox, tab, Clear Blinders and Undo | 7.4 | Done | Added the task checkbox and tab; tasks are grouped by Project because Lists are saved filters. Clear and exact-set Undo are persisted in task-store schema v3 |
-| 7 | Multiple lists, custom columns, per-list rules | 7.5, 7.1 | In progress | Canonical All Tasks, saved filtered Lists, project assignment, and tag/attribute view settings implemented; custom columns and richer per-list rules remain |
+| 7 | Multiple lists, custom columns, per-list rules | 7.5, 7.1 | In progress | Canonical All Tasks and saved filtered Lists support up to 20 filter rules with configurable AND/OR matching; existing single-filter Lists remain compatible. Custom columns and richer per-list rules remain |
 | 7 | Compact inline task-row layout | 5.5, 7.1, 7.4, 9 | Done | Keeps Blinders and Criticality beside the task name, moves Project and Assignee into aligned right-side metadata columns, truncates long task names with an ellipsis, and keeps the `132px` mapping dropdown directly left of status controls |
 | 7 | Blinders instance, list, and project disable setting | 7.4, 9 | Done | Added `blinders` (`enabled`, `disabled_list_ids`, `disabled_project_ids`) in `settings.json`, Settings controls, per-view `⋮` toggle, nav/route guards, and tests |
 | 7 | User Assignment & Task Criticality | 7.1, 7.4, 9.1 | Done | Added `task_assignment` (`assigned_user_id`, tasks schema v4) and `task_criticality` (exposing `urgency`), both off by default (`enabled: false`) with all/some/none Settings & per-view toggles matching Blinders. Saved Lists can filter to tasks assigned to one selected user profile |
@@ -126,7 +126,7 @@ Status values: **Not started**, **In progress**, **Waiting on approval**, **Done
 | 9 | Dashboard engine, grid, filters, time range | 6 | In progress | Dashboard data includes Project and optional User filters, configurable grouping, drag ordering, per-day series, and a Tasks widget that uses selected profiles and Projects |
 | 9 | Starter widgets | 6.3 | In progress | Pie chart renders with bottom legend; chart grouping options cover Project, Task Type, User, and Priority |
 | 10 | Sanity check | 5.6 | Not started | |
-| 11 | Settings page | 9.1 | Done | Far-left sidebar with sections/dividers, Lists & Dashboards hub, dedicated List & Dashboard settings pages, backend settings exposed, and main content centered in the remaining space beside the sidebar |
+| 11 | Settings page | 9.1 | Done | Far-left sidebar with sections/dividers; dedicated List/Dashboard settings pages use one Save and Return or Discard and Return action, with entry points from each view, Assets, and the settings hub. |
 | 11 | Setup wizard | 9.2 | Not started | |
 | 11 | Themes, fonts, background images | 9 | Not started | |
 | 12 | Mobile responsive polish | 10 | Not started | Phone root-page blank report resolved after restarting the local app; broader responsive polish remains |
@@ -189,6 +189,8 @@ Record every approved big decision here, newest at the bottom.
 | 2026-11-27 | When deleting Default with other Projects present, promote the alphabetically first remaining Project without renaming it and reassign tasks, presets, and saved project views; protect the sole remaining Project | Project owner |
 | 2026-11-29 | Add Internal Networks access mode for RFC 1918, Tailscale IPv4/IPv6, IPv6 ULA/link-local, and loopback addresses; make it the default and enable it for this instance | Project owner |
 | 2026-11-30 | Keep task names, Blinders, and Criticality in the left column; align Project and Assignee in right-side metadata columns and truncate long names | Project owner |
+| 2026-12-04 | Saved Lists may have up to 20 filter rules, combined with configurable all/AND or any/OR matching. Existing single-filter Lists remain compatible | Project owner |
+| 2026-12-04 | List, All Tasks, and Dashboard settings are edited as drafts on dedicated pages. One Save and Return applies edits; Discard and Return applies none. Open settings from each view's three-dot button, Assets, and Settings → Lists and Dashboards. Deletion remains separate and uses an in-app confirmation | Project owner |
 
 ---
 
@@ -206,6 +208,8 @@ Newest first. One short entry per work session: what was done, what was decided,
 
 | Date | Summary |
 |---|---|
+| 2026-12-04 | Reworked List, All Tasks, and Dashboard settings into draft-based pages with one Save and Return or Discard and Return action; added direct three-dot entry points from views, Assets, and Settings → Lists and Dashboards. Deletion remains separately confirmed in-app. Matched Save and Return typography to Discard and Return, and moved the task-page three-dot button beside Preset mapping to reduce vertical space. All 153 tests and compile checks pass; the restarted app serves All Tasks with HTTP 200. |
+| 2026-12-04 | Added multiple removable filter rules to each saved List, configurable all/AND or any/OR matching, legacy single-filter compatibility, and project-deletion updates for every rule. Focused and full tests pass (153 total); restarted app serves Assets and task lists with HTTP 200. |
 | 2026-12-04 | Replaced native browser confirmation popups for deletion, Blinders clearing, and data restore with a shared accessible in-app dialog; documented the rule against native browser dialogs. |
 | 2026-12-04 | Made Projects instance-wide with owner-managed sharing from Assets; existing Projects migrate as Everyone-shared, while new Projects default to their creator. Lists and the dashboard Tasks widget can aggregate selected profiles without changing task ownership. Fixed stopping recurring schedules for future-hidden tasks. Full suite passes (151 tests); restarted app responds with root HTTP 302 and Assets HTTP 200. |
 | 2026-12-04 | Task status/priority changes now keep visible tasks in their current positions while the page remains open. Fresh page loads use server sorting, and returning from browser back/forward cache refreshes into sorted order. Task sorting/status tests and rendered script syntax check pass; local app restarted and responds with HTTP 200. |

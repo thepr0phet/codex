@@ -36,6 +36,7 @@ from codex.storage.locking import ensure_directory, file_lock
 URGENCY_VALUES = ("low", "medium", "high", "critical")
 ALL_TASKS_ID = "all"
 FILTER_OPERATORS = ("equals", "contains")
+FILTER_MATCH_MODES = ("all", "any")
 BUILTIN_FILTER_FIELDS = {
     "tag",
     "task_name",
@@ -265,9 +266,33 @@ def _validate_list(document: dict[str, Any], list_id: str, path: Path) -> None:
             or completion.get("points", 0) < 0
         ):
             raise TodoListError(f"Invalid pending completion in {path}")
+    if "filters" in document:
+        filters = document["filters"]
+        if not isinstance(filters, list) or len(filters) > 20:
+            raise TodoListError(f"Invalid list filters in {path}")
+        for filter_rule in filters:
+            _validate_filter(filter_rule, path)
+    if document.get("filter_mode", "all") not in FILTER_MATCH_MODES:
+        raise TodoListError(f"Invalid list filter mode in {path}")
     filter_rule = document.get("filter")
-    if filter_rule is not None:
+    if filter_rule not in (None, {}):
         _validate_filter(filter_rule, path)
+
+
+def _list_filter_rules(document: dict[str, Any]) -> list[dict[str, str]]:
+    filters = document.get("filters")
+    if filters is not None:
+        return filters
+    legacy_filter = document.get("filter")
+    return [legacy_filter] if legacy_filter else []
+
+
+def _normalize_list_filters(document: dict[str, Any]) -> dict[str, Any]:
+    filters = [dict(rule) for rule in _list_filter_rules(document)]
+    document["filters"] = filters
+    document["filter_mode"] = document.get("filter_mode", "all")
+    document["filter"] = filters[0] if filters else {}
+    return document
 
 
 def _read_list(path: Path, list_id: str) -> dict[str, Any]:
@@ -276,7 +301,7 @@ def _read_list(path: Path, list_id: str) -> dict[str, Any]:
     except FileNotFoundError as error:
         raise TodoListNotFoundError(f"No list exists with ID {list_id!r}") from error
     _validate_list(document, list_id, path)
-    return document
+    return _normalize_list_filters(document)
 
 
 def _validate_filter(filter_rule: Any, path: Path) -> None:
@@ -409,12 +434,24 @@ def _task_matches_filter(task: dict[str, Any], filter_rule: dict[str, str]) -> b
     return expected.casefold() in actual.casefold()
 
 
+def _task_matches_filters(
+    task: dict[str, Any],
+    filters: list[dict[str, str]],
+    filter_mode: str,
+) -> bool:
+    if not filters:
+        return True
+    results = (_task_matches_filter(task, rule) for rule in filters)
+    return all(results) if filter_mode == "all" else any(results)
+
+
 def _task_view(
     document: dict[str, Any],
     tasks_document: dict[str, Any],
     list_id: str,
 ) -> dict[str, Any]:
-    filter_rule = document.get("filter")
+    filters = _list_filter_rules(document)
+    filter_mode = document.get("filter_mode", "all")
     all_pending = tasks_document["pending_completions"]
     active_schedule_ids = {
         schedule["id"]
@@ -422,6 +459,21 @@ def _task_view(
         if schedule["active"]
     }
     now = time.time()
+
+    def task_is_visible(task: dict[str, Any]) -> bool:
+        if task.get("available_at", 0) > now:
+            return False
+        matching_task = {
+            **task,
+            "status": all_pending.get(task["id"], {}).get(
+                "previous_status",
+                task["status"],
+            )
+            if task["id"] in all_pending
+            else task["status"],
+        }
+        return _task_matches_filters(matching_task, filters, filter_mode)
+
     tasks = [
         {
             **task,
@@ -430,24 +482,7 @@ def _task_view(
             ),
         }
         for task in tasks_document["tasks"]
-        if (
-            task.get("available_at", 0) <= now
-            and (
-                filter_rule is None
-                or _task_matches_filter(
-                    {
-                        **task,
-                        "status": all_pending.get(task["id"], {}).get(
-                            "previous_status",
-                            task["status"],
-                        )
-                        if task["id"] in all_pending
-                        else task["status"],
-                    },
-                    filter_rule,
-                )
-            )
-        )
+        if task_is_visible(task)
     ]
     task_ids = {task["id"] for task in tasks}
     pending = {
@@ -810,6 +845,8 @@ def create_list(
                 "id": list_id,
                 "name": cleaned_name,
                 "filter": filter_rule,
+                "filters": [filter_rule],
+                "filter_mode": "all",
                 "task_user_filter_enabled": True,
                 "task_user_ids": [user_id],
                 "default_project_id": default_project_id,
@@ -1120,9 +1157,13 @@ def _build_task(
     }
 
     if todo_list:
-        filter_rule = todo_list.get("filter")
-        if filter_rule:
-            _apply_filter_to_new_task(task, filter_rule)
+        filters = _list_filter_rules(todo_list)
+        if filters:
+            _apply_filter_rules_to_new_task(
+                task,
+                filters,
+                todo_list.get("filter_mode", "all"),
+            )
     _require_project(data_dir, user_id, task["project_id"])
     _require_assigned_user(data_dir, task["assigned_user_id"])
     _require_criticality_for_project(
@@ -1229,7 +1270,10 @@ def undo_clear_blinders(data_dir: str | Path, user_id: str) -> int:
     return restored
 
 
-def _apply_filter_to_new_task(task: dict[str, Any], filter_rule: dict[str, str]) -> None:
+def _apply_filter_to_new_task(
+    task: dict[str, Any],
+    filter_rule: dict[str, str],
+) -> None:
     field = filter_rule["field"]
     value = filter_rule["value"]
     if field == "tag":
@@ -1237,10 +1281,7 @@ def _apply_filter_to_new_task(task: dict[str, Any], filter_rule: dict[str, str])
     elif field.startswith("attribute:"):
         task["attributes"][field[10:]] = value
     elif field == "task_name":
-        if not _task_matches_filter(task, filter_rule):
-            raise TodoListError(
-                "Task name must match this list's filter to add it from this view"
-            )
+        pass
     elif field == "status":
         task["status"] = _normalize_status(value)
     elif field == "urgency":
@@ -1257,8 +1298,40 @@ def _apply_filter_to_new_task(task: dict[str, Any], filter_rule: dict[str, str])
         task[field] = value
     else:
         task["attributes"][field] = value
-    if not _task_matches_filter(task, filter_rule):
-        raise TodoListError("Could not apply this list's filter to the new task")
+
+
+def _apply_filter_rules_to_new_task(
+    task: dict[str, Any],
+    filters: list[dict[str, str]],
+    filter_mode: str,
+) -> None:
+    if filter_mode == "all":
+        for filter_rule in filters:
+            _apply_filter_to_new_task(task, filter_rule)
+        matches = all(
+            _task_matches_filter(task, filter_rule) for filter_rule in filters
+        )
+        if not matches:
+            raise TodoListError("Could not apply this list's filters to the new task")
+        return
+
+    for filter_rule in filters:
+        candidate = {
+            **task,
+            "tags": list(task["tags"]),
+            "attributes": dict(task["attributes"]),
+        }
+        try:
+            _apply_filter_to_new_task(candidate, filter_rule)
+        except TodoListError:
+            continue
+        if any(
+            _task_matches_filter(candidate, rule)
+            for rule in filters
+        ):
+            task.update(candidate)
+            return
+    raise TodoListError("Could not apply this list's filters to the new task")
 
 
 def update_task(
@@ -1418,7 +1491,9 @@ def update_list_document(
 
     def apply(document: dict[str, Any]) -> dict[str, Any]:
         _validate_list(document, list_id, path)
+        _normalize_list_filters(document)
         updated = updater(document)
+        _normalize_list_filters(updated)
         _validate_list(updated, list_id, path)
         return updated
 

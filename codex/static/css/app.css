@@ -510,6 +510,10 @@ body {
 }
 
 .settings-item-panel {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
     border: 1px solid #d9e0e7;
     border-radius: 10px;
     background: #f9fbfd;
@@ -520,34 +524,27 @@ body {
     margin-top: 8px;
 }
 
-.settings-item-panel > summary {
+.settings-item-copy {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
-    cursor: pointer;
-    list-style: none;
+    gap: 16px;
 }
 
-.settings-item-panel > summary::-webkit-details-marker {
-    display: none;
-}
-
-.settings-item-panel > summary strong {
+.settings-item-copy strong {
     display: block;
 }
 
-.settings-item-panel > summary span {
+.settings-item-copy span {
     color: #697789;
     font-size: 0.84rem;
 }
 
-.settings-item-panel > summary .secondary-button {
+.settings-item-actions {
     display: inline-flex;
     align-items: center;
-    color: #18212b;
-    font: inherit;
-    text-decoration: none;
+    gap: 8px;
+    flex-shrink: 0;
 }
 
 .settings-item-panel-body {
@@ -1102,9 +1099,8 @@ body {
 
 .list-heading-actions {
     display: flex;
-    flex-direction: column;
-    align-items: flex-end;
-    gap: 2px;
+    align-items: center;
+    gap: 8px;
 }
 
 .blinders-actions {
@@ -1153,7 +1149,8 @@ body {
 }
 
 .list-mapping-switch:focus-visible,
-.list-actions > summary:focus-visible {
+.list-actions > summary:focus-visible,
+.list-actions-link:focus-visible {
     outline: 2px solid #2468d3;
     outline-offset: 3px;
 }
@@ -1203,6 +1200,22 @@ body {
     font-size: 1.6rem;
     line-height: 1;
     list-style: none;
+}
+
+.list-actions-link {
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 36px;
+    border-radius: 8px;
+    color: #526274;
+    font-size: 1.6rem;
+    line-height: 1;
+    text-decoration: none;
+}
+
+.list-actions-link:hover {
+    background: #e9edf2;
 }
 
 .list-actions > summary::-webkit-details-marker {
@@ -2764,6 +2777,116 @@ body {
     gap: 18px;
 }
 
+.view-settings-form {
+    display: grid;
+    gap: 18px;
+}
+
+.view-settings-form > label,
+.view-settings-form .settings-card > label:not(.blinders-checkbox-row),
+.view-settings-form .settings-card > .list-filters-editor > label {
+    display: grid;
+    gap: 6px;
+    font-size: 0.9rem;
+    font-weight: 600;
+}
+
+.view-settings-form input:not([type="checkbox"]):not([type="radio"]),
+.view-settings-form select {
+    min-height: 40px;
+    width: 100%;
+    border: 1px solid #bac5d0;
+    border-radius: 8px;
+    padding: 8px 10px;
+    background: #fff;
+    color: #18212b;
+    font: inherit;
+}
+
+.view-settings-form fieldset {
+    display: grid;
+    gap: 8px;
+}
+
+.view-settings-form fieldset legend {
+    font-weight: 700;
+}
+
+.view-settings-form small {
+    color: #697789;
+}
+
+.settings-checkbox-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    border-bottom: 1px solid #e8edf2;
+    padding-bottom: 12px;
+}
+
+.settings-checkbox-row:last-child {
+    border-bottom: 0;
+    padding-bottom: 0;
+}
+
+.settings-checkbox-row p {
+    margin: 4px 0 0;
+    color: #697789;
+    font-size: 0.88rem;
+}
+
+.list-filters-editor {
+    display: grid;
+    gap: 12px;
+}
+
+.list-filter-rules {
+    display: grid;
+    gap: 12px;
+}
+
+.list-filter-rule {
+    display: grid;
+    gap: 12px;
+    border: 1px solid #d9e0e7;
+    border-radius: 10px;
+    padding: 14px;
+}
+
+.list-filter-rule h4 {
+    margin: 0;
+}
+
+.list-filter-rule-fields {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+    gap: 12px;
+}
+
+.list-filter-rule-fields > label,
+.list-filter-rule-fields .filter-text-value label,
+.list-filter-rule-fields .filter-project-value label,
+.list-filter-rule-fields .filter-assigned-user-value label,
+.list-filter-rule-fields .filter-urgency-value label {
+    display: grid;
+    gap: 6px;
+    font-size: 0.88rem;
+    font-weight: 600;
+}
+
+.settings-form-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+}
+
+.settings-form-actions .primary-button {
+    width: auto;
+    font: inherit;
+    font-weight: 700;
+}
+
 .settings-card {
     display: grid;
     gap: 14px;
@@ -2774,6 +2897,7 @@ body {
 }
 
 .settings-card h3,
+.settings-card h2,
 .settings-card > p {
     margin: 0;
 }
@@ -3060,6 +3184,25 @@ body {
     .page-heading {
         align-items: flex-start;
         flex-direction: column;
+    }
+
+    .settings-item-panel {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+
+    .settings-item-actions {
+        width: 100%;
+        justify-content: flex-end;
+    }
+
+    .settings-form-actions {
+        flex-wrap: wrap;
+    }
+
+    .settings-form-actions > * {
+        flex: 1 1 160px;
+        text-align: center;
     }
 
     .toggle-setting-row {

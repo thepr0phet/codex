@@ -27,8 +27,8 @@ from codex.services.workspace import (
 dashboards_bp = Blueprint("dashboards", __name__)
 
 
-def _safe_return_to(default: str) -> str:
-    candidate = request.form.get("return_to", "").strip()
+def _safe_return_target(candidate: str, default: str) -> str:
+    candidate = candidate.strip()
     if (
         not candidate
         or not candidate.startswith("/")
@@ -37,6 +37,10 @@ def _safe_return_to(default: str) -> str:
     ):
         return default
     return candidate
+
+
+def _safe_return_to(default: str) -> str:
+    return _safe_return_target(request.form.get("return_to", ""), default)
 
 
 @dashboards_bp.get("/dashboards")
@@ -219,9 +223,51 @@ def dashboard_settings_page(dashboard_id: str):
         users=users,
         current_user_id=user_id,
         dashboard_hidden_in_nav=dashboard["id"] in visibility["hidden_dashboards"],
-        return_to=f"/dashboards/{dashboard['id']}/settings",
-        delete_return_to="/assets",
+        return_to=_safe_return_target(
+            request.args.get("return_to", ""),
+            f"/dashboards/{dashboard['id']}",
+        ),
     )
+
+
+@dashboards_bp.post("/dashboards/<dashboard_id>/settings/save")
+def save_dashboard_settings(dashboard_id: str):
+    data_dir = request.environ["DATA_DIR"]
+    user_id = get_active_user_id(data_dir, request.remote_addr)
+    if user_id is None:
+        abort(400, "No active user")
+    try:
+        update_dashboard_filters(
+            data_dir,
+            user_id,
+            dashboard_id,
+            name=request.form.get("dashboard_name", ""),
+            project_ids=request.form.getlist("project_ids"),
+            project_filter_enabled=True,
+            user_ids=request.form.getlist("user_ids"),
+            user_filter_enabled=True,
+            time_range=request.form.get("time_range", "all"),
+            sections={
+                "recent": request.form.get("widget_recent", "enabled") != "disabled",
+                "tasks": request.form.get("widget_tasks", "enabled") != "disabled",
+            },
+            widget_metrics={
+                key: request.form.get(f"widget_{key}", "disabled")
+                for key in ("projects", "timechart", "pie")
+            },
+        )
+        set_profile_visibility(
+            data_dir,
+            user_id,
+            kind="dashboards",
+            item_id=dashboard_id,
+            hidden=request.form.get("visible_in_top_bar") != "true",
+        )
+    except DashboardNotFoundError as error:
+        abort(404, str(error))
+    except DashboardError as error:
+        abort(400, str(error))
+    return redirect(_safe_return_to(f"/dashboards/{dashboard_id}"))
 
 
 @dashboards_bp.post("/dashboards/<dashboard_id>/settings")

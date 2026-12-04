@@ -203,6 +203,8 @@ def _list_settings_items(
             "tags_enabled": all_doc.get("tags_enabled", False),
             "attributes_enabled": all_doc.get("attributes_enabled", False),
             "list_filter": {},
+            "list_filters": [],
+            "filter_mode": "all",
             "selected_project_id": default_project_id,
             "selected_assigned_user_id": "",
             "selected_urgency": "",
@@ -213,10 +215,15 @@ def _list_settings_items(
         }
     ]
     for todo_list in list_lists(data_dir, user_id):
+        filter_rules = todo_list.get("filters", [])
         filter_rule = todo_list.get("filter", {})
+        project_filter = next(
+            (rule for rule in filter_rules if rule.get("field") == "project_id"),
+            {},
+        )
         selected_project_id = todo_list.get("default_project_id") or (
-            filter_rule.get("value", "")
-            if filter_rule.get("field") == "project_id"
+            project_filter.get("value", "")
+            if project_filter
             else default_project_id
         )
         items.append(
@@ -256,6 +263,8 @@ def _list_settings_items(
                 "tags_enabled": todo_list.get("tags_enabled", False),
                 "attributes_enabled": todo_list.get("attributes_enabled", False),
                 "list_filter": filter_rule,
+                "list_filters": filter_rules,
+                "filter_mode": todo_list.get("filter_mode", "all"),
                 "selected_project_id": selected_project_id,
                 "selected_assigned_user_id": todo_list.get("default_assigned_user_id", ""),
                 "selected_urgency": todo_list.get("default_urgency", ""),

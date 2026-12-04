@@ -15,7 +15,12 @@ from codex.services.projects import (
     list_projects,
     rename_project,
 )
-from codex.services.todo_lists import add_task, create_list, get_list
+from codex.services.todo_lists import (
+    add_task,
+    create_list,
+    get_list,
+    update_list_document,
+)
 from codex.services.users import create_user
 from codex.storage.json_store import read_json, write_json
 
@@ -200,6 +205,21 @@ class ProjectTestCase(unittest.TestCase):
             filter_field="project_id",
             filter_value=project["id"],
         )
+        project_rule = {
+            "field": "project_id",
+            "operator": "equals",
+            "value": project["id"],
+        }
+        update_list_document(
+            self.data_dir,
+            self.user["id"],
+            project_view["id"],
+            lambda document: {
+                **document,
+                "filters": [project_rule, project_rule],
+                "filter_mode": "any",
+            },
+        )
         task = add_task(
             self.data_dir,
             self.user["id"],
@@ -228,6 +248,10 @@ class ProjectTestCase(unittest.TestCase):
         )
         saved_view = get_list(self.data_dir, self.user["id"], project_view["id"])
         self.assertEqual(saved_view["filter"]["value"], default_id)
+        self.assertEqual(
+            [rule["value"] for rule in saved_view["filters"]],
+            [default_id, default_id],
+        )
         self.assertEqual(saved_view["default_project_id"], default_id)
         self.assertEqual([item["id"] for item in saved_view["tasks"]], [task["id"]])
         self.assertNotIn(project["id"], {item["id"] for item in list_projects(self.data_dir, self.user["id"])})
@@ -342,9 +366,12 @@ class ProjectTestCase(unittest.TestCase):
         page = client.get(task_response.headers["Location"]).get_data(as_text=True)
         self.assertIn("Prepare report", page)
         self.assertIn("Work", page)
-        self.assertIn("Enable tags", page)
-        self.assertIn("Enable attributes", page)
         self.assertNotIn('id="new-task-tags"', page)
+        all_tasks_settings = client.get(
+            f"/lists/all/settings?project_id={project['id']}"
+        ).get_data(as_text=True)
+        self.assertIn('name="tags_enabled"', all_tasks_settings)
+        self.assertIn('name="attributes_enabled"', all_tasks_settings)
 
         settings_response = client.post(
             "/lists/all/settings",
@@ -372,8 +399,8 @@ class ProjectTestCase(unittest.TestCase):
         )
         self.assertEqual(setting_response.status_code, 302)
 
-        page = client.get(f"/lists/{todo_list['id']}").get_data(as_text=True)
-        self.assertIn('id="list-default-project"', page)
+        page = client.get(f"/lists/{todo_list['id']}/settings").get_data(as_text=True)
+        self.assertIn('name="default_project_id"', page)
         self.assertIn(f'<option value="{project["id"]}" selected>Housekeeping</option>', page)
         task_response = client.post(
             f"/lists/{todo_list['id']}/tasks",

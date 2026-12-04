@@ -131,6 +131,7 @@
                 <article class="list-card">
                     <div><h3>{{ dashboard.name }}</h3><p>Dashboard page</p></div>
                     <a class="secondary-button" href="/dashboards/{{ dashboard.id }}">Open</a>
+                    <a class="list-actions-link" href="/dashboards/{{ dashboard.id }}/settings?return_to=%2Fassets" aria-label="Settings for {{ dashboard.name }}" title="Settings">&vellip;</a>
                     <form action="/dashboards/{{ dashboard.id }}/hide" method="post">
                         <input type="hidden" name="hidden" value="{{ 'false' if dashboard.id in visibility.hidden_dashboards else 'true' }}">
                         <button type="submit" class="text-button">{{ 'Show' if dashboard.id in visibility.hidden_dashboards else 'Hide' }} in top bar</button>
@@ -223,6 +224,7 @@
                 <article class="list-card">
                     <div><h3>All Tasks</h3><p>Every active task</p></div>
                     <a class="secondary-button" href="/lists/all">Open</a>
+                    <a class="list-actions-link" href="/lists/all/settings?return_to=%2Fassets" aria-label="All Tasks settings" title="Settings">&vellip;</a>
                     <form action="/lists/all/hide" method="post">
                         <input type="hidden" name="hidden" value="{{ 'false' if visibility.hidden_all_tasks else 'true' }}">
                         <button type="submit" class="text-button">{{ 'Show' if visibility.hidden_all_tasks else 'Hide' }} in top bar</button>
@@ -232,6 +234,7 @@
                 <article class="list-card">
                     <div><h3>{{ todo_list.name }}</h3><p>{{ todo_list.tasks|length }} tasks</p></div>
                     <a class="secondary-button" href="/lists/{{ todo_list.id }}">Open</a>
+                    <a class="list-actions-link" href="/lists/{{ todo_list.id }}/settings?return_to=%2Fassets" aria-label="Settings for {{ todo_list.name }}" title="Settings">&vellip;</a>
                     <form action="/lists/{{ todo_list.id }}/hide" method="post">
                         <input type="hidden" name="hidden" value="{{ 'false' if todo_list.id in visibility.hidden_lists else 'true' }}">
                         <button type="submit" class="text-button">{{ 'Show' if todo_list.id in visibility.hidden_lists else 'Hide' }} in top bar</button>

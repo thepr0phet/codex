@@ -89,10 +89,12 @@ class DashboardTestCase(unittest.TestCase):
             dashboard,
         )
         page = self.client.get(f"/dashboards/{dashboard['id']}")
-
         self.assertEqual([item["id"] for item in data["tasks"]], [task["id"]])
         self.assertIn(b"Task from second profile", page.data)
-        self.assertIn(b"widget_tasks", page.data)
+        settings_page = self.client.get(
+            f"/dashboards/{dashboard['id']}/settings"
+        )
+        self.assertIn(b"widget_tasks", settings_page.data)
 
     def test_dashboard_counts_only_selected_project_points(self):
         chores = create_project(
@@ -414,18 +416,19 @@ class DashboardTestCase(unittest.TestCase):
         )
 
         page = self.client.get(f"/dashboards/{dashboard['id']}")
-        self.assertIn(b"Count points from Projects", page.data)
-        self.assertIn(b"Count points from Users", page.data)
-        self.assertIn(b"Test User (you)", page.data)
+        self.assertIn(b"Dashboard settings", page.data)
+        self.assertNotIn(b"Count points from Projects", page.data)
         settings_page = self.client.get(
             f"/dashboards/{dashboard['id']}/settings"
         )
+        self.assertIn(b"Count points from Projects", settings_page.data)
         self.assertIn(b"Count points from Users", settings_page.data)
         self.assertIn(b'name="user_ids"', settings_page.data)
+        self.assertIn(chores["id"].encode(), settings_page.data)
+        self.assertIn(work["id"].encode(), settings_page.data)
         settings_hub = self.client.get("/settings?section=lists-dashboards")
-        self.assertIn(b"Count points from Users", settings_hub.data)
-        self.assertIn(chores["id"].encode(), page.data)
-        self.assertIn(work["id"].encode(), page.data)
+        self.assertIn(b"Settings for Project filter menu", settings_hub.data)
+        self.assertNotIn(b"Count points from Users", settings_hub.data)
 
         response = self.client.post(
             f"/dashboards/{dashboard['id']}/settings",
@@ -597,7 +600,7 @@ class DashboardTestCase(unittest.TestCase):
             {"Critical", "Unspecified"},
         )
 
-    def test_dashboard_widget_metrics_are_selectable_from_menu_and_settings(self):
+    def test_dashboard_widget_metrics_are_selectable_from_settings(self):
         dashboard = create_dashboard(
             self.temporary_directory.name,
             self.user["id"],
@@ -606,12 +609,17 @@ class DashboardTestCase(unittest.TestCase):
         page = self.client.get(f"/dashboards/{dashboard['id']}").get_data(
             as_text=True
         )
-        self.assertIn("Count by Project", page)
-        self.assertIn("Count by Task Type", page)
-        self.assertIn("Count by User", page)
-        self.assertIn("Count by Priority", page)
         self.assertIn('document.getElementById("dashboard-pie")', page)
         self.assertNotIn("getElementByById", page)
+        settings_page = self.client.get(
+            f"/dashboards/{dashboard['id']}/settings"
+        ).get_data(as_text=True)
+        self.assertIn("Count by Project", settings_page)
+        self.assertIn("Count by Task Type", settings_page)
+        self.assertIn("Count by User", settings_page)
+        self.assertIn("Count by Priority", settings_page)
+        self.assertIn('name="widget_projects"', settings_page)
+        self.assertIn("Save and Return", settings_page)
 
         response = self.client.post(
             f"/dashboards/{dashboard['id']}/settings",
@@ -644,7 +652,10 @@ class DashboardTestCase(unittest.TestCase):
         page = self.client.get(f"/dashboards/{dashboard['id']}").get_data(as_text=True)
         self.assertIn('data-widget-id="recent"', page)
         self.assertIn("dashboard-recent-list", page)
-        self.assertIn('name="widget_recent"', page)
+        settings_page = self.client.get(
+            f"/dashboards/{dashboard['id']}/settings"
+        ).get_data(as_text=True)
+        self.assertIn('name="widget_recent"', settings_page)
 
         response = self.client.post(
             f"/dashboards/{dashboard['id']}/settings",

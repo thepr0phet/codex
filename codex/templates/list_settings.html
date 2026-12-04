@@ -7,43 +7,16 @@
 </head>
 <body>
     {% include "navigation.html" %}
-    <main class="page-shell" data-in-place-settings="list">
+    <main class="page-shell">
         <div class="page-heading">
             <div>
                 <p class="eyebrow">List settings</p>
                 <h1>{{ list_name }}</h1>
             </div>
-            <a class="secondary-button" href="{{ back_url }}">Back to {{ list_name }}</a>
         </div>
 
         {% include "_list_settings_fields.html" %}
     </main>
-    <script>
-        function initializeListSettingsInteractions(root) {
-            root.querySelectorAll(".filter-field-select").forEach((select) => {
-                const form = select.closest("form");
-                const textValue = form.querySelector(".filter-text-value");
-                const valueGroups = {
-                    project_id: form.querySelector(".filter-project-value"),
-                    assigned_user_id: form.querySelector(".filter-assigned-user-value"),
-                    urgency: form.querySelector(".filter-urgency-value"),
-                };
-                const updateFilterValue = () => {
-                    const activeGroup = valueGroups[select.value];
-                    textValue.hidden = Boolean(activeGroup);
-                    const textInput = textValue.querySelector("input");
-                    if (textInput) textInput.required = !activeGroup;
-                    Object.entries(valueGroups).forEach(([key, group]) => {
-                        if (group) group.hidden = key !== select.value;
-                    });
-                };
-                select.addEventListener("change", updateFilterValue);
-                updateFilterValue();
-            });
-        }
-
-        window.initializeListSettingsInteractions = initializeListSettingsInteractions;
-        initializeListSettingsInteractions(document.querySelector("main[data-in-place-settings='list']"));
-    </script>
+    <script src="{{ url_for('static', filename='js/list-settings.js') }}" defer></script>
 </body>
 </html>

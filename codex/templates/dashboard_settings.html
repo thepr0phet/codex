@@ -7,13 +7,12 @@
 </head>
 <body>
     {% include "navigation.html" %}
-    <main class="page-shell" data-in-place-settings="dashboard">
+    <main class="page-shell">
         <div class="page-heading">
             <div>
                 <p class="eyebrow">Dashboard settings</p>
                 <h1>{{ dashboard.name }}</h1>
             </div>
-            <a class="secondary-button" href="/dashboards/{{ dashboard.id }}">Back to {{ dashboard.name }}</a>
         </div>
 
         {% include "_dashboard_settings_fields.html" %}

@@ -156,6 +156,7 @@ def update_dashboard_filters(
     user_id: str,
     dashboard_id: str,
     *,
+    name: str | None = None,
     project_ids: list[str],
     project_filter_enabled: bool = True,
     user_ids: list[str] | None = None,
@@ -165,8 +166,9 @@ def update_dashboard_filters(
     pie_group: str = "project",
     widget_metrics: dict[str, str] | None = None,
 ) -> dict[str, Any]:
-    """Save the Project, User, and time filters used by dashboard widgets."""
+    """Save dashboard identity, filters, and widget settings."""
     path = Path(data_dir) / "users" / user_id / "dashboards.json"
+    cleaned_name = _clean_name(name) if name is not None else None
     if time_range not in {"all", "7d", "30d"}:
         raise DashboardError("Time range must be all, 7d, or 30d")
     if pie_group not in {"project", "task"}:
@@ -210,6 +212,16 @@ def update_dashboard_filters(
         )
         if dashboard is None:
             raise DashboardNotFoundError(f"Dashboard {dashboard_id!r} does not exist")
+        if cleaned_name is not None:
+            if any(
+                item.get("id") != dashboard_id
+                and item["name"].casefold() == cleaned_name.casefold()
+                for item in document.get("dashboards", [])
+            ):
+                raise DashboardError(
+                    f"A dashboard named {cleaned_name!r} already exists"
+                )
+            dashboard["name"] = cleaned_name
         dashboard["project_ids"] = cleaned_project_ids
         dashboard["project_filter_enabled"] = bool(project_filter_enabled)
         dashboard["user_ids"] = cleaned_user_ids

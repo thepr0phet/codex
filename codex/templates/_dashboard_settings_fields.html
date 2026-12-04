@@ -1,48 +1,31 @@
 <div class="view-settings-stack">
-    <section class="settings-card">
-        <h3>Dashboard identity</h3>
-        <form action="/dashboards/{{ dashboard.id }}/settings" method="post" class="stacked-form">
-            <input type="hidden" name="return_to" value="{{ return_to }}">
-            <input type="hidden" name="setting" value="name">
+    <form id="dashboard-settings-form" action="/dashboards/{{ dashboard.id }}/settings/save" method="post" class="view-settings-form">
+        {% set dashboard_widget_metrics = dashboard.widget_metrics|default({}) %}
+        {% set dashboard_sections = dashboard.sections|default({}) %}
+        <input type="hidden" name="return_to" value="{{ return_to }}">
+
+        <section class="settings-card">
+            <h2>Dashboard identity</h2>
             <label>
                 Dashboard name
-                <input type="text" name="value" required maxlength="120" value="{{ dashboard.name }}">
+                <input type="text" name="dashboard_name" required maxlength="120" value="{{ dashboard.name }}">
             </label>
-            <button type="submit" class="secondary-button compact-button">Rename dashboard</button>
-        </form>
-    </section>
+        </section>
 
-    <section class="settings-card">
-        <h3>Navigation &amp; visibility</h3>
-        <div class="toggle-setting-row">
-            <div>
-                <strong>Top bar visibility</strong>
-                <p>{{ "Hidden from top bar" if dashboard_hidden_in_nav else "Visible in top bar" }}</p>
-            </div>
-            <form action="/dashboards/{{ dashboard.id }}/hide" method="post">
-                <input type="hidden" name="return_to" value="{{ return_to }}">
-                <input type="hidden" name="hidden" value="{{ 'false' if dashboard_hidden_in_nav else 'true' }}">
-                <button type="submit" class="secondary-button compact-button">
-                    {{ "Show in top bar" if dashboard_hidden_in_nav else "Hide in top bar" }}
-                </button>
-            </form>
-        </div>
-    </section>
+        <section class="settings-card">
+            <h2>Navigation and visibility</h2>
+            <label class="blinders-checkbox-row">
+                <input type="checkbox" name="visible_in_top_bar" value="true" {% if not dashboard_hidden_in_nav %}checked{% endif %}>
+                Show in the top bar
+            </label>
+        </section>
 
-    <section class="settings-card">
-        <h3>Data filters</h3>
-        <form action="/dashboards/{{ dashboard.id }}/settings" method="post" class="stacked-form">
-            {% set dashboard_widget_metrics = dashboard.widget_metrics|default({}) %}
-            {% set dashboard_sections = dashboard.sections|default({}) %}
-            <input type="hidden" name="setting" value="filters">
-            <input type="hidden" name="widget_controls" value="true">
-            <input type="hidden" name="project_filter_enabled" value="true">
-            <input type="hidden" name="user_filter_enabled" value="true">
-            <input type="hidden" name="return_to" value="{{ return_to }}">
+        <section class="settings-card">
+            <h2>Data filters</h2>
             <fieldset class="dashboard-project-filter">
                 <legend>Count points from Projects</legend>
                 {% for project in projects %}
-                <label class="toggle-setting-row">
+                <label class="blinders-checkbox-row">
                     <input type="checkbox" name="project_ids" value="{{ project.id }}"
                         {% if not dashboard.project_filter_enabled|default(false) or project.id in dashboard.project_ids|default([]) %}checked{% endif %}>
                     {{ project.name }}
@@ -53,7 +36,7 @@
             <fieldset class="dashboard-user-filter">
                 <legend>Count points from Users</legend>
                 {% for user in users %}
-                <label class="toggle-setting-row">
+                <label class="blinders-checkbox-row">
                     <input type="checkbox" name="user_ids" value="{{ user.id }}"
                         {% if not dashboard.user_filter_enabled|default(false) or user.id in dashboard.user_ids|default([]) %}checked{% endif %}>
                     {{ user.display_name }}{% if user.id == current_user_id %} (you){% endif %}
@@ -71,54 +54,50 @@
                     <option value="7d" {% if dashboard.time_range|default('all') == '7d' %}selected{% endif %}>Last 7 days</option>
                 </select>
             </label>
-            <fieldset class="dashboard-widget-settings">
-                <legend>Widget settings</legend>
-                <label>
-                    Recent Activity
-                    <select name="widget_recent">
-                        <option value="disabled" {% if dashboard_sections.get("recent", true) == false %}selected{% endif %}>Disabled</option>
-                        <option value="enabled" {% if dashboard_sections.get("recent", true) != false %}selected{% endif %}>Enabled</option>
-                    </select>
-                </label>
-                <label>
-                    Tasks
-                    <select name="widget_tasks">
-                        <option value="disabled" {% if dashboard_sections.get("tasks", true) == false %}selected{% endif %}>Disabled</option>
-                        <option value="enabled" {% if dashboard_sections.get("tasks", true) != false %}selected{% endif %}>Enabled</option>
-                    </select>
-                </label>
-                {% for key, label in [
-                    ("projects", "Points Breakdown"),
-                    ("timechart", "Points per Day"),
-                    ("pie", "Pie Chart")
-                ] %}
-                <label>
-                    {{ label }}
-                    {% if key == "pie" %}
-                    {% set legacy_metric = dashboard.pie_group|default("project") %}
-                    {% else %}
-                    {% set legacy_metric = "project" %}
-                    {% endif %}
-                    {% set metric = dashboard_widget_metrics.get(key, legacy_metric) %}
-                    <select name="widget_{{ key }}">
-                        <option value="disabled" {% if metric == "disabled" or dashboard_sections.get(key) == false %}selected{% endif %}>Disabled</option>
-                        <option value="project" {% if metric == "project" and dashboard_sections.get(key) != false %}selected{% endif %}>Count by Project</option>
-                        <option value="task" {% if metric == "task" and dashboard_sections.get(key) != false %}selected{% endif %}>Count by Task Type</option>
-                        <option value="user" {% if metric == "user" and dashboard_sections.get(key) != false %}selected{% endif %}>Count by User</option>
-                        <option value="priority" {% if metric == "priority" and dashboard_sections.get(key) != false %}selected{% endif %}>Count by Priority</option>
-                    </select>
-                </label>
-                {% endfor %}
-            </fieldset>
-            <button type="submit" class="secondary-button compact-button">Save filters</button>
-        </form>
-    </section>
+        </section>
+
+        <section class="settings-card">
+            <h2>Widget settings</h2>
+            {% for key, label in [
+                ("recent", "Recent Activity"),
+                ("tasks", "Tasks"),
+                ("projects", "Points Breakdown"),
+                ("timechart", "Points per Day"),
+                ("pie", "Pie Chart")
+            ] %}
+            <label>
+                {{ label }}
+                {% if key in ["recent", "tasks"] %}
+                <select name="widget_{{ key }}">
+                    <option value="disabled" {% if dashboard_sections.get(key, true) == false %}selected{% endif %}>Disabled</option>
+                    <option value="enabled" {% if dashboard_sections.get(key, true) != false %}selected{% endif %}>Enabled</option>
+                </select>
+                {% else %}
+                {% if key == "pie" %}
+                {% set legacy_metric = dashboard.pie_group|default("project") %}
+                {% else %}
+                {% set legacy_metric = "project" %}
+                {% endif %}
+                {% set metric = dashboard_widget_metrics.get(key, legacy_metric) %}
+                <select name="widget_{{ key }}">
+                    <option value="disabled" {% if metric == "disabled" or dashboard_sections.get(key) == false %}selected{% endif %}>Disabled</option>
+                    <option value="project" {% if metric == "project" and dashboard_sections.get(key) != false %}selected{% endif %}>Count by Project</option>
+                    <option value="task" {% if metric == "task" and dashboard_sections.get(key) != false %}selected{% endif %}>Count by Task Type</option>
+                    <option value="user" {% if metric == "user" and dashboard_sections.get(key) != false %}selected{% endif %}>Count by User</option>
+                    <option value="priority" {% if metric == "priority" and dashboard_sections.get(key) != false %}selected{% endif %}>Count by Priority</option>
+                </select>
+                {% endif %}
+            </label>
+            {% endfor %}
+        </section>
+
+    </form>
 
     <section class="settings-card settings-card-danger">
-        <h3>Delete dashboard</h3>
+        <h2>Delete dashboard</h2>
         <p>Permanently removes this dashboard and its layout.</p>
         <form action="/dashboards/{{ dashboard.id }}/delete" method="post">
-            <input type="hidden" name="return_to" value="{{ delete_return_to|default('/assets') }}">
+            <input type="hidden" name="return_to" value="{{ return_to }}">
             <button
                 type="button"
                 class="text-button danger-button"
@@ -129,4 +108,9 @@
             </button>
         </form>
     </section>
+
+    <div class="settings-form-actions">
+        <a class="secondary-button" href="{{ return_to }}">Discard and Return</a>
+        <button type="submit" form="dashboard-settings-form" class="primary-button">Save and Return</button>
+    </div>
 </div>

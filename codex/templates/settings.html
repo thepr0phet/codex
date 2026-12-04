@@ -200,71 +200,40 @@
 
                 <section class="settings-card">
                     <h3>Lists</h3>
-                    <p>All settings available in each list's &vellip; menu and dedicated list settings page.</p>
+                    <p>Open a List's settings to edit multiple options, then save or discard them together.</p>
                     {% for item in list_settings_items %}
-                    <details class="settings-item-panel">
-                        <summary>
+                    <article class="settings-item-panel">
+                        <div class="settings-item-copy">
                             <div>
                                 <strong>{{ item.list_name }}</strong>
                                 <span>{{ item.subtitle }}</span>
                             </div>
-                            <a class="secondary-button compact-button" href="{{ item.open_url }}">Open</a>
-                        </summary>
-                        <div class="settings-item-panel-body">
-                            {% set is_all_tasks = item.is_all_tasks %}
-                            {% set is_project_view = item.is_project_view %}
-                            {% set list_id = item.list_id %}
-                            {% set list_name = item.list_name %}
-                            {% set list_hidden_in_nav = item.list_hidden_in_nav %}
-                            {% set blinders_instance_enabled = item.blinders_instance_enabled %}
-                            {% set view_blinders_enabled = item.view_blinders_enabled %}
-                            {% set assignment_instance_enabled = item.assignment_instance_enabled %}
-                            {% set view_assignment_enabled = item.view_assignment_enabled %}
-                            {% set criticality_instance_enabled = item.criticality_instance_enabled %}
-                            {% set view_criticality_enabled = item.view_criticality_enabled %}
-                            {% set task_status_instance_enabled = item.task_status_instance_enabled %}
-                            {% set view_task_status_enabled = item.view_task_status_enabled %}
-                            {% set mapping_enabled = item.mapping_enabled %}
-                            {% set status_buttons_enabled = item.status_buttons_enabled %}
-                            {% set notes_enabled = item.notes_enabled %}
-                            {% set link_enabled = item.link_enabled %}
-                            {% set tags_enabled = item.tags_enabled %}
-                            {% set attributes_enabled = item.attributes_enabled %}
-                            {% set list_filter = item.list_filter %}
-                            {% set selected_project_id = item.selected_project_id %}
-                            {% set selected_assigned_user_id = item.selected_assigned_user_id %}
-                            {% set selected_urgency = item.selected_urgency %}
-                            {% set list_criticality_levels = item.list_criticality_levels %}
-                            {% set list_task_status_levels = item.list_task_status_levels %}
-                            {% set return_to = "/settings?section=lists-dashboards" %}
-                            {% set delete_return_to = "/settings?section=lists-dashboards" %}
-                            {% include "_list_settings_fields.html" %}
                         </div>
-                    </details>
+                        <div class="settings-item-actions">
+                            <a class="secondary-button compact-button" href="{{ item.open_url }}">Open</a>
+                            <a class="list-actions-link" href="/lists/{{ item.list_id }}/settings?return_to=%2Fsettings%3Fsection%3Dlists-dashboards" aria-label="Settings for {{ item.list_name }}" title="Settings">&vellip;</a>
+                        </div>
+                    </article>
                     {% endfor %}
                 </section>
 
                 <section class="settings-card">
                     <h3>Dashboards</h3>
-                    <p>All settings available in each dashboard's &vellip; menu and dedicated dashboard settings page.</p>
+                    <p>Open a Dashboard's settings to edit multiple options, then save or discard them together.</p>
                     {% if dashboard_settings_items %}
                     {% for item in dashboard_settings_items %}
-                    <details class="settings-item-panel">
-                        <summary>
+                    <article class="settings-item-panel">
+                        <div class="settings-item-copy">
                             <div>
                                 <strong>{{ item.dashboard.name }}</strong>
                                 <span>Dashboard</span>
                             </div>
-                            <a class="secondary-button compact-button" href="/dashboards/{{ item.dashboard.id }}">Open</a>
-                        </summary>
-                        <div class="settings-item-panel-body">
-                            {% set dashboard = item.dashboard %}
-                            {% set dashboard_hidden_in_nav = item.dashboard_hidden_in_nav %}
-                            {% set return_to = "/settings?section=lists-dashboards" %}
-                            {% set delete_return_to = "/settings?section=lists-dashboards" %}
-                            {% include "_dashboard_settings_fields.html" %}
                         </div>
-                    </details>
+                        <div class="settings-item-actions">
+                            <a class="secondary-button compact-button" href="/dashboards/{{ item.dashboard.id }}">Open</a>
+                            <a class="list-actions-link" href="/dashboards/{{ item.dashboard.id }}/settings?return_to=%2Fsettings%3Fsection%3Dlists-dashboards" aria-label="Settings for {{ item.dashboard.name }}" title="Settings">&vellip;</a>
+                        </div>
+                    </article>
                     {% endfor %}
                     {% else %}
                     <p class="empty-state">No dashboards created yet.</p>
