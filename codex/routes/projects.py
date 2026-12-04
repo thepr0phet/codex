@@ -9,6 +9,7 @@ from codex.services.projects import (
     delete_project,
     get_project,
     rename_project,
+    update_project_access,
 )
 from codex.services.todo_lists import TodoListError
 from codex.services.workspace import get_active_user_id
@@ -38,6 +39,27 @@ def create_project_route():
         abort(400, "Create a user before creating a project")
     try:
         create_project(data_dir, user_id, request.form.get("name", ""))
+    except ProjectError as error:
+        abort(400, str(error))
+    return redirect("/assets")
+
+
+@projects_bp.post("/projects/<project_id>/sharing")
+def update_project_sharing_route(project_id: str):
+    data_dir = request.environ["DATA_DIR"]
+    user_id = get_active_user_id(data_dir, request.remote_addr)
+    if user_id is None:
+        abort(400, "No active user")
+    try:
+        update_project_access(
+            data_dir,
+            user_id,
+            project_id,
+            everyone=request.form.get("everyone") == "true",
+            user_ids=request.form.getlist("user_ids"),
+        )
+    except ProjectNotFoundError as error:
+        abort(404, str(error))
     except ProjectError as error:
         abort(400, str(error))
     return redirect("/assets")

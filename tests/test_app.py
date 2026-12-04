@@ -1,4 +1,5 @@
 import io
+import re
 import tempfile
 import unittest
 import zipfile
@@ -30,6 +31,29 @@ class AppTestCase(unittest.TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertIn(b"Primary navigation", response.data)
+
+    def test_confirmations_use_the_in_app_dialog_not_native_popups(self):
+        repository_root = Path(__file__).resolve().parents[1]
+        source_files = [
+            *repository_root.joinpath("codex", "templates").rglob("*.html"),
+            *repository_root.joinpath("codex", "static", "js").rglob("*.js"),
+        ]
+        native_popup_call = re.compile(r"\b(?:window\.)?(?:alert|confirm|prompt)\s*\(")
+        for source_file in source_files:
+            with self.subTest(source_file=source_file.name):
+                self.assertIsNone(
+                    native_popup_call.search(source_file.read_text(encoding="utf-8"))
+                )
+
+        from codex.services.users import create_user
+
+        from codex.services.projects import create_project
+
+        user = create_user(self.app.config["DATA_DIR"], "Test User")
+        create_project(self.app.config["DATA_DIR"], user["id"], "Work")
+        response = self.client.get("/assets")
+        self.assertIn(b'id="app-confirmation"', response.data)
+        self.assertIn(b'data-confirm-message=', response.data)
 
     def test_host_only_rejects_remote_address(self):
         self.app.config["ACCESS_MODE"] = "host_only"
@@ -231,7 +255,10 @@ class AppTestCase(unittest.TestCase):
         page = self.client.get("/assets").get_data(as_text=True)
 
         self.assertIn("Delete this saved filter?", page)
-        self.assertEqual(page.count("Delete filter"), 1)
+        self.assertEqual(
+            len(re.findall(r"<button\b[^>]*>\s*Delete filter\s*</button>", page)),
+            1,
+        )
 
         response = self.client.post(f"/lists/{todo_list['id']}/delete")
 

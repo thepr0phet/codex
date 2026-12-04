@@ -32,6 +32,32 @@
                     <details class="asset-card-actions">
                         <summary>Project actions</summary>
                         <div>
+                            {% if project.is_default %}
+                            <p class="asset-default-label">Visible to Everyone</p>
+                            {% elif project.owner_user_id == active_user_id %}
+                            <form action="/projects/{{ project.id }}/sharing" method="post" class="stacked-form">
+                                <fieldset>
+                                    <legend>Who can use this project?</legend>
+                                    <label class="toggle-setting-row">
+                                        <input type="checkbox" name="everyone" value="true"
+                                            {% if project.everyone %}checked{% endif %}>
+                                        Everyone
+                                    </label>
+                                    {% for user in users %}
+                                    {% if user.id != project.owner_user_id %}
+                                    <label class="toggle-setting-row">
+                                        <input type="checkbox" name="user_ids" value="{{ user.id }}"
+                                            {% if user.id in project.user_ids %}checked{% endif %}>
+                                        {{ user.display_name }}
+                                    </label>
+                                    {% endif %}
+                                    {% endfor %}
+                                </fieldset>
+                                <button type="submit" class="text-button">Save access</button>
+                            </form>
+                            {% else %}
+                            <p>Only the project owner can change its access.</p>
+                            {% endif %}
                             {% if not project.is_default %}
                             <form action="/projects/{{ project.id }}/rename" method="post" class="inline-create">
                                 <input type="text" name="name" required maxlength="120" value="{{ project.name }}" aria-label="Project name">
@@ -40,9 +66,11 @@
                             {% endif %}
                             <form action="/projects/{{ project.id }}/delete" method="post">
                                 <button
-                                    type="submit"
+                                    type="button"
                                     class="text-button"
-                                    onclick="return confirm('{% if project.is_default %}Delete the Default project? Another project will become the default, and its tasks will be moved there.{% else %}Delete this project? Its tasks will be moved to Default.{% endif %}')">
+                                    data-confirm-message="{% if project.is_default %}Delete the Default project? Another project will become the default, and its tasks will be moved there.{% else %}Delete this project? Its tasks will be moved to Default.{% endif %}"
+                                    data-confirm-title="Delete this project?"
+                                    data-confirm-label="Delete project">
                                     Delete project
                                 </button>
                             </form>
@@ -109,9 +137,11 @@
                     </form>
                     <form action="/dashboards/{{ dashboard.id }}/delete" method="post">
                         <button
-                            type="submit"
+                            type="button"
                             class="text-button"
-                            onclick="return confirm('Delete this dashboard? This cannot be undone.')">
+                            data-confirm-message="Delete this dashboard? This cannot be undone."
+                            data-confirm-title="Delete this dashboard?"
+                            data-confirm-label="Delete dashboard">
                             Delete dashboard
                         </button>
                     </form>
@@ -208,9 +238,11 @@
                     </form>
                     <form action="/lists/{{ todo_list.id }}/delete" method="post">
                         <button
-                            type="submit"
+                            type="button"
                             class="text-button"
-                            onclick="return confirm('Delete this saved filter? Tasks will remain in All Tasks.')">
+                            data-confirm-message="Delete this saved filter? Tasks will remain in All Tasks."
+                            data-confirm-title="Delete this saved filter?"
+                            data-confirm-label="Delete filter">
                             Delete filter
                         </button>
                     </form>

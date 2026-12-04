@@ -1,4 +1,4 @@
-"""Per-user project storage."""
+"""Instance-wide project storage."""
 
 from pathlib import Path
 from typing import Any
@@ -16,7 +16,9 @@ from codex.services.task_status import (
 )
 from codex.services.users import UserNotFoundError, list_users
 from codex.storage.json_store import (
+    atomic_write_json,
     create_json_if_absent,
+    list_json_files,
     read_json,
     update_json,
 )
@@ -48,7 +50,7 @@ def _projects_path(data_dir: str | Path, user_id: str) -> Path:
         raise UserNotFoundError(f"No user exists with ID {user_id!r}")
     if not any(user["id"] == user_id for user in list_users(data_dir)):
         raise UserNotFoundError(f"No user exists with ID {user_id!r}")
-    return Path(data_dir) / "users" / user_id / "projects.json"
+    return Path(data_dir) / "projects.json"
 
 
 def _default_project() -> dict[str, Any]:
@@ -60,6 +62,12 @@ def _default_project() -> dict[str, Any]:
 
 
 def _validate(document: dict[str, Any], path: Path) -> None:
+    aliases = document.get("legacy_project_id_map", {})
+    if not isinstance(aliases, dict) or any(
+        not _is_uuid4(old_id) or not _is_uuid4(new_id)
+        for old_id, new_id in aliases.items()
+    ):
+        raise ProjectError(f"Invalid historical project map in {path}")
     projects = document.get("projects")
     if not isinstance(projects, list) or not projects:
         raise ProjectError(f"Invalid projects collection in {path}")
@@ -74,6 +82,22 @@ def _validate(document: dict[str, Any], path: Path) -> None:
             or not isinstance(project.get("name"), str)
             or not project["name"].strip()
             or type(project.get("is_default", False)) is not bool
+            or (
+                "owner_user_id" in project
+                and not _is_uuid4(project.get("owner_user_id"))
+            )
+            or (
+                "everyone" in project
+                and type(project.get("everyone")) is not bool
+            )
+            or (
+                "user_ids" in project
+                and (
+                    not isinstance(project["user_ids"], list)
+                    or not all(_is_uuid4(item) for item in project["user_ids"])
+                    or len(project["user_ids"]) != len(set(project["user_ids"]))
+                )
+            )
         ):
             raise ProjectError(f"Invalid project in {path}")
         normalized_name = project["name"].casefold()
@@ -97,29 +121,157 @@ def _validate(document: dict[str, Any], path: Path) -> None:
         raise ProjectError(f"Expected exactly one Default project in {path}")
 
 
-def _ensure_projects(data_dir: str | Path, user_id: str) -> Path:
-    path = _projects_path(data_dir, user_id)
-    create_json_if_absent(
-        path,
-        {"schema_version": 1, "projects": [_default_project()]},
-    )
-
-    def ensure_default(document: dict[str, Any]) -> dict[str, Any]:
-        projects = document.setdefault("projects", [])
-        if not any(project.get("is_default") for project in projects):
-            projects.insert(0, _default_project())
+def _legacy_projects_document(data_dir: Path, user_id: str) -> dict[str, Any]:
+    path = data_dir / "users" / user_id / "projects.json"
+    if path.is_file():
+        document = read_json(path)
         _validate(document, path)
         return document
+    return {"schema_version": 1, "projects": [_default_project()]}
 
-    update_json(path, ensure_default)
+
+def _collect_legacy_projects(data_dir: Path) -> dict[str, Any]:
+    canonical_by_name: dict[str, dict[str, Any]] = {}
+    project_id_map: dict[str, str] = {}
+    for user in list_users(data_dir):
+        user_id = user["id"]
+        for legacy_project in _legacy_projects_document(data_dir, user_id)["projects"]:
+            key = legacy_project["name"].strip().casefold()
+            project = canonical_by_name.get(key)
+            if project is None:
+                project = dict(legacy_project)
+                project.update(
+                    owner_user_id=user_id,
+                    everyone=True,
+                    user_ids=[],
+                )
+                canonical_by_name[key] = project
+            elif legacy_project.get("is_default"):
+                project["is_default"] = True
+            project_id_map[legacy_project["id"]] = project["id"]
+
+    projects = list(canonical_by_name.values())
+    if not any(project.get("is_default") for project in projects):
+        default = _default_project()
+        default.update(
+            owner_user_id=list_users(data_dir)[0]["id"],
+            everyone=True,
+            user_ids=[],
+        )
+        projects.insert(0, default)
+    default_project = next(project for project in projects if project.get("is_default"))
+    default_project["name"] = DEFAULT_PROJECT_NAME
+    return {
+        "schema_version": 1,
+        "projects": projects,
+        "pending_project_id_map": project_id_map,
+    }
+
+
+def _remap_project_values(value: Any, project_id_map: dict[str, str]) -> Any:
+    if isinstance(value, dict):
+        for key, item in list(value.items()):
+            if key in {"project_id", "default_project_id"} and isinstance(item, str):
+                value[key] = project_id_map.get(item, item)
+            elif (
+                key == "filter"
+                and isinstance(item, dict)
+                and item.get("field") == "project_id"
+                and isinstance(item.get("value"), str)
+            ):
+                item["value"] = project_id_map.get(item["value"], item["value"])
+            elif key in {"project_ids", "disabled_project_ids"} and isinstance(item, list):
+                value[key] = list(dict.fromkeys(
+                    project_id_map.get(project_id, project_id)
+                    if isinstance(project_id, str)
+                    else project_id
+                    for project_id in item
+                ))
+            else:
+                _remap_project_values(item, project_id_map)
+    elif isinstance(value, list):
+        for item in value:
+            _remap_project_values(item, project_id_map)
+    return value
+
+
+def _remap_legacy_references(data_dir: Path, project_id_map: dict[str, str]) -> None:
+    def remap_file(path: Path, *, task_store: bool = False) -> None:
+        if not path.is_file():
+            return
+
+        def remap(document: dict[str, Any]) -> dict[str, Any]:
+            _remap_project_values(document, project_id_map)
+            if task_store:
+                for schedule in document.get("recurring_schedules", []):
+                    template = schedule.get("task_template")
+                    if isinstance(template, dict):
+                        _remap_project_values(template, project_id_map)
+            return document
+
+        update_json(path, remap)
+
+    remap_file(data_dir / "settings.json")
+    remap_file(data_dir / "presets.json")
+    for user in list_users(data_dir):
+        profile_dir = data_dir / "users" / user["id"]
+        remap_file(profile_dir / "settings.json")
+        remap_file(profile_dir / "dashboards.json")
+        remap_file(profile_dir / "tasks.json", task_store=True)
+        lists_dir = profile_dir / "lists"
+        for path in list_json_files(lists_dir):
+            remap_file(path)
+
+
+def _ensure_projects(data_dir: str | Path, user_id: str) -> Path:
+    root = Path(data_dir)
+    path = _projects_path(root, user_id)
+    if not path.is_file():
+        create_json_if_absent(path, _collect_legacy_projects(root))
+    document = read_json(path)
+    pending_map = document.get("pending_project_id_map", {})
+    if pending_map:
+        if not isinstance(pending_map, dict) or not all(
+            isinstance(old_id, str)
+            and isinstance(new_id, str)
+            and _is_uuid4(old_id)
+            and _is_uuid4(new_id)
+            for old_id, new_id in pending_map.items()
+        ):
+            raise ProjectError(f"Invalid project migration map in {path}")
+        _remap_legacy_references(root, pending_map)
+
+        def finish_migration(current: dict[str, Any]) -> dict[str, Any]:
+            aliases = current.setdefault("legacy_project_id_map", {})
+            aliases.update(pending_map)
+            current.pop("pending_project_id_map", None)
+            return current
+
+        document = update_json(path, finish_migration)
+    _validate(document, path)
     return path
+
+
+def canonical_project_id(data_dir: str | Path, project_id: str) -> str:
+    """Resolve a historical per-profile project ID to its shared project ID."""
+    path = Path(data_dir) / "projects.json"
+    if not path.is_file():
+        return project_id
+    aliases = read_json(path).get("legacy_project_id_map", {})
+    return aliases.get(project_id, project_id) if isinstance(aliases, dict) else project_id
 
 
 def list_projects(data_dir: str | Path, user_id: str) -> list[dict[str, Any]]:
     path = _ensure_projects(data_dir, user_id)
     projects = read_json(path).get("projects", [])
     return sorted(
-        (dict(project) for project in projects),
+        (
+            dict(project)
+            for project in projects
+            if project.get("everyone", True)
+            or project.get("owner_user_id") == user_id
+            or user_id in project.get("user_ids", [])
+        ),
         key=lambda project: (not project.get("is_default", False), project["name"].casefold()),
     )
 
@@ -173,6 +325,9 @@ def create_project(
             "id": str(uuid4()),
             "name": cleaned_name,
             "is_default": False,
+            "owner_user_id": user_id,
+            "everyone": False,
+            "user_ids": [],
         }
         projects.append(project)
         _validate(document, path)
@@ -204,6 +359,8 @@ def rename_project(
         )
         if project is None:
             raise ProjectNotFoundError(f"No project exists with ID {project_id!r}")
+        if project.get("owner_user_id") != user_id:
+            raise ProjectError("Only the project owner can rename this project")
         if project.get("is_default"):
             raise ProjectError("The Default project cannot be renamed")
         if any(
@@ -219,6 +376,48 @@ def rename_project(
 
     update_json(path, rename)
     return renamed
+
+
+def update_project_access(
+    data_dir: str | Path,
+    user_id: str,
+    project_id: str,
+    *,
+    everyone: bool,
+    user_ids: list[str],
+) -> dict[str, Any]:
+    if type(everyone) is not bool:
+        raise ProjectError("Project access must specify Everyone or selected users")
+    valid_user_ids = {user["id"] for user in list_users(data_dir)}
+    cleaned_user_ids = list(dict.fromkeys(
+        selected_id
+        for selected_id in user_ids
+        if isinstance(selected_id, str) and selected_id in valid_user_ids
+    ))
+    if len(cleaned_user_ids) != len(user_ids):
+        raise ProjectError("One or more selected users do not exist")
+    path = _ensure_projects(data_dir, user_id)
+    updated: dict[str, Any] = {}
+
+    def apply(document: dict[str, Any]) -> dict[str, Any]:
+        project = next(
+            (item for item in document["projects"] if item["id"] == project_id),
+            None,
+        )
+        if project is None:
+            raise ProjectNotFoundError(f"No project exists with ID {project_id!r}")
+        if project.get("owner_user_id") != user_id:
+            raise ProjectError("Only the project owner can change project access")
+        project["everyone"] = everyone
+        project["user_ids"] = [] if everyone else [
+            selected_id for selected_id in cleaned_user_ids if selected_id != user_id
+        ]
+        _validate(document, path)
+        updated.update(project)
+        return document
+
+    update_json(path, apply)
+    return updated
 
 
 def get_effective_criticality_levels(
@@ -297,6 +496,8 @@ def update_project_criticality_levels(
         )
         if project is None:
             raise ProjectNotFoundError(f"No project exists with ID {project_id!r}")
+        if project.get("owner_user_id") != user_id:
+            raise ProjectError("Only the project owner can change project settings")
         if normalized is None:
             project.pop("criticality_levels", None)
         else:
@@ -362,6 +563,8 @@ def update_project_task_status_levels(
         )
         if project is None:
             raise ProjectNotFoundError(f"No project exists with ID {project_id!r}")
+        if project.get("owner_user_id") != user_id:
+            raise ProjectError("Only the project owner can change project settings")
         if normalized is None:
             project.pop("task_status_levels", None)
         else:
@@ -377,6 +580,8 @@ def update_project_task_status_levels(
 def delete_project(data_dir: str | Path, user_id: str, project_id: str) -> None:
     path = _ensure_projects(data_dir, user_id)
     project = get_project(data_dir, user_id, project_id)
+    if project.get("owner_user_id") != user_id:
+        raise ProjectError("Only the project owner can delete this project")
     if project.get("is_default"):
         replacement = next(
             (
@@ -403,42 +608,58 @@ def delete_project(data_dir: str | Path, user_id: str, project_id: str) -> None:
         project_id,
         default_project_id if project.get("is_default") else "",
     )
-    reassign_project_tasks(
-        data_dir,
-        user_id,
-        project_id,
-        default_project_id,
-    )
-    for todo_list in list_lists(data_dir, user_id):
-        filter_rule = todo_list.get("filter", {})
-        reassign_filter = (
-            filter_rule.get("field") == "project_id"
-            and filter_rule.get("value") == project_id
+    for user in list_users(data_dir):
+        project_user_id = user["id"]
+        reassign_project_tasks(
+            data_dir,
+            project_user_id,
+            project_id,
+            default_project_id,
         )
-        reassign_default = todo_list.get("default_project_id") == project_id
-        if reassign_filter or reassign_default:
-            def reassign_project_defaults(
+        for todo_list in list_lists(data_dir, project_user_id):
+            filter_rule = todo_list.get("filter", {})
+            reassign_filter = (
+                filter_rule.get("field") == "project_id"
+                and filter_rule.get("value") == project_id
+            )
+            reassign_default = todo_list.get("default_project_id") == project_id
+            if reassign_filter or reassign_default:
+                def reassign_project_defaults(
+                    document: dict[str, Any],
+                ) -> dict[str, Any]:
+                    current_filter = document.get("filter", {})
+                    if (
+                        current_filter.get("field") == "project_id"
+                        and current_filter.get("value") == project_id
+                    ):
+                        document["filter"] = {
+                            **current_filter,
+                            "value": default_project_id,
+                        }
+                    if document.get("default_project_id") == project_id:
+                        document["default_project_id"] = default_project_id
+                    return document
+
+                update_list_document(
+                    data_dir,
+                    project_user_id,
+                    todo_list["id"],
+                    reassign_project_defaults,
+                )
+        dashboards_path = Path(data_dir) / "users" / project_user_id / "dashboards.json"
+        if dashboards_path.is_file():
+            def reassign_dashboard_projects(
                 document: dict[str, Any],
             ) -> dict[str, Any]:
-                current_filter = document.get("filter", {})
-                if (
-                    current_filter.get("field") == "project_id"
-                    and current_filter.get("value") == project_id
-                ):
-                    document["filter"] = {
-                        **current_filter,
-                        "value": default_project_id,
-                    }
-                if document.get("default_project_id") == project_id:
-                    document["default_project_id"] = default_project_id
+                for dashboard in document.get("dashboards", []):
+                    dashboard["project_ids"] = [
+                        default_project_id if item == project_id and project.get("is_default") else item
+                        for item in dashboard.get("project_ids", [])
+                        if item != project_id or project.get("is_default")
+                    ]
                 return document
 
-            update_list_document(
-                data_dir,
-                user_id,
-                todo_list["id"],
-                reassign_project_defaults,
-            )
+            update_json(dashboards_path, reassign_dashboard_projects)
 
     def delete(document: dict[str, Any]) -> dict[str, Any]:
         project = next(

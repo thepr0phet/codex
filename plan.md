@@ -162,7 +162,7 @@ When logging, the user picks the preset, then chooses a variant if the preset de
 - Existing presets migrate to schema version 5, dropping legacy task folders and `section` in favor of `project_id` (defaulting migrated presets to **Default**).
 - Settings can edit existing presets without changing their IDs.
 - Edit or remove any time. Past log entries keep their recorded points.
-- Presets are shared by all users on the instance (if a preset references a project ID not present in the active user's Projects, it falls back under **Default**).
+- Presets are shared by all users on the instance and use the instance-wide Projects catalog; a missing project reference falls back under **Default**.
 
 ### 5.5 Automatic matching
 
@@ -243,6 +243,7 @@ A widget-based system, similar in spirit to Splunk dashboards but without querie
 - Users can create, hide, rename, and delete their dashboards from the dashboard directory, from each dashboard's `⋮` menu and dedicated settings page, or from **Settings → Lists and Dashboards**. Deletion requires confirmation.
 - The widget library is extensible: adding a new widget should not require changes to the dashboard engine.
 - User filters can be enabled per dashboard to limit every widget and total to selected profiles; they combine with Project and time filters. The current profile is labeled **(you)**, and the new filter is off by default to preserve existing dashboards.
+- The Tasks widget shows to-do tasks from the dashboard's selected profiles and Projects; each task remains owned by its original profile.
 
 ### 6.2 Data source
 
@@ -260,6 +261,7 @@ A widget-based system, similar in spirit to Splunk dashboards but without querie
 - Each chart widget can be Disabled or configured to count by Project, Task Type, User, or Priority
 - Widgets can be dragged to reorder without changing their dimensions; each Dashboard saves its order
 - Recent log entries (table); this widget can be disabled, and its entries become an internal scroll list when the widget reaches twice its default minimum height
+- Tasks (list); enabled by default and configurable from the dashboard's `⋮` menu
 
 ---
 
@@ -269,9 +271,9 @@ A widget-based system, similar in spirit to Splunk dashboards but without querie
 
 Each task is a row, like a spreadsheet. To keep rows aligned and compact, the task name, **Blinders** checkbox, and (when enabled) **Criticality** control stay in the left task column; the Project label and (when enabled) Assignee control occupy fixed-width, right-aligned metadata columns, so those values line up across tasks. Long task names truncate with an ellipsis while retaining the full name in the heading's accessible text/title. The current-mapping preset dropdown sits directly to the left of the status controls, and task rows use tight vertical padding and list gaps.
 
-Tasks are stored once per user in the canonical All Tasks collection. All Tasks is the complete collection, not a copy of tasks in other lists. Each user starts with a **Default** project, and every task has a required project ID; users can create additional projects such as Housekeeping, Work, and Finances.
+Tasks are stored once per user in the canonical All Tasks collection. All Tasks is the complete collection, not a copy of tasks in other lists. Projects are an instance-wide catalog shared by all profiles; every task has a required project ID, and the instance has a **Default** project. A new Project belongs only to its creator until its owner shares it with selected profiles or Everyone. Existing Projects are migrated into the shared catalog and made available to Everyone. Project ownership controls who can rename, delete, or change sharing.
 
-Lists are saved filters over All Tasks, stored per user as `lists/<list-id>.json`. A list has an immutable UUIDv4 ID and a non-empty name that is unique case-insensitively for that user. A task may appear in All Tasks and any number of Lists without being copied. Creating a task from a filtered List applies that List's filter. Existing per-list task membership migrates to tags, preserving the old views.
+Lists are saved filters over All Tasks, stored per user as `lists/<list-id>.json`. A list has an immutable UUIDv4 ID and a non-empty name that is unique case-insensitively for that user. A task may appear in All Tasks and any number of Lists without being copied. Creating a task from a filtered List applies that List's filter. Lists can show tasks from the active profile, selected profiles, or all profiles; edits still update the task in its owning profile. Existing per-list task membership migrates to tags, preserving the old views.
 
 Each task has an immutable UUIDv4 ID and the following initial fields: `task_name`, `project_id`, `assigned_user_id`, `urgency`, `status`, `blinders`, `notes`, `link`, tags, and custom attributes. Project defaults to the user's Default project. `assigned_user_id` defaults to `""` (Unassigned). Urgency (exposed in the UI as **Criticality** when enabled) values are `low`, `medium`, `high`, and `critical` (default `low`). Status defaults to `na`; instance-level intermediate statuses are configurable and Projects can override their names, order, and colors. Status colors include gray, blue, amber, red, green, purple, teal, orange, pink, and indigo. N/A remains required, while Completed and Rejected are fixed terminal states. Custom intermediate states do not complete/reject tasks or create task outcomes. Tasks may have a future `available_at` time so they remain hidden until scheduled. Blinders defaults to false; notes and link default to empty strings. Tags and custom attributes are retained but hidden/disabled by default, and can be enabled in the All Tasks or individual List settings.
 
@@ -316,6 +318,7 @@ Users can add, remove, and rename columns and options. Column types: text, numbe
 ### 7.5 Multiple lists
 
 - Unlimited saved Lists filter the canonical All Tasks collection by project, tags, task fields, statuses, or custom attributes. A saved List can filter `assigned_user_id` by equality to one selected user profile, showing only tasks assigned to that user.
+- All Tasks and saved Lists can select the active profile, specific profiles, or all profiles as task sources. Combined views preserve task ownership, and changes apply to the profile that owns each task.
 - Each saved List can be renamed, choose the project assigned to new tasks created from that view, enable or disable point mapping, configure status controls/notes/link/tags/attributes, toggle top-bar visibility, and toggle Blinders.
 - All Tasks supports per-view toggles (top-bar visibility, Blinders, preset mapping, status control style, notes, link, tags, and custom attributes) stored in the user's `settings.json`, without overriding individual saved Lists.
 - Every List (including All Tasks) and Dashboard has its own dedicated settings page, a synced `⋮` menu, and can also be configured from **Settings → Lists and Dashboards**.
@@ -409,6 +412,7 @@ The visual design of the wizard and the settings page is worked out with the imp
 - **Phone setup:** an Android browser app (such as Sept) is set to open the host's address automatically, so it works as a standalone to-do app. How the phone reaches the host is outside the scope of CODEX, which serves plain HTTP and makes no assumptions about the network.
 - **No PWA install in v1.** PWA install and service workers need HTTPS, which the app does not provide. The dedicated browser app replaces that need.
 - Sound and animation work on mobile browsers, but the first tap may be required to allow audio.
+- Confirmation prompts must be accessible in-app dialogs, not browser-native `alert()`, `confirm()`, or `prompt()` dialogs; kiosk and embedded browsers may suppress native popups.
 
 ---
 

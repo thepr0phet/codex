@@ -26,9 +26,11 @@
                 </form>
                 <form action="/dashboards/{{ dashboard.id }}/delete" method="post">
                     <button
-                        type="submit"
+                        type="button"
                         class="text-button"
-                        onclick="return confirm('Delete this dashboard? This cannot be undone.')">
+                        data-confirm-message="Delete this dashboard? This cannot be undone."
+                        data-confirm-title="Delete this dashboard?"
+                        data-confirm-label="Delete dashboard">
                         Delete dashboard
                     </button>
                 </form>

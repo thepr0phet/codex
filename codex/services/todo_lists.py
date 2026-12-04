@@ -810,6 +810,8 @@ def create_list(
                 "id": list_id,
                 "name": cleaned_name,
                 "filter": filter_rule,
+                "task_user_filter_enabled": True,
+                "task_user_ids": [user_id],
                 "default_project_id": default_project_id,
                 "default_assigned_user_id": (
                     value if field == "assigned_user_id" else ""
@@ -862,6 +864,10 @@ def get_list(data_dir: str | Path, user_id: str, list_id: str) -> dict[str, Any]
             "link_enabled": settings["all_tasks_link_enabled"],
             "tags_enabled": settings["all_tasks_tags_enabled"],
             "attributes_enabled": settings["all_tasks_attributes_enabled"],
+            "task_user_filter_enabled": settings[
+                "all_tasks_task_user_filter_enabled"
+            ],
+            "task_user_ids": settings["all_tasks_task_user_ids"],
         }
         return _task_view(document, _read_tasks_document(root, user_id), list_id)
     if not _is_uuid4(list_id):
@@ -869,7 +875,107 @@ def get_list(data_dir: str | Path, user_id: str, list_id: str) -> dict[str, Any]
     _ensure_task_model(root, user_id)
     lists_dir = _user_lists_dir(root, user_id)
     document = _read_list(lists_dir / f"{list_id}.json", list_id)
-    return _task_view(document, _read_tasks_document(root, user_id), list_id)
+    view = _task_view(document, _read_tasks_document(root, user_id), list_id)
+    view.setdefault("task_user_filter_enabled", True)
+    view.setdefault("task_user_ids", [user_id])
+    return view
+
+
+def get_list_across_users(
+    data_dir: str | Path,
+    user_id: str,
+    list_id: str,
+    *,
+    task_user_ids: list[str] | None = None,
+    task_user_filter_enabled: bool | None = None,
+) -> dict[str, Any]:
+    """Return a user's saved view over the task collections of all profiles."""
+    root = Path(data_dir)
+    view = get_list(root, user_id, list_id)
+    combined_tasks: list[dict[str, Any]] = []
+    combined_pending: dict[str, dict[str, Any]] = {}
+    selected_task_users = set(
+        view.get("task_user_ids", [user_id])
+        if task_user_ids is None
+        else task_user_ids
+    )
+    filter_task_users = (
+        view.get("task_user_filter_enabled", True)
+        if task_user_filter_enabled is None
+        else task_user_filter_enabled
+    )
+    for task_owner in list_users(root):
+        task_owner_id = task_owner["id"]
+        if filter_task_users and task_owner_id not in selected_task_users:
+            continue
+        owner_view = _task_view(
+            view,
+            _read_tasks_document(root, task_owner_id),
+            list_id,
+        )
+        for task in owner_view["tasks"]:
+            try:
+                get_project(root, user_id, task.get("project_id", ""))
+            except ProjectError:
+                continue
+            task["_task_store_user_id"] = task_owner_id
+            combined_tasks.append(task)
+        combined_pending.update(owner_view.get("pending_completions", {}))
+
+    task_ids = {task["id"] for task in combined_tasks}
+    view["tasks"] = combined_tasks
+    view["pending_completions"] = {
+        task_id: pending
+        for task_id, pending in combined_pending.items()
+        if task_id in task_ids
+    }
+    return view
+
+
+def list_tasks_across_users(
+    data_dir: str | Path,
+    user_id: str,
+    list_id: str,
+    *,
+    task_user_ids: list[str] | None = None,
+    task_user_filter_enabled: bool | None = None,
+) -> list[dict[str, Any]]:
+    """Return all selected profiles' tasks in configured status and priority order."""
+    document = get_list_across_users(
+        data_dir,
+        user_id,
+        list_id,
+        task_user_ids=task_user_ids,
+        task_user_filter_enabled=task_user_filter_enabled,
+    )
+    rank_maps: dict[str, dict[str, int]] = {}
+    status_rank_maps: dict[str, dict[str, int]] = {}
+
+    def task_sort_key(task: dict[str, Any]) -> tuple[int, int, str]:
+        project_id = task.get("project_id", "")
+        if project_id not in rank_maps:
+            rank_maps[project_id] = criticality_rank_map(
+                get_effective_criticality_levels(data_dir, user_id, project_id)
+            )
+        if project_id not in status_rank_maps:
+            status_levels = get_effective_task_status_levels(
+                data_dir,
+                user_id,
+                project_id,
+            )
+            status_rank_maps[project_id] = {
+                level["key"]: index for index, level in enumerate(status_levels)
+            }
+        return (
+            status_rank_maps[project_id].get(
+                task["status"],
+                len(status_rank_maps[project_id]),
+            ),
+            rank_maps[project_id].get(task["urgency"], len(rank_maps[project_id])),
+            task["task_name"].casefold(),
+        )
+
+    return sorted(document["tasks"], key=task_sort_key)
 
 
 def rename_list(

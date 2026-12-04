@@ -58,21 +58,22 @@
                                 {% else %}
                                 <p>No users are available.</p>
                                 {% endfor %}
-                                <small>Unselected users are excluded. Selecting none counts no points.</small>
+                                <small>Unselected profiles are excluded from points and tasks. Selecting none includes neither.</small>
                             </fieldset>
                             <strong>Widget settings</strong>
                             {% for key, label in [
                                 ("recent", "Recent Activity"),
+                                ("tasks", "Tasks"),
                                 ("projects", "Points Breakdown"),
                                 ("timechart", "Points per Day"),
                                 ("pie", "Pie Chart")
                             ] %}
                             <label>
                                 {{ label }}
-                                {% if key == "recent" %}
-                                <select name="widget_recent">
-                                    <option value="disabled" {% if dashboard_sections.recent == false %}selected{% endif %}>Disabled</option>
-                                    <option value="enabled" {% if dashboard_sections.recent != false %}selected{% endif %}>Enabled</option>
+                                {% if key in ["recent", "tasks"] %}
+                                <select name="widget_{{ key }}">
+                                    <option value="disabled" {% if dashboard_sections[key] == false %}selected{% endif %}>Disabled</option>
+                                    <option value="enabled" {% if dashboard_sections[key] != false %}selected{% endif %}>Enabled</option>
                                 </select>
                                 {% else %}
                                 <select name="widget_{{ key }}">
@@ -89,9 +90,11 @@
                         </form>
                         <form action="/dashboards/{{ dashboard_id }}/delete" method="post">
                             <button
-                                type="submit"
+                                type="button"
                                 class="text-button"
-                                onclick="return confirm('Delete this dashboard? This cannot be undone.')">
+                                data-confirm-message="Delete this dashboard? This cannot be undone."
+                                data-confirm-title="Delete this dashboard?"
+                                data-confirm-label="Delete dashboard">
                                 Delete dashboard
                             </button>
                         </form>
@@ -124,6 +127,30 @@
                     </table>
                     {% else %}
                     <p>No entries in this dashboard's filters.</p>
+                    {% endif %}
+                </div>
+            </article>
+            {% elif widget_key == "tasks" and dashboard_sections.tasks %}
+            <article class="widget-card dashboard-widget dashboard-widget-recent" data-widget-id="tasks" draggable="true">
+                <h2>Tasks</h2>
+                <div class="dashboard-recent-list">
+                    {% if dashboard_data.tasks %}
+                    <table class="dashboard-recent-table">
+                        <thead><tr><th>Task</th><th>Project</th><th>Profile</th><th>Assignee</th><th>Status</th></tr></thead>
+                        <tbody>
+                        {% for task in dashboard_data.tasks %}
+                        <tr>
+                            <td>{{ task.task_name }}</td>
+                            <td>{{ task.project_name }}</td>
+                            <td>{{ task.task_profile_name }}</td>
+                            <td>{{ task.assigned_user_name if task.assigned_user_id else "Unassigned" }}</td>
+                            <td>{{ task.status.replace("_", " ").title() }}</td>
+                        </tr>
+                        {% endfor %}
+                        </tbody>
+                    </table>
+                    {% else %}
+                    <p>No tasks in this dashboard's profile and Project filters.</p>
                     {% endif %}
                 </div>
             </article>

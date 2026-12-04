@@ -2875,7 +2875,7 @@ body {
     color: #235d2d;
 }
 
-.task-reject-overlay {
+.confirmation-overlay {
     position: fixed;
     inset: 0;
     z-index: 100;
@@ -2885,11 +2885,11 @@ body {
     background: rgba(24, 33, 43, 0.6);
 }
 
-.task-reject-overlay[hidden] {
+.confirmation-overlay[hidden] {
     display: none;
 }
 
-.task-reject-dialog {
+.confirmation-dialog {
     width: min(100%, 420px);
     border-radius: 12px;
     background: #fff;
@@ -2897,23 +2897,23 @@ body {
     padding: 24px;
 }
 
-.task-reject-dialog h2 {
+.confirmation-dialog h2 {
     margin: 0;
     font-size: 1.15rem;
 }
 
-.task-reject-dialog p {
+.confirmation-dialog p {
     margin: 12px 0 20px;
     color: #526274;
 }
 
-.task-reject-actions {
+.confirmation-actions {
     display: flex;
     justify-content: flex-end;
     gap: 8px;
 }
 
-.task-reject-actions button {
+.confirmation-actions button {
     min-width: 100px;
 }
 

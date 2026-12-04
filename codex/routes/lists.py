@@ -35,7 +35,9 @@ from codex.services.todo_lists import (
     create_list,
     delete_list,
     get_list,
+    get_list_across_users,
     list_tasks,
+    list_tasks_across_users,
     rename_list,
     update_list_document,
     update_task,
@@ -44,6 +46,7 @@ from codex.services.todo_lists import (
 from codex.services.task_schedules import (
     TaskScheduleError,
     create_recurring_task_schedule,
+    find_recurring_schedule_owner,
     normalize_recurrence_pattern,
     parse_schedule_at,
     stop_recurring_task_schedule,
@@ -58,6 +61,7 @@ from codex.services.workspace import (
     get_scoped_feature_settings,
     is_scoped_feature_enabled_for_task,
     set_all_tasks_view_setting,
+    set_all_tasks_task_users,
     set_profile_visibility,
     set_scoped_feature_scope_enabled,
 )
@@ -121,6 +125,23 @@ def _safe_return_to(default: str) -> str:
     ):
         return default
     return candidate
+
+
+def _task_from_shared_view(
+    data_dir: str,
+    user_id: str,
+    list_id: str,
+    task_id: str,
+) -> tuple[str, dict[str, Any]]:
+    view = get_list_across_users(data_dir, user_id, list_id)
+    matches = [
+        task for task in view["tasks"]
+        if task["id"] == task_id
+    ]
+    if len(matches) != 1:
+        raise TaskNotFoundError(f"No task exists with ID {task_id!r}")
+    task = matches[0]
+    return task["_task_store_user_id"], task
 
 
 def _display_task(
@@ -235,9 +256,10 @@ def _display_task(
             and task.get("mapping_enabled", True)
             and mapped_preset is not None
         ),
-        "pending_completion": list_document.get(
-            "pending_completions", {}
-        ).get(task["id"]),
+        "pending_completion": task.get(
+            "pending_completion",
+            list_document.get("pending_completions", {}).get(task["id"]),
+        ),
         "list_mapping_enabled": list_document.get("mapping_enabled", True),
         "status_buttons_enabled": list_document.get("status_buttons_enabled", True),
         "notes_enabled": list_document.get("notes_enabled", False),
@@ -256,6 +278,10 @@ def _display_task(
             (users_by_id or {}).get(assigned_user_id, "Unassigned")
             if assigned_user_id
             else "Unassigned"
+        ),
+        "task_store_user_name": (users_by_id or {}).get(
+            task.get("_task_store_user_id", ""),
+            "",
         ),
         "criticality_levels": task_levels,
         "criticality_color": matched_level["color"] if matched_level else "neutral",
@@ -545,8 +571,14 @@ def stop_recurring_schedule_route(list_id: str, schedule_id: str):
     if user_id is None:
         abort(400, "No active user")
     try:
-        get_list(data_dir, user_id, list_id)
-        stop_recurring_task_schedule(data_dir, user_id, schedule_id)
+        task_owner_id = find_recurring_schedule_owner(data_dir, schedule_id)
+        stop_recurring_task_schedule(
+            data_dir,
+            task_owner_id,
+            schedule_id,
+        )
+    except TaskScheduleError as error:
+        abort(404, str(error))
     except TodoListNotFoundError as error:
         abort(404, str(error))
     except TodoListError as error:
@@ -563,13 +595,12 @@ def update_task_status_route(list_id: str, task_id: str):
     if user_id is None:
         abort(400, "No active user")
     try:
-        task_document = get_list(data_dir, user_id, list_id)
-        task = next(
-            (item for item in task_document["tasks"] if item["id"] == task_id),
-            None,
+        task_owner_id, task = _task_from_shared_view(
+            data_dir,
+            user_id,
+            list_id,
+            task_id,
         )
-        if task is None:
-            raise TaskNotFoundError(f"No task exists with ID {task_id!r}")
         status_settings = get_instance_settings(data_dir)["task_status"]
         if not is_scoped_feature_enabled_for_task(
             status_settings,
@@ -581,8 +612,8 @@ def update_task_status_route(list_id: str, task_id: str):
         undo_window_seconds = get_instance_settings(data_dir)["undo_window_seconds"]
         result = set_task_status(
             data_dir,
-            user_id,
-            list_id,
+            task_owner_id,
+            ALL_TASKS_ID,
             task_id,
             request.form.get("status_button") or request.form.get("status", ""),
             variant_id=request.form.get("variant_id", ""),
@@ -626,10 +657,12 @@ def _update_task_scoped_feature(
     return_project_id = request.form.get("return_project_id", "").strip()
     return_to_blinders = request.form.get("return_to_blinders") == "true"
     try:
-        todo_list = get_list(data_dir, user_id, list_id)
-        task = next((item for item in todo_list["tasks"] if item["id"] == task_id), None)
-        if task is None:
-            raise TaskNotFoundError(f"No task exists with ID {task_id!r}")
+        task_owner_id, task = _task_from_shared_view(
+            data_dir,
+            user_id,
+            list_id,
+            task_id,
+        )
         if return_to_blinders:
             if task.get("project_id", "") in feature_settings["disabled_project_ids"]:
                 abort(400, f"{disabled_label} is disabled for this project")
@@ -642,8 +675,8 @@ def _update_task_scoped_feature(
             abort(400, f"{disabled_label} is disabled for this list or project")
         update_task(
             data_dir,
-            user_id,
-            list_id,
+            task_owner_id,
+            ALL_TASKS_ID,
             task_id,
             **changes,
         )
@@ -710,7 +743,7 @@ def update_list_mapping_route(list_id: str):
     presets = list_presets(data_dir) if mapping_enabled else []
     min_score = get_instance_settings(data_dir)["matcher_min_score"]
     try:
-        todo_list = get_list(data_dir, user_id, list_id)
+        todo_list = get_list_across_users(data_dir, user_id, list_id)
         if mapping_enabled:
             for task in todo_list["tasks"]:
                 if task.get("preset_id") or not task.get("mapping_enabled", True):
@@ -721,8 +754,8 @@ def update_list_mapping_route(list_id: str):
                 if suggested_preset:
                     update_task(
                         data_dir,
-                        user_id,
-                        list_id,
+                        task["_task_store_user_id"],
+                        ALL_TASKS_ID,
                         task["id"],
                         preset_id=suggested_preset["id"],
                     )
@@ -752,6 +785,50 @@ def update_list_settings_route(list_id: str):
         abort(400, "No active user")
     setting = request.form.get("setting", "")
     raw_value = request.form.get("value", "").strip()
+    if setting == "task_users":
+        scope = request.form.get("task_user_scope", "selected")
+        if scope not in {"all", "selected"}:
+            abort(400, "Task user scope must be all or selected")
+        task_user_ids = request.form.getlist("task_user_ids")
+        valid_user_ids = {user["id"] for user in list_users(data_dir)}
+        if any(user_id_value not in valid_user_ids for user_id_value in task_user_ids):
+            abort(400, "One or more selected users do not exist")
+        cleaned_user_ids = list(dict.fromkeys(task_user_ids))
+        try:
+            if list_id == ALL_TASKS_ID:
+                set_all_tasks_task_users(
+                    data_dir,
+                    user_id,
+                    filter_enabled=scope == "selected",
+                    user_ids=cleaned_user_ids,
+                )
+            else:
+                get_list(data_dir, user_id, list_id)
+                update_list_document(
+                    data_dir,
+                    user_id,
+                    list_id,
+                    lambda document: {
+                        **document,
+                        "task_user_filter_enabled": scope == "selected",
+                        "task_user_ids": cleaned_user_ids,
+                    },
+                )
+        except TodoListNotFoundError as error:
+            abort(404, str(error))
+        except ValueError as error:
+            abort(400, str(error))
+        if list_id == ALL_TASKS_ID:
+            return redirect(
+                _safe_return_to(
+                    _all_tasks_return_location(
+                        data_dir,
+                        user_id,
+                        request.form.get("return_project_id", "").strip(),
+                    )
+                )
+            )
+        return redirect(_safe_return_to(f"/lists/{list_id}"))
     if setting == "name":
         try:
             rename_list(data_dir, user_id, list_id, raw_value)
@@ -994,7 +1071,19 @@ def update_task_mapping_route(list_id: str, task_id: str):
             abort(400, "Selected preset does not exist")
         changes = {"preset_id": preset_id}
     try:
-        update_task(data_dir, user_id, list_id, task_id, **changes)
+        task_owner_id, _ = _task_from_shared_view(
+            data_dir,
+            user_id,
+            list_id,
+            task_id,
+        )
+        update_task(
+            data_dir,
+            task_owner_id,
+            ALL_TASKS_ID,
+            task_id,
+            **changes,
+        )
     except (TodoListNotFoundError, TaskNotFoundError) as error:
         abort(404, str(error))
     except TodoListError as error:
@@ -1040,7 +1129,19 @@ def update_task_details_route(list_id: str, task_id: str):
     if not changes:
         abort(400, "No task details were provided")
     try:
-        update_task(data_dir, user_id, list_id, task_id, **changes)
+        task_owner_id, _ = _task_from_shared_view(
+            data_dir,
+            user_id,
+            list_id,
+            task_id,
+        )
+        update_task(
+            data_dir,
+            task_owner_id,
+            ALL_TASKS_ID,
+            task_id,
+            **changes,
+        )
     except (TodoListNotFoundError, TaskNotFoundError) as error:
         abort(404, str(error))
     except TodoListError as error:
@@ -1062,7 +1163,18 @@ def undo_task_completion_route(list_id: str, task_id: str):
     if user_id is None:
         abort(400, "No active user")
     try:
-        undo_task_completion(data_dir, user_id, list_id, task_id)
+        task_owner_id, _ = _task_from_shared_view(
+            data_dir,
+            user_id,
+            list_id,
+            task_id,
+        )
+        undo_task_completion(
+            data_dir,
+            task_owner_id,
+            ALL_TASKS_ID,
+            task_id,
+        )
     except (TodoListNotFoundError, TaskNotFoundError) as error:
         abort(404, str(error))
     except (CompletionError, TodoListError) as error:
@@ -1376,9 +1488,15 @@ def _all_tasks_view_context(
         "is_project_view": is_project_view,
         "list_hidden_in_nav": visibility["hidden_all_tasks"],
         "projects": projects,
+        "users": list_users(data_dir),
+        "current_user_id": user_id,
         "selected_project_id": selected_project_id,
         "selected_assigned_user_id": "",
         "selected_urgency": "",
+        "task_user_filter_enabled": task_document.get(
+            "task_user_filter_enabled", True
+        ),
+        "task_user_ids": task_document.get("task_user_ids", [user_id] if user_id else []),
         "mapping_enabled": task_document.get("mapping_enabled", True),
         "status_buttons_enabled": task_document.get("status_buttons_enabled", True),
         "notes_enabled": task_document.get("notes_enabled", False),
@@ -1471,6 +1589,10 @@ def list_settings_page(list_id: str):
         attributes_enabled=todo_list.get("attributes_enabled", False),
         list_filter=todo_list.get("filter", {}),
         projects=projects,
+        users=list_users(data_dir),
+        current_user_id=user_id,
+        task_user_filter_enabled=todo_list.get("task_user_filter_enabled", True),
+        task_user_ids=todo_list.get("task_user_ids", [user_id]),
         selected_project_id=selected_project_id,
         selected_assigned_user_id=todo_list.get("default_assigned_user_id", ""),
         selected_urgency=todo_list.get("default_urgency", ""),
@@ -1492,7 +1614,7 @@ def all_tasks():
     project_names = {project["id"]: project["name"] for project in ctx["projects"]}
     users_by_id = {user["id"]: user["display_name"] for user in list_users(data_dir)}
     ordered_tasks = (
-        list_tasks(data_dir, user_id, ALL_TASKS_ID)
+        list_tasks_across_users(data_dir, user_id, ALL_TASKS_ID)
         if user_id
         else ctx["task_document"]["tasks"]
     )
@@ -1541,7 +1663,7 @@ def list_detail(list_id: str):
     task_status_settings = instance_settings["task_status"]
     visibility = get_profile_settings(data_dir, user_id)
     try:
-        todo_list = get_list(data_dir, user_id, list_id)
+        todo_list = get_list_across_users(data_dir, user_id, list_id)
     except TodoListNotFoundError as error:
         abort(404, str(error))
     presets = list_presets(data_dir)
@@ -1579,6 +1701,8 @@ def list_detail(list_id: str):
         ),
         filter_criticality_levels=list_known_criticality_levels(data_dir, user_id),
         project_criticality_map=project_criticality,
+        users=list_users(data_dir),
+        current_user_id=user_id,
         list_name=todo_list["name"],
         list_id=todo_list["id"],
         list_hidden_in_nav=todo_list["id"] in visibility["hidden_lists"],
@@ -1608,7 +1732,7 @@ def list_detail(list_id: str):
                 users_by_id=users_by_id,
                 min_match_score=min_score,
             )
-            for task in list_tasks(data_dir, user_id, list_id)
+            for task in list_tasks_across_users(data_dir, user_id, list_id)
         ],
         complete_sound_enabled=instance_settings["complete_sound_enabled"],
         undo_window_seconds=instance_settings["undo_window_seconds"],

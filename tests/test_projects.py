@@ -1,6 +1,7 @@
 import tempfile
 import unittest
 from pathlib import Path
+from uuid import uuid4
 
 from codex import create_app
 from codex.bootstrap import bootstrap_data
@@ -33,6 +34,153 @@ class ProjectTestCase(unittest.TestCase):
 
         self.assertEqual(default["name"], DEFAULT_PROJECT_NAME)
         self.assertEqual(task["project_id"], default["id"])
+
+    def test_existing_projects_merge_and_become_visible_to_everyone(self):
+        second_user = create_user(self.data_dir, "Second User")
+        first_default_id, second_default_id = str(uuid4()), str(uuid4())
+        first_work_id, second_work_id, shared_id = (
+            str(uuid4()),
+            str(uuid4()),
+            str(uuid4()),
+        )
+        write_json(
+            self.data_dir / "users" / self.user["id"] / "projects.json",
+            {
+                "schema_version": 1,
+                "projects": [
+                    {"id": first_default_id, "name": "Default", "is_default": True},
+                    {"id": first_work_id, "name": "Work", "is_default": False},
+                ],
+            },
+        )
+        write_json(
+            self.data_dir / "users" / second_user["id"] / "projects.json",
+            {
+                "schema_version": 1,
+                "projects": [
+                    {"id": second_default_id, "name": "Default", "is_default": True},
+                    {"id": second_work_id, "name": "Work", "is_default": False},
+                    {"id": shared_id, "name": "Shared", "is_default": False},
+                ],
+            },
+        )
+        list_id = str(uuid4())
+        write_json(
+            self.data_dir / "users" / second_user["id"] / "lists" / f"{list_id}.json",
+            {
+                "schema_version": 1,
+                "id": list_id,
+                "name": "Old Work",
+                "filter": {
+                    "field": "project_id",
+                    "operator": "equals",
+                    "value": second_work_id,
+                },
+                "default_project_id": second_work_id,
+            },
+        )
+
+        first_projects = list_projects(self.data_dir, self.user["id"])
+        second_projects = list_projects(self.data_dir, second_user["id"])
+        by_name = {project["name"]: project for project in first_projects}
+
+        self.assertEqual([project["name"] for project in first_projects], [
+            "Default",
+            "Shared",
+            "Work",
+        ])
+        self.assertEqual(
+            {project["id"] for project in first_projects},
+            {project["id"] for project in second_projects},
+        )
+        self.assertTrue(all(project["everyone"] for project in first_projects))
+        self.assertEqual(by_name["Default"]["id"], first_default_id)
+        self.assertEqual(by_name["Work"]["id"], first_work_id)
+        migrated_list = read_json(
+            self.data_dir / "users" / second_user["id"] / "lists" / f"{list_id}.json"
+        )
+        self.assertEqual(migrated_list["default_project_id"], first_work_id)
+        self.assertEqual(migrated_list["filter"]["value"], first_work_id)
+        self.assertEqual(
+            read_json(self.data_dir / "projects.json")["legacy_project_id_map"][
+                second_default_id
+            ],
+            first_default_id,
+        )
+
+    def test_new_projects_start_private_and_can_be_shared_from_assets(self):
+        second_user = create_user(self.data_dir, "Second User")
+        project = create_project(self.data_dir, self.user["id"], "Private")
+
+        self.assertNotIn(
+            project["id"],
+            {item["id"] for item in list_projects(self.data_dir, second_user["id"])},
+        )
+        response = create_app({"DATA_DIR": str(self.data_dir)}).test_client().post(
+            f"/projects/{project['id']}/sharing",
+            data={"user_ids": [second_user["id"]]},
+        )
+
+        self.assertEqual(response.status_code, 302)
+        self.assertIn(
+            project["id"],
+            {item["id"] for item in list_projects(self.data_dir, second_user["id"])},
+        )
+
+    def test_lists_can_include_and_update_tasks_from_another_profile(self):
+        second_user = create_user(self.data_dir, "Second User")
+        todo_list = create_list(
+            self.data_dir,
+            self.user["id"],
+            "Shared work",
+            filter_field="tag",
+            filter_value="shared",
+        )
+        task = add_task(
+            self.data_dir,
+            second_user["id"],
+            "all",
+            "Second profile task",
+            tags="shared",
+        )
+        from codex.services.todo_lists import (
+            get_list_across_users,
+            update_list_document,
+        )
+
+        update_list_document(
+            self.data_dir,
+            self.user["id"],
+            todo_list["id"],
+            lambda document: {
+                **document,
+                "task_user_filter_enabled": True,
+                "task_user_ids": [second_user["id"]],
+            },
+        )
+        shared_view = get_list_across_users(
+            self.data_dir,
+            self.user["id"],
+            todo_list["id"],
+        )
+
+        self.assertEqual([item["id"] for item in shared_view["tasks"]], [task["id"]])
+        self.assertEqual(
+            shared_view["tasks"][0]["_task_store_user_id"],
+            second_user["id"],
+        )
+
+        client = create_app({"DATA_DIR": str(self.data_dir)}).test_client()
+        response = client.post(
+            f"/lists/{todo_list['id']}/tasks/{task['id']}/status",
+            data={"status_button": "in_progress"},
+        )
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(
+            get_list(self.data_dir, second_user["id"], "all")["tasks"][0]["status"],
+            "in_progress",
+        )
 
     def test_projects_can_be_renamed_and_deleted_with_task_reassignment(self):
         project = create_project(self.data_dir, self.user["id"], "Housekeeping")

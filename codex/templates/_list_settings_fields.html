@@ -89,6 +89,41 @@
     </section>
     {% endif %}
 
+    <section class="settings-card">
+        <h3>Tasks from profiles</h3>
+        <form action="/lists/{{ list_id }}/settings" method="post" class="stacked-form">
+            <input type="hidden" name="setting" value="task_users">
+            <input type="hidden" name="return_to" value="{{ return_to }}">
+            {% if is_project_view %}
+            <input type="hidden" name="return_project_id" value="{{ selected_project_id }}">
+            {% endif %}
+            <label class="toggle-setting-row">
+                <input type="radio" name="task_user_scope" value="all"
+                    {% if not task_user_filter_enabled %}checked{% endif %}>
+                All profiles
+            </label>
+            <label class="toggle-setting-row">
+                <input type="radio" name="task_user_scope" value="selected"
+                    {% if task_user_filter_enabled %}checked{% endif %}>
+                Selected profiles
+            </label>
+            <fieldset>
+                <legend>Include task collections</legend>
+                {% for user in users %}
+                <label class="toggle-setting-row">
+                    <input type="checkbox" name="task_user_ids" value="{{ user.id }}"
+                        {% if user.id in task_user_ids %}checked{% endif %}>
+                    {{ user.display_name }}{% if user.id == current_user_id %} (you){% endif %}
+                </label>
+                {% else %}
+                <p>No user profiles are available.</p>
+                {% endfor %}
+            </fieldset>
+            <small>Task rows remain stored in their original profile. Changes in this view update the matching task there.</small>
+            <button type="submit" class="secondary-button compact-button">Save task profiles</button>
+        </form>
+    </section>
+
     {% if not is_all_tasks %}
     {% set filter_fields = ["tag", "task_name", "status", "urgency", "blinders", "notes", "link", "preset_id", "project_id", "assigned_user_id"] %}
     <section class="settings-card">
@@ -270,9 +305,11 @@
         <form action="/lists/{{ list_id }}/delete" method="post">
             <input type="hidden" name="return_to" value="{{ delete_return_to|default('/assets') }}">
             <button
-                type="submit"
+                type="button"
                 class="text-button danger-button"
-                onclick="return confirm('Delete this saved filter? Tasks will remain in All Tasks.')">
+                data-confirm-message="Delete this saved filter? Tasks will remain in All Tasks."
+                data-confirm-title="Delete this saved filter?"
+                data-confirm-label="Delete filter">
                 Delete filter
             </button>
         </form>

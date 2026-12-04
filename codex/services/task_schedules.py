@@ -26,6 +26,24 @@ class TaskScheduleError(ValueError):
     """Raised when a time-based task schedule is invalid."""
 
 
+def find_recurring_schedule_owner(data_dir: str | Path, schedule_id: str) -> str:
+    """Find the profile that owns an active recurring schedule."""
+    root = Path(data_dir)
+    for user in list_users(root):
+        schedules = _read_tasks_document(root, user["id"]).get(
+            "recurring_schedules",
+            [],
+        )
+        if any(
+            schedule.get("id") == schedule_id and schedule.get("active")
+            for schedule in schedules
+        ):
+            return user["id"]
+    raise TaskScheduleError(
+        f"No active recurring task schedule exists with ID {schedule_id!r}"
+    )
+
+
 def parse_schedule_at(value: str) -> float:
     """Interpret a datetime-local value in the server's local timezone."""
     if not isinstance(value, str) or not value.strip():

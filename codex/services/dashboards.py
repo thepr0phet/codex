@@ -19,7 +19,7 @@ class DashboardNotFoundError(DashboardError):
 
 
 _WIDGET_METRICS = {"disabled", "project", "task", "user", "priority"}
-_WIDGET_ORDER = ("total", "recent", "projects", "timechart", "pie")
+_WIDGET_ORDER = ("total", "recent", "tasks", "projects", "timechart", "pie")
 
 
 def _clean_name(name: str) -> str:
@@ -109,6 +109,7 @@ def create_dashboard(
             "sections": {
                 "total": True,
                 "recent": True,
+                "tasks": True,
                 "projects": True,
                 "timechart": True,
                 "pie": True,
@@ -217,6 +218,7 @@ def update_dashboard_filters(
         defaults = {
             "total": True,
             "recent": True,
+            "tasks": True,
             "projects": True,
             "timechart": True,
             "pie": True,

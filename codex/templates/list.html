@@ -15,7 +15,7 @@
                 <div class="blinders-actions">
                     {% if tasks %}
                     <form action="/blinders/clear" method="post">
-                        <button type="submit" class="secondary-button" onclick="return confirm('Clear Blinders for all tasks? You can undo this.')">Clear Blinders</button>
+                        <button type="button" class="secondary-button" data-confirm-message="Clear Blinders for all tasks? You can undo this." data-confirm-title="Clear Blinders?" data-confirm-label="Clear Blinders">Clear Blinders</button>
                     </form>
                     {% endif %}
                     {% if blinders_undo_available %}
@@ -246,9 +246,11 @@
                         {% if not is_all_tasks %}
                         <form action="/lists/{{ list_id }}/delete" method="post">
                             <button
-                                type="submit"
+                                type="button"
                                 class="text-button"
-                                onclick="return confirm('Delete this saved filter? Tasks will remain in All Tasks.')">
+                                data-confirm-message="Delete this saved filter? Tasks will remain in All Tasks."
+                                data-confirm-title="Delete this saved filter?"
+                                data-confirm-label="Delete filter">
                                 Delete filter
                             </button>
                         </form>
@@ -377,6 +379,9 @@
                 <div class="task-main">
                     <div class="task-title-row">
                         <h2 title="{{ task.task_name }}">{{ task.task_name }}</h2>
+                        {% if task._task_store_user_id and task._task_store_user_id != current_user_id %}
+                        <span class="task-recurring-badge">Profile: {{ task.task_store_user_name }}</span>
+                        {% endif %}
                         {% if task.recurring_schedule_active %}
                         <span class="task-recurring-badge">Repeating</span>
                         {% endif %}
@@ -644,16 +649,16 @@
         {% endif %}
         {% endif %}
     </main>
-    <div id="task-reject-confirmation" class="task-reject-overlay" hidden>
+    <div id="task-reject-confirmation" class="confirmation-overlay" hidden>
         <section
-            class="task-reject-dialog"
+            class="confirmation-dialog"
             role="alertdialog"
             aria-modal="true"
             aria-labelledby="task-reject-title"
             aria-describedby="task-reject-message">
             <h2 id="task-reject-title">Reject this task?</h2>
             <p id="task-reject-message"></p>
-            <div class="task-reject-actions">
+            <div class="confirmation-actions">
                 <button type="button" class="secondary-button" data-reject-cancel>Cancel</button>
                 <button type="button" class="secondary-button danger-button" data-reject-confirm>Reject task</button>
             </div>

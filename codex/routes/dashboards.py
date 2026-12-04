@@ -50,9 +50,14 @@ def assets_index():
     user_id = get_active_user_id(data_dir, request.remote_addr)
     visibility = get_profile_settings(data_dir, user_id)
     projects = list_projects(data_dir, user_id) if user_id else []
+    users = list_users(data_dir)
     dashboards = list_dashboards(data_dir, user_id) if user_id else []
     todo_lists = list_lists(data_dir, user_id) if user_id else []
-    tasks = get_list(data_dir, user_id, ALL_TASKS_ID)["tasks"] if user_id else []
+    tasks = [
+        task
+        for user in users
+        for task in get_list(data_dir, user["id"], ALL_TASKS_ID)["tasks"]
+    ]
     project_counts = {
         project["id"]: sum(task["project_id"] == project["id"] for task in tasks)
         for project in projects
@@ -63,6 +68,7 @@ def assets_index():
         project_counts=project_counts,
         dashboards=dashboards,
         lists=todo_lists,
+        users=users,
         visibility=visibility,
         filter_criticality_levels=list_known_criticality_levels(data_dir, user_id),
     )
@@ -125,6 +131,7 @@ def dashboard_detail(dashboard_id: str):
     section_defaults = {
         "total": True,
         "recent": dashboard.get("sections", {}).get("recent", True) is not False,
+        "tasks": dashboard.get("sections", {}).get("tasks", True) is not False,
         "projects": dashboard.get("widget_metrics", {}).get(
             "projects",
             "disabled"
@@ -145,6 +152,14 @@ def dashboard_detail(dashboard_id: str):
         ) != "disabled",
     }
     sections = section_defaults
+    widget_order = list(
+        dashboard.get(
+            "widget_order",
+            ["total", "recent", "tasks", "projects", "timechart", "pie"],
+        )
+    )
+    if "tasks" not in widget_order:
+        widget_order.insert(min(2, len(widget_order)), "tasks")
     return render_template(
         "dashboard.html",
         dashboard_id=dashboard["id"],
@@ -156,10 +171,7 @@ def dashboard_detail(dashboard_id: str):
         projects=projects,
         users=users,
         current_user_id=user_id,
-        widget_order=dashboard.get(
-            "widget_order",
-            ["total", "recent", "projects", "timechart", "pie"],
-        ),
+        widget_order=widget_order,
         widget_metric_labels={
             "project": "Project",
             "task": "Task Type",
@@ -245,6 +257,7 @@ def update_dashboard_settings(dashboard_id: str):
                 time_range=request.form.get("time_range", "all"),
                 sections={
                     "recent": request.form.get("widget_recent", "enabled") != "disabled",
+                    "tasks": request.form.get("widget_tasks", "enabled") != "disabled",
                 } if request.form.get("widget_controls") == "true" else None,
                 widget_metrics={
                     key: request.form.get(f"widget_{key}", "disabled")

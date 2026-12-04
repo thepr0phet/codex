@@ -61,7 +61,7 @@
                 {% else %}
                 <p>No users are available.</p>
                 {% endfor %}
-                <small>Unselected users are excluded. Selecting none counts no points.</small>
+                <small>Unselected profiles are excluded from points and tasks. Selecting none includes neither.</small>
             </fieldset>
             <label>
                 Time range
@@ -78,6 +78,13 @@
                     <select name="widget_recent">
                         <option value="disabled" {% if dashboard_sections.get("recent", true) == false %}selected{% endif %}>Disabled</option>
                         <option value="enabled" {% if dashboard_sections.get("recent", true) != false %}selected{% endif %}>Enabled</option>
+                    </select>
+                </label>
+                <label>
+                    Tasks
+                    <select name="widget_tasks">
+                        <option value="disabled" {% if dashboard_sections.get("tasks", true) == false %}selected{% endif %}>Disabled</option>
+                        <option value="enabled" {% if dashboard_sections.get("tasks", true) != false %}selected{% endif %}>Enabled</option>
                     </select>
                 </label>
                 {% for key, label in [
@@ -113,9 +120,11 @@
         <form action="/dashboards/{{ dashboard.id }}/delete" method="post">
             <input type="hidden" name="return_to" value="{{ delete_return_to|default('/assets') }}">
             <button
-                type="submit"
+                type="button"
                 class="text-button danger-button"
-                onclick="return confirm('Delete this dashboard? This cannot be undone.')">
+                data-confirm-message="Delete this dashboard? This cannot be undone."
+                data-confirm-title="Delete this dashboard?"
+                data-confirm-label="Delete dashboard">
                 Delete dashboard
             </button>
         </form>

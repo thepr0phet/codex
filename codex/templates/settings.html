@@ -808,9 +808,11 @@
                         <input type="file" name="archive" accept=".zip,application/zip" required>
                     </label>
                     <button
-                        type="submit"
+                        type="button"
                         class="text-button"
-                        onclick="return confirm('This replaces the current data after validation. A safety backup will be created first. Continue?')">
+                        data-confirm-message="This replaces the current data after validation. A safety backup will be created first. Continue?"
+                        data-confirm-title="Replace current data?"
+                        data-confirm-label="Restore and replace">
                         Restore and replace data
                     </button>
                 </form>

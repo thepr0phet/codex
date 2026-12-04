@@ -5,7 +5,12 @@ from pathlib import Path
 from typing import Any
 
 from codex.services.presets import list_presets
-from codex.services.projects import get_effective_criticality_levels, list_projects
+from codex.services.projects import (
+    canonical_project_id,
+    get_effective_criticality_levels,
+    list_projects,
+)
+from codex.services.todo_lists import ALL_TASKS_ID, list_tasks_across_users
 from codex.services.users import list_users
 from codex.storage.csv_store import (
     POINTS_LOG_COLUMNS,
@@ -99,7 +104,7 @@ def resolve_entry_project_id(
     default_project_id = next(
         project["id"] for project in projects if project.get("is_default")
     )
-    outcome_project_id = row.get("project_id", "")
+    outcome_project_id = canonical_project_id(root, row.get("project_id", ""))
     if outcome_project_id and outcome_project_id in {project["id"] for project in projects}:
         return outcome_project_id
     presets = list_presets(root)
@@ -321,6 +326,38 @@ def dashboard_data(
         reverse=True,
     )
 
+    task_profiles = user_ids if user_filter_enabled else [user_id]
+    dashboard_tasks = list_tasks_across_users(
+        root,
+        user_id,
+        ALL_TASKS_ID,
+        task_user_ids=task_profiles,
+        task_user_filter_enabled=True,
+    )
+    if project_filter_enabled:
+        dashboard_tasks = [
+            task for task in dashboard_tasks
+            if task.get("project_id") in project_ids_set
+        ]
+    dashboard_tasks = [
+        {
+            **task,
+            "task_profile_name": users_by_id.get(
+                task.get("_task_store_user_id", ""),
+                {},
+            ).get("display_name", "Unknown user"),
+            "assigned_user_name": users_by_id.get(
+                task.get("assigned_user_id", ""),
+                {},
+            ).get("display_name", "Unassigned"),
+            "project_name": projects_by_id.get(
+                task.get("project_id", ""),
+                {},
+            ).get("name", "Unassigned"),
+        }
+        for task in dashboard_tasks
+    ]
+
     breakdown_totals_output = [
         {"name": name, "points": points}
         for name, points in sorted(
@@ -342,6 +379,7 @@ def dashboard_data(
             for name, points in sorted(pie_totals.items(), key=lambda item: (-item[1], item[0]))
         ],
         "recent_entries": filtered[:20],
+        "tasks": dashboard_tasks,
         "projects": projects,
         "projects_by_id": projects_by_id,
         "selected_project_ids": project_ids,

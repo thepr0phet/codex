@@ -50,6 +50,7 @@ Do not ask about these. Make a sensible choice and keep moving. If it is notable
 - **Never commit data files.** Nothing from `data/`, no CSVs, no `settings.json`, `users.json`, or `presets.json`. The `.gitignore` covers this, so do not weaken it.
 - **Keep the layout documented.** `plan.md` section 14 is the canonical approved folder/file map. Update it when the approved structure changes.
 - **Same code everywhere:** it must run on macOS (development), Linux (home Docker), and Windows (work script). The work instance cannot use Docker, so everything must also run as a plain Python script. Prefer dependencies that install with plain `pip`.
+- **Confirmation UI:** use accessible in-app dialogs for confirmations. Never use browser-native `alert()`, `confirm()`, or `prompt()`; embedded and kiosk browsers may suppress them.
 - **Work in plan phase order** unless otherwise directed by the project owner. Do not start a phase while the previous one has unfinished items, unless the work is independent.
 - **Test as you go:** add tests for formulas, matching, file locking, migrations, and bootstrap. Run them with project-owner approval before calling a feature done.
 - **Restart the webapp after every change:** at the end of each change/chunk (whenever application code, templates, or static files are modified), reboot the local web server (`python3 run.py`, stopping any previously running `run.py` instance) after getting project-owner approval, so the running app stays current.
@@ -68,7 +69,7 @@ Do not ask about these. Make a sensible choice and keep moving. If it is notable
 
 Update this section every time work starts, changes, or stops. Only items actually being worked on belong here.
 
-**Current focus:** *Keep task rows in their current on-page order after edits; apply the server's status/priority sort on fresh visits and back/forward returns.*
+**Current focus:** *Verify in-place updates in the Android kiosk WebView.*
 
 | Feature | Plan section | Phase | Started | What is done | Next step | Blocked on |
 |---|---|---|---|---|---|---|
@@ -119,10 +120,10 @@ Status values: **Not started**, **In progress**, **Waiting on approval**, **Done
 | 7 | User Assignment & Task Criticality | 7.1, 7.4, 9.1 | Done | Added `task_assignment` (`assigned_user_id`, tasks schema v4) and `task_criticality` (exposing `urgency`), both off by default (`enabled: false`) with all/some/none Settings & per-view toggles matching Blinders. Saved Lists can filter to tasks assigned to one selected user profile |
 | 7 | Configurable per-project criticality & list creation defaults | 7.1, 7.4, 9.1 | Done | Added instance & per-project criticality level editors (`settings.py`, `criticality.py`, `projects.py`), task-row color tiers & legacy fallback, `default_assigned_user_id` & `default_urgency` list settings/create-task defaults, and verified 105 passing tests |
 | 7 | Configurable Task Status | 7.1, 7.4, 9.1 | Done | Added scoped availability, ordered/color-coded intermediate statuses, per-Project overrides, legacy display for removed states, and fixed Completed/Rejected terminal behavior; 119 tests pass |
-| 7 | Projects and Assets workspace | 4, 7, 9 | Done | Per-user Projects, Users, Default project, project task views, combined Assets page, requested navigation, and migration are implemented and verified |
+| 7 | Shared Projects and Assets workspace | 4, 5.4, 7, 9 | Done | Instance-wide project catalog with owner-controlled sharing; legacy projects migrate as Everyone-shared. Assets manages sharing. Lists and dashboard Tasks widget aggregate tasks from selected profiles while preserving per-profile task ownership. |
 | 7 | One-time and recurring task reminders | 7.7 | Done | Existing hidden-until-due and recurring schedules accept natural-language dates, times, relative phrases, weekdays, and supported recurrence phrases with a live preview. An explicit one-time schedule with no date/time now creates the task immediately; recurring schedules still require a start time. Recognized text is removed, uncertain/multiple matches stay unchanged, and date-only phrases use 8:00 AM local time. |
 | 8 | Linked (query) lists | 7.6 | Not started | |
-| 9 | Dashboard engine, grid, filters, time range | 6 | In progress | Dashboard data includes Project and optional User filters, configurable grouping, drag ordering, and per-day series; User filtering is verified across totals, recent entries, and all charts |
+| 9 | Dashboard engine, grid, filters, time range | 6 | In progress | Dashboard data includes Project and optional User filters, configurable grouping, drag ordering, per-day series, and a Tasks widget that uses selected profiles and Projects |
 | 9 | Starter widgets | 6.3 | In progress | Pie chart renders with bottom legend; chart grouping options cover Project, Task Type, User, and Priority |
 | 10 | Sanity check | 5.6 | Not started | |
 | 11 | Settings page | 9.1 | Done | Far-left sidebar with sections/dividers, Lists & Dashboards hub, dedicated List & Dashboard settings pages, backend settings exposed, and main content centered in the remaining space beside the sidebar |
@@ -159,7 +160,7 @@ Record every approved big decision here, newest at the bottom.
 | 2026-11-23 | Backups and exports use ZIP with JSON, CSV, profiles, and uploads; omit backups and transient files | Project owner |
 | 2026-11-23 | Restore validates first, creates a safety backup, then replaces current data without merging | Project owner |
 | 2026-11-23 | Restore archives are limited to 1 GiB compressed and expanded; existing ZIP backups survive restore | Project owner |
-| 2026-11-23 | Dashboard deletion is available from the dashboard directory with a confirmation prompt | Project owner |
+| 2026-11-23 | Dashboard deletion is available from the dashboard directory with an in-app confirmation dialog | Project owner |
 | 2026-11-23 | The active top-bar view is highlighted through text color only | Project owner |
 | 2026-11-23 | Phase 5 must include a sticky top bar, Log Points immediately before Settings, list deletion, full-width Recent Entries below the logging layout, and double-click logging | Project owner |
 | 2026-11-23 | List deletion must not be available for the derived All Tasks view | Project owner |
@@ -170,6 +171,8 @@ Record every approved big decision here, newest at the bottom.
 | 2026-11-23 | Scrolling must hard-stop at the top without revealing a white gap above the sticky green navigation bar | Project owner |
 | 2026-11-24 | Mapped formula completions use usual minutes × effort points/minute × selected variant; manual presets use saved manual points × selected variant; default is standard 1× and variant can be chosen during the undo window | Project owner |
 | 2026-11-24 | Every task belongs to a per-user Project and defaults to Default; deleting a non-default Project reassigns its tasks and project-filter Lists to Default | Project owner |
+| 2026-12-04 | Projects are an instance-wide catalog managed in Assets. New Projects default to their creator; owners may share them with selected profiles or Everyone. Existing Projects migrate as Everyone-shared, while tasks remain profile-owned and views may aggregate selected profiles | Project owner |
+| 2026-12-04 | All confirmations, including deletion and data restore, use accessible in-app dialogs; do not use browser-native popup dialogs because the Android kiosk app may suppress them | Project owner |
 | 2026-11-27 | Approved Task Scheduling: one-time tasks are saved hidden until their scheduled time; recurring schedules support interval days, daily, selected weekdays, and monthly dates; each occurrence is created independently of completion state; if offline, create only the latest missed occurrence; schedules use instance/server local time | Project owner |
 | 2026-11-27 | Natural task-name schedule matching supports one-time and supported recurring phrases; remove recognized text from the saved title, leave ambiguous/multiple matches untouched, and use 8:00 AM server-local time when a date has no explicit time. Implement original Todoist-like behavior rather than copying proprietary code | Project owner |
 | 2026-11-27 | Keep Lists as far left as possible on their side of the centered navigation divider; align N/A reorder arrows with the other status rows and keep selected-status outlines visible in short task rows | Project owner |
@@ -203,6 +206,8 @@ Newest first. One short entry per work session: what was done, what was decided,
 
 | Date | Summary |
 |---|---|
+| 2026-12-04 | Replaced native browser confirmation popups for deletion, Blinders clearing, and data restore with a shared accessible in-app dialog; documented the rule against native browser dialogs. |
+| 2026-12-04 | Made Projects instance-wide with owner-managed sharing from Assets; existing Projects migrate as Everyone-shared, while new Projects default to their creator. Lists and the dashboard Tasks widget can aggregate selected profiles without changing task ownership. Fixed stopping recurring schedules for future-hidden tasks. Full suite passes (151 tests); restarted app responds with root HTTP 302 and Assets HTTP 200. |
 | 2026-12-04 | Task status/priority changes now keep visible tasks in their current positions while the page remains open. Fresh page loads use server sorting, and returning from browser back/forward cache refreshes into sorted order. Task sorting/status tests and rendered script syntax check pass; local app restarted and responds with HTTP 200. |
 | 2026-12-04 | Added in-place updates for task status changes, task creation, task-row saves (Blinders, assignment, mapping, details, undo), list actions, Settings, and dedicated List/Dashboard settings. Replaced only affected content while preserving scroll/focus; completion expiry no longer reloads. Full app/completion suites pass (64 tests), rendered JavaScript syntax checks pass, and the local app was restarted. Android kiosk verification remains. |
 | 2026-12-04 | Replaced the native `window.confirm()` used for rejection with an in-page accessible confirmation dialog, so Android kiosk WebViews can show it; Cancel restores task status, and confirming submits through the native form. Added focused UI and rejection-flow coverage; all 5 targeted tests pass. |

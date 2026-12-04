@@ -47,6 +47,8 @@ def get_profile_settings(data_dir: str | Path, user_id: str | None) -> dict[str,
             "all_tasks_link_enabled": False,
             "all_tasks_tags_enabled": False,
             "all_tasks_attributes_enabled": False,
+            "all_tasks_task_user_filter_enabled": True,
+            "all_tasks_task_user_ids": [],
         }
     path = Path(data_dir) / "users" / user_id / "settings.json"
     settings = read_json(path)
@@ -75,6 +77,14 @@ def get_profile_settings(data_dir: str | Path, user_id: str | None) -> dict[str,
         "all_tasks_attributes_enabled": bool(
             settings.get("all_tasks_attributes_enabled", False)
         ),
+        "all_tasks_task_user_filter_enabled": bool(
+            settings.get("all_tasks_task_user_filter_enabled", True)
+        ),
+        "all_tasks_task_user_ids": [
+            item
+            for item in settings.get("all_tasks_task_user_ids", [user_id])
+            if isinstance(item, str)
+        ],
     }
 
 
@@ -178,6 +188,34 @@ def set_all_tasks_view_setting(
 
     def update(settings: dict[str, Any]) -> dict[str, Any]:
         settings[f"all_tasks_{setting}"] = enabled
+        return settings
+
+    update_json(path, update)
+
+
+def set_all_tasks_task_users(
+    data_dir: str | Path,
+    user_id: str,
+    *,
+    filter_enabled: bool,
+    user_ids: list[str],
+) -> None:
+    if type(filter_enabled) is not bool:
+        raise ValueError("Task user filter must be a boolean")
+    valid_user_ids = {user["id"] for user in list_users(data_dir)}
+    cleaned_user_ids = list(dict.fromkeys(
+        selected_id
+        for selected_id in user_ids
+        if isinstance(selected_id, str) and selected_id in valid_user_ids
+    ))
+    if len(cleaned_user_ids) != len(user_ids):
+        raise ValueError("One or more selected users do not exist")
+
+    path = Path(data_dir) / "users" / user_id / "settings.json"
+
+    def update(settings: dict[str, Any]) -> dict[str, Any]:
+        settings["all_tasks_task_user_filter_enabled"] = filter_enabled
+        settings["all_tasks_task_user_ids"] = cleaned_user_ids
         return settings
 
     update_json(path, update)

@@ -12,6 +12,7 @@ from codex.services.dashboards import (
 from codex.services.points import log_points_entry
 from codex.services.presets import create_preset
 from codex.services.projects import create_project
+from codex.services.todo_lists import add_task
 from codex.services.users import create_user
 from codex.services.workspace import get_profile_settings, set_profile_visibility
 from codex.storage.csv_store import TASK_OUTCOMES_COLUMNS, append_csv_row
@@ -53,6 +54,45 @@ class DashboardTestCase(unittest.TestCase):
             ],
         )
         self.assertEqual(self.client.get(f"/dashboards/{dashboard['id']}").status_code, 404)
+
+    def test_dashboard_task_widget_can_filter_tasks_by_profile(self):
+        second_user = create_user(
+            self.temporary_directory.name,
+            "Second User",
+        )
+        task = add_task(
+            self.temporary_directory.name,
+            second_user["id"],
+            "all",
+            "Task from second profile",
+        )
+        dashboard = create_dashboard(
+            self.temporary_directory.name,
+            self.user["id"],
+            "Shared tasks",
+        )
+        dashboard = update_dashboard_filters(
+            self.temporary_directory.name,
+            self.user["id"],
+            dashboard["id"],
+            project_ids=[],
+            project_filter_enabled=False,
+            user_ids=[second_user["id"]],
+            user_filter_enabled=True,
+            time_range="all",
+            sections={"tasks": True},
+        )
+
+        data = dashboard_data(
+            self.temporary_directory.name,
+            self.user["id"],
+            dashboard,
+        )
+        page = self.client.get(f"/dashboards/{dashboard['id']}")
+
+        self.assertEqual([item["id"] for item in data["tasks"]], [task["id"]])
+        self.assertIn(b"Task from second profile", page.data)
+        self.assertIn(b"widget_tasks", page.data)
 
     def test_dashboard_counts_only_selected_project_points(self):
         chores = create_project(
@@ -184,11 +224,16 @@ class DashboardTestCase(unittest.TestCase):
             self.user["id"],
             "Shared",
         )
-        morgan_project = create_project(
+        from codex.services.projects import update_project_access
+
+        update_project_access(
             self.temporary_directory.name,
-            second_user["id"],
-            "Shared",
+            self.user["id"],
+            my_project["id"],
+            everyone=True,
+            user_ids=[],
         )
+        morgan_project = my_project
         morgan_preset = create_preset(
             self.temporary_directory.name,
             "Morgan task",
@@ -652,7 +697,7 @@ class DashboardTestCase(unittest.TestCase):
         saved = list_dashboards(self.temporary_directory.name, self.user["id"])[0]
         self.assertEqual(
             saved["widget_order"],
-            ["pie", "total", "timechart", "recent", "projects"],
+            ["pie", "total", "timechart", "recent", "tasks", "projects"],
         )
         page = self.client.get(f"/dashboards/{dashboard['id']}").get_data(
             as_text=True
