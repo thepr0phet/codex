@@ -7,7 +7,7 @@
 </head>
 <body>
     {% include "navigation.html" %}
-    <main class="page-shell">
+    <main class="page-shell" data-in-place-settings="list">
         <div class="page-heading">
             <div>
                 <p class="eyebrow">List settings</p>
@@ -19,26 +19,31 @@
         {% include "_list_settings_fields.html" %}
     </main>
     <script>
-        document.querySelectorAll(".filter-field-select").forEach((select) => {
-            const form = select.closest("form");
-            const textValue = form.querySelector(".filter-text-value");
-            const valueGroups = {
-                project_id: form.querySelector(".filter-project-value"),
-                assigned_user_id: form.querySelector(".filter-assigned-user-value"),
-                urgency: form.querySelector(".filter-urgency-value"),
-            };
-            const updateFilterValue = () => {
-                const activeGroup = valueGroups[select.value];
-                textValue.hidden = Boolean(activeGroup);
-                const textInput = textValue.querySelector("input");
-                if (textInput) textInput.required = !activeGroup;
-                Object.entries(valueGroups).forEach(([key, group]) => {
-                    if (group) group.hidden = key !== select.value;
-                });
-            };
-            select.addEventListener("change", updateFilterValue);
-            updateFilterValue();
-        });
+        function initializeListSettingsInteractions(root) {
+            root.querySelectorAll(".filter-field-select").forEach((select) => {
+                const form = select.closest("form");
+                const textValue = form.querySelector(".filter-text-value");
+                const valueGroups = {
+                    project_id: form.querySelector(".filter-project-value"),
+                    assigned_user_id: form.querySelector(".filter-assigned-user-value"),
+                    urgency: form.querySelector(".filter-urgency-value"),
+                };
+                const updateFilterValue = () => {
+                    const activeGroup = valueGroups[select.value];
+                    textValue.hidden = Boolean(activeGroup);
+                    const textInput = textValue.querySelector("input");
+                    if (textInput) textInput.required = !activeGroup;
+                    Object.entries(valueGroups).forEach(([key, group]) => {
+                        if (group) group.hidden = key !== select.value;
+                    });
+                };
+                select.addEventListener("change", updateFilterValue);
+                updateFilterValue();
+            });
+        }
+
+        window.initializeListSettingsInteractions = initializeListSettingsInteractions;
+        initializeListSettingsInteractions(document.querySelector("main[data-in-place-settings='list']"));
     </script>
 </body>
 </html>

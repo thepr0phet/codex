@@ -21,6 +21,16 @@ class AppTestCase(unittest.TestCase):
         self.assertEqual(response.headers["Location"], "/assets")
         self.assertTrue(self.app.config["SETUP_REQUIRED"])
 
+    def test_root_loads_assets_for_tailscale_clients(self):
+        response = self.client.get(
+            "/",
+            follow_redirects=True,
+            environ_overrides={"REMOTE_ADDR": "100.100.1.3"},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"Primary navigation", response.data)
+
     def test_host_only_rejects_remote_address(self):
         self.app.config["ACCESS_MODE"] = "host_only"
         response = self.client.get("/assets", environ_overrides={"REMOTE_ADDR": "192.0.2.10"})
@@ -516,6 +526,26 @@ class AppTestCase(unittest.TestCase):
         )
         self.assertEqual(len(outcomes), 1)
         self.assertEqual(outcomes[0]["outcome"], "rejected")
+
+    def test_task_rejection_uses_an_in_page_confirmation(self):
+        from codex.services.todo_lists import add_task, create_list
+        from codex.services.users import create_user
+
+        user = create_user(self.app.config["DATA_DIR"], "Test User")
+        todo_list = create_list(self.app.config["DATA_DIR"], user["id"], "Tasks")
+        add_task(
+            self.app.config["DATA_DIR"],
+            user["id"],
+            todo_list["id"],
+            "Discard draft",
+        )
+
+        response = self.client.get(f"/lists/{todo_list['id']}")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b'role="alertdialog"', response.data)
+        self.assertIn(b'data-reject-cancel', response.data)
+        self.assertIn(b'data-reject-confirm', response.data)
 
     def test_reject_status_button_submits_without_javascript(self):
         from codex.services.todo_lists import add_task, create_list, get_list
@@ -1631,6 +1661,7 @@ class AppTestCase(unittest.TestCase):
         settings_page = self.client.get(
             f"/lists/{todo_list['id']}/settings"
         ).get_data(as_text=True)
+        self.assertIn('data-in-place-settings="list"', settings_page)
         self.assertIn("List settings", settings_page)
         self.assertIn("Rename list", settings_page)
         self.assertIn("Notes section", settings_page)
@@ -1682,6 +1713,7 @@ class AppTestCase(unittest.TestCase):
         dash_settings = self.client.get(
             f"/dashboards/{dashboard['id']}/settings"
         ).get_data(as_text=True)
+        self.assertIn('data-in-place-settings="dashboard"', dash_settings)
         self.assertIn("Dashboard settings", dash_settings)
         dash_rename = self.client.post(
             f"/dashboards/{dashboard['id']}/settings",

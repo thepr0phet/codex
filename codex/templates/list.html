@@ -367,6 +367,7 @@
             {% for task in tasks %}
             <article
                 class="task-row {% if task.pending_completion %}task-completion-pending{% endif %}"
+                data-task-id="{{ task.id }}"
                 {% if is_project_view %}data-return-project-id="{{ selected_project_id }}"{% endif %}
                 {% if is_blinders_view %}data-return-to-blinders="true"{% endif %}
                 {% if task.pending_completion %}
@@ -643,9 +644,69 @@
         {% endif %}
         {% endif %}
     </main>
+    <div id="task-reject-confirmation" class="task-reject-overlay" hidden>
+        <section
+            class="task-reject-dialog"
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="task-reject-title"
+            aria-describedby="task-reject-message">
+            <h2 id="task-reject-title">Reject this task?</h2>
+            <p id="task-reject-message"></p>
+            <div class="task-reject-actions">
+                <button type="button" class="secondary-button" data-reject-cancel>Cancel</button>
+                <button type="button" class="secondary-button danger-button" data-reject-confirm>Reject task</button>
+            </div>
+        </section>
+    </div>
     <script>
         const COMPLETE_SOUND_ENABLED = {{ 'true' if complete_sound_enabled is not defined or complete_sound_enabled else 'false' }};
         const UNDO_WINDOW_LABEL = "{{ undo_window_seconds|int if undo_window_seconds is defined and undo_window_seconds == undo_window_seconds|int else undo_window_seconds|default(3) }}";
+        const rejectConfirmation = document.querySelector("#task-reject-confirmation");
+        const rejectConfirmationTitle = document.querySelector("#task-reject-title");
+        const rejectConfirmationMessage = document.querySelector("#task-reject-message");
+        const rejectConfirmationCancel = rejectConfirmation.querySelector("[data-reject-cancel]");
+        const rejectConfirmationConfirm = rejectConfirmation.querySelector("[data-reject-confirm]");
+        let pendingRejectForm;
+        let pendingRejectFocusTarget;
+
+        function closeRejectConfirmation(restoreTaskStatus) {
+            rejectConfirmation.hidden = true;
+            if (restoreTaskStatus && pendingRejectForm) {
+                pendingRejectForm.reset();
+                pendingRejectForm.querySelectorAll(".task-status-button").forEach((button) => {
+                    button.setAttribute(
+                        "aria-pressed",
+                        button.dataset.taskStatus === pendingRejectForm.dataset.currentStatus
+                            ? "true"
+                            : "false"
+                    );
+                });
+            }
+            pendingRejectFocusTarget?.focus();
+            pendingRejectForm = null;
+            pendingRejectFocusTarget = null;
+        }
+
+        rejectConfirmationCancel.addEventListener("click", () => {
+            closeRejectConfirmation(true);
+        });
+        rejectConfirmationConfirm.addEventListener("click", () => {
+            const form = pendingRejectForm;
+            closeRejectConfirmation(false);
+            if (form) submitTaskStatus(form);
+        });
+        rejectConfirmation.addEventListener("click", (event) => {
+            if (event.target === rejectConfirmation) {
+                closeRejectConfirmation(true);
+            }
+        });
+        document.addEventListener("keydown", (event) => {
+            if (rejectConfirmation.hidden || event.key !== "Escape") return;
+            event.preventDefault();
+            closeRejectConfirmation(true);
+        });
+
         document.querySelectorAll(".task-recurrence-kind").forEach((select) => {
             const updateRecurrenceFields = () => {
                 document.querySelectorAll("[data-recurrence-kind]").forEach((field) => {
@@ -744,64 +805,6 @@
             });
         }
 
-        function schedulePendingCompletion(row, pending) {
-            if (!pending) {
-                window.location.reload();
-                return;
-            }
-            row.classList.add("task-completion-pending");
-            row.dataset.completionExpires = String(pending.expires_at * 1000);
-            row.dataset.pendingOutcome = pending.outcome || "completed";
-            row.dataset.playCompletionSound =
-                row.dataset.pendingOutcome === "completed" ? "true" : "false";
-            const countdown = row.querySelector(".task-countdown");
-            countdown.removeAttribute("aria-hidden");
-            row.querySelectorAll(".task-status-button").forEach((button) => {
-                button.setAttribute(
-                    "aria-pressed",
-                    button.dataset.taskStatus === row.dataset.pendingOutcome ? "true" : "false"
-                );
-            });
-            let undoForm = row.querySelector(".task-undo-form");
-            if (!undoForm) {
-                const statusForm = row.querySelector(".task-status-form");
-                const actionsMenu = row.querySelector(".task-actions-menu");
-                undoForm = document.createElement("form");
-                undoForm.action = statusForm.action.replace(/\/status$/, "/undo");
-                undoForm.method = "post";
-                undoForm.className = "task-undo-form";
-                if (row.dataset.returnProjectId) {
-                    const returnProject = document.createElement("input");
-                    returnProject.type = "hidden";
-                    returnProject.name = "return_project_id";
-                    returnProject.value = row.dataset.returnProjectId;
-                    undoForm.append(returnProject);
-                }
-                if (row.dataset.returnToBlinders === "true") {
-                    const returnToBlinders = document.createElement("input");
-                    returnToBlinders.type = "hidden";
-                    returnToBlinders.name = "return_to_blinders";
-                    returnToBlinders.value = "true";
-                    undoForm.append(returnToBlinders);
-                }
-                const undoButton = document.createElement("button");
-                undoButton.type = "submit";
-                undoButton.className = "secondary-button";
-                const pendingLabel = document.createElement("span");
-                undoForm.append(undoButton, pendingLabel);
-                actionsMenu.prepend(undoForm);
-            }
-            undoForm.querySelector("button").textContent =
-                row.dataset.pendingOutcome === "rejected"
-                    ? "Undo rejection"
-                    : "Undo completion";
-            undoForm.querySelector("span").textContent =
-                row.dataset.pendingOutcome === "rejected"
-                    ? "Rejecting shortly"
-                    : "Completing shortly";
-            schedulePendingRefresh();
-        }
-
         function updatePendingCountdowns() {
             document.querySelectorAll("[data-completion-expires]").forEach((row) => {
                 const seconds = Math.max(
@@ -845,14 +848,18 @@
                         console.warn("Could not play completion sound", error);
                     }
                 }
-                window.location.reload();
+                try {
+                    await refreshTaskListInPlace();
+                } catch (error) {
+                    showTaskRequestError(
+                        error.message || "Could not update the task list."
+                    );
+                }
             }, Math.max(0, expiresAt - Date.now()) + 100);
         }
 
-        const actionMenus = document.querySelectorAll(".list-actions, .task-actions");
-
         document.addEventListener("click", (event) => {
-            actionMenus.forEach((menu) => {
+            document.querySelectorAll(".list-actions, .task-actions").forEach((menu) => {
                 if (menu.open && !menu.contains(event.target)) {
                     menu.open = false;
                 }
@@ -861,6 +868,7 @@
 
         document.addEventListener("keydown", (event) => {
             if (event.key !== "Escape") return;
+            const actionMenus = document.querySelectorAll(".list-actions, .task-actions");
             const openMenus = [...actionMenus].filter((menu) => menu.open);
             if (!openMenus.length) return;
             event.preventDefault();
@@ -870,98 +878,404 @@
             openMenus[openMenus.length - 1].querySelector("summary").focus();
         });
 
-        document.querySelectorAll(".task-status-form").forEach((form) => {
+        function showTaskRequestError(message) {
+            let notice = document.querySelector(".task-request-error");
+            if (!notice) {
+                notice = document.createElement("p");
+                notice.className = "notice error task-request-error";
+                notice.setAttribute("role", "alert");
+                document.querySelector("main.page-shell").prepend(notice);
+            }
+            notice.textContent = message;
+        }
+
+        function showTaskRequestNotice(message) {
+            let notice = document.querySelector("main.page-shell > .notice.success");
+            if (!notice) {
+                notice = document.createElement("p");
+                notice.className = "notice success";
+                notice.setAttribute("role", "status");
+                document.querySelector(".page-heading").insertAdjacentElement("afterend", notice);
+            }
+            notice.textContent = message;
+        }
+
+        function restoreTaskStatus(form) {
+            form.reset();
             form.querySelectorAll(".task-status-button").forEach((button) => {
-                button.addEventListener("click", () => {
-                    const clickedStatus = button.dataset.taskStatus;
-                    if (clickedStatus) {
-                        form.querySelector('[name="status"]').value = clickedStatus;
+                button.setAttribute(
+                    "aria-pressed",
+                    button.dataset.taskStatus === form.dataset.currentStatus ? "true" : "false"
+                );
+            });
+        }
+
+        function bindTaskRowForms(root) {
+            const formSelector = [
+                ".task-blinders-form",
+                ".task-assignment-form",
+                ".task-criticality-form",
+                ".task-inline-mapping-form",
+                ".task-detail-form",
+                ".task-metadata-form",
+                ".task-undo-form",
+                ".list-mapping-form",
+                ".list-actions-menu form",
+                ".blinders-actions form",
+                '.task-row form[action*="/tasks/"][action$="/mapping"]',
+            ].join(", ");
+            root.querySelectorAll(formSelector).forEach((form) => {
+                form.addEventListener("click", (event) => {
+                    if (!(event.target instanceof Element)) return;
+                    const button = event.target.closest(
+                        'button:not([type]), button[type="submit"], input[type="submit"]'
+                    );
+                    if (button?.name) {
+                        form.dataset.submitterName = button.name;
+                        form.dataset.submitterValue = button.value;
                     }
                 });
-            });
-            form.addEventListener("submit", async (event) => {
-                const statusControl = form.querySelector('[name="status"]');
-                const clickedStatus = event.submitter?.dataset.taskStatus;
-                if (clickedStatus) {
-                    statusControl.value = clickedStatus;
-                    form.querySelectorAll(".task-status-button").forEach((button) => {
-                        button.setAttribute(
-                            "aria-pressed",
-                            button.dataset.taskStatus === clickedStatus ? "true" : "false"
-                        );
-                    });
-                }
-                if (
-                    statusControl.value === "rejected" &&
-                    !window.confirm(`Reject this task? You can undo for ${UNDO_WINDOW_LABEL} seconds.`)
-                ) {
+                form.addEventListener("submit", async (event) => {
                     event.preventDefault();
-                    form.reset();
-                    form.querySelectorAll(".task-status-button").forEach((button) => {
-                        button.setAttribute(
-                            "aria-pressed",
-                            button.dataset.taskStatus === form.dataset.currentStatus
-                                ? "true"
-                                : "false"
-                        );
+                    const submitButtons = [...form.querySelectorAll(
+                        'button:not([type]), button[type="submit"], input[type="submit"]'
+                    )];
+                    submitButtons.forEach((button) => {
+                        button.disabled = true;
                     });
-                    return;
-                }
-                if (!["completed", "rejected"].includes(statusControl.value)) return;
-                event.preventDefault();
-                const row = form.closest(".task-row");
-                const audioReady =
-                    statusControl.value === "completed"
-                        ? primeCompletionAudio()
-                        : Promise.resolve(null);
-                try {
-                    const response = await fetch(form.action, {
-                        method: "POST",
-                        body: new FormData(form),
-                        headers: {"X-Requested-With": "XMLHttpRequest"},
-                    });
-                    if (!response.ok) {
-                        throw new Error(`Task status request failed: ${response.status}`);
+                    try {
+                        const formData = new FormData(form);
+                        if (event.submitter?.name) {
+                            formData.append(event.submitter.name, event.submitter.value);
+                        } else if (form.dataset.submitterName) {
+                            formData.append(
+                                form.dataset.submitterName,
+                                form.dataset.submitterValue || ""
+                            );
+                        }
+                        delete form.dataset.submitterName;
+                        delete form.dataset.submitterValue;
+                        const response = await fetch(form.action, {
+                            method: "POST",
+                            body: formData,
+                        });
+                        const html = await response.text();
+                        if (!response.ok) {
+                            const errorDocument = new DOMParser().parseFromString(html, "text/html");
+                            throw new Error(
+                                errorDocument.querySelector(".error")?.textContent.trim() ||
+                                `Save failed (${response.status}).`
+                            );
+                        }
+                        await replaceTaskListContent(html, response.url);
+                    } catch (error) {
+                        showTaskRequestError(error.message || "Could not save this task change.");
+                        submitButtons.forEach((button) => {
+                            button.disabled = false;
+                        });
                     }
-                    const result = await response.json();
-                    await audioReady;
-                    schedulePendingCompletion(row, result.pending_action);
-                } catch (error) {
-                    console.error("Could not start task completion", error);
-                    window.location.reload();
-                }
-            });
-        });
-
-        document.querySelectorAll('select[name="variant_id"]').forEach((select) => {
-            select.addEventListener("change", () => {
-                const form = select.closest(".task-status-form");
-                if (form.closest(".task-row").hasAttribute("data-completion-expires")) {
-                    form.requestSubmit();
-                }
-            });
-        });
-
-        document.querySelectorAll(".filter-field-select").forEach((select) => {
-            const form = select.closest("form");
-            const textValue = form.querySelector(".filter-text-value");
-            const valueGroups = {
-                project_id: form.querySelector(".filter-project-value"),
-                assigned_user_id: form.querySelector(".filter-assigned-user-value"),
-                urgency: form.querySelector(".filter-urgency-value"),
-            };
-            const updateFilterValue = () => {
-                const activeGroup = valueGroups[select.value];
-                textValue.hidden = Boolean(activeGroup);
-                const textInput = textValue.querySelector("input");
-                if (textInput) textInput.required = !activeGroup;
-                Object.entries(valueGroups).forEach(([key, group]) => {
-                    if (group) group.hidden = key !== select.value;
                 });
-            };
-            select.addEventListener("change", updateFilterValue);
-            updateFilterValue();
-        });
+            });
+        }
+
+        async function replaceTaskListContent(html, url, applyServerOrder = false) {
+            const parsed = new DOMParser().parseFromString(html, "text/html");
+            const oldContent = document.querySelector(
+                "main.page-shell > .task-table, main.page-shell > .empty-state"
+            );
+            let newContent = parsed.querySelector(
+                "main.page-shell > .task-table, main.page-shell > .empty-state"
+            );
+            if (!newContent) {
+                window.location.assign(url);
+                return;
+            }
+            if (!oldContent) {
+                throw new Error("The updated task list could not be displayed.");
+            }
+            const scrollX = window.scrollX;
+            const scrollY = window.scrollY;
+            const activeRow = document.activeElement?.closest(".task-row");
+            const taskId = activeRow?.dataset.taskId;
+            const activeInStatusForm = Boolean(
+                document.activeElement?.closest(".task-status-form")
+            );
+            const selectedStatus = activeRow?.querySelector(
+                '.task-status-form [name="status"]'
+            )?.value;
+            const activeId = document.activeElement?.id;
+            const activeName = document.activeElement?.getAttribute("name");
+            const oldNavigation = document.querySelector(".top-nav");
+            const newNavigation = parsed.querySelector(".top-nav");
+            const oldHeading = document.querySelector(".page-heading");
+            const newHeading = parsed.querySelector(".page-heading");
+            const oldNotice = document.querySelector("main.page-shell > .notice.success");
+            const nextNotice = parsed.querySelector("main.page-shell > .notice.success");
+            window.disposeCustomSelects?.(oldContent);
+            if (
+                !applyServerOrder &&
+                oldContent.matches(".task-table") &&
+                newContent.matches(".task-table")
+            ) {
+                const freshRows = new Map(
+                    [...newContent.children]
+                        .filter((row) => row.matches(".task-row"))
+                        .map((row) => [row.dataset.taskId, row])
+                );
+                [...oldContent.children]
+                    .filter((row) => row.matches(".task-row"))
+                    .forEach((row) => {
+                        const freshRow = freshRows.get(row.dataset.taskId);
+                        if (freshRow) {
+                            row.replaceWith(freshRow);
+                            freshRows.delete(row.dataset.taskId);
+                        } else {
+                            row.remove();
+                        }
+                    });
+                freshRows.forEach((row) => oldContent.append(row));
+                oldContent.setAttribute(
+                    "aria-label",
+                    newContent.getAttribute("aria-label") || "Tasks"
+                );
+                newContent = oldContent;
+            } else {
+                oldContent.replaceWith(newContent);
+            }
+            if (oldNavigation && newNavigation) {
+                window.disposeCustomSelects?.(oldNavigation);
+                oldNavigation.replaceWith(newNavigation);
+                window.initCustomSelects?.(newNavigation);
+            }
+            if (oldHeading && newHeading) {
+                window.disposeCustomSelects?.(oldHeading);
+                oldHeading.replaceWith(newHeading);
+                window.initCustomSelects?.(newHeading);
+                bindFilterFieldSelects(newHeading);
+                bindTaskRowForms(newHeading);
+            }
+            if (nextNotice) {
+                if (oldNotice) oldNotice.replaceWith(nextNotice);
+                else {
+                    document.querySelector(".page-heading").insertAdjacentElement(
+                        "afterend",
+                        nextNotice
+                    );
+                }
+            } else {
+                oldNotice?.remove();
+            }
+            document.title = parsed.title;
+            window.history.replaceState(null, "", url);
+            window.initCustomSelects?.(newContent);
+            bindTaskStatusForms(newContent);
+            bindTaskRowForms(newContent);
+            document.querySelector(".task-request-error")?.remove();
+            newContent.querySelectorAll("[data-completion-expires]").forEach((row) => {
+                row.dataset.playCompletionSound =
+                    row.dataset.pendingOutcome === "completed" ? "true" : "false";
+            });
+            if (taskId) {
+                const newRow = newContent.querySelector(`[data-task-id="${taskId}"]`);
+                const focusTarget = activeInStatusForm
+                    ? newRow?.querySelector(
+                        `[data-task-status="${selectedStatus}"]`
+                    ) || newRow?.querySelector(".task-status-form .custom-select-trigger")
+                    : newRow?.querySelector(".task-actions summary");
+                focusTarget?.focus();
+            } else if (activeId || activeName) {
+                const focusTarget = [...document.querySelectorAll(
+                    ".page-heading input, .page-heading select, .page-heading textarea, .page-heading button"
+                )].find((control) =>
+                    (activeId && control.id === activeId) ||
+                    (activeName && control.getAttribute("name") === activeName)
+                );
+                focusTarget?.focus();
+            }
+            window.scrollTo(scrollX, scrollY);
+            schedulePendingRefresh();
+        }
+
+        async function refreshTaskListInPlace(applyServerOrder = false) {
+            const response = await fetch(window.location.href, {cache: "no-store"});
+            if (!response.ok) {
+                throw new Error(`Could not refresh the task list (${response.status}).`);
+            }
+            await replaceTaskListContent(
+                await response.text(),
+                response.url,
+                applyServerOrder
+            );
+        }
+
+        function bindTaskCreateForm(root) {
+            root.querySelectorAll(".task-create-form").forEach((form) => {
+                form.addEventListener("click", (event) => {
+                    if (!(event.target instanceof Element)) return;
+                    const button = event.target.closest(
+                        'button:not([type]), button[type="submit"], input[type="submit"]'
+                    );
+                    if (button?.name) {
+                        form.dataset.submitterName = button.name;
+                        form.dataset.submitterValue = button.value;
+                    }
+                });
+                form.addEventListener("submit", async (event) => {
+                    event.preventDefault();
+                    const taskName = form.querySelector("#new-task-name");
+                    const formData = new FormData(form);
+                    if (event.submitter?.name) {
+                        formData.append(event.submitter.name, event.submitter.value);
+                    } else if (form.dataset.submitterName) {
+                        formData.append(
+                            form.dataset.submitterName,
+                            form.dataset.submitterValue || ""
+                        );
+                    }
+                    delete form.dataset.submitterName;
+                    delete form.dataset.submitterValue;
+                    try {
+                        const response = await fetch(form.action, {
+                            method: "POST",
+                            body: formData,
+                        });
+                        const html = await response.text();
+                        if (!response.ok) {
+                            const errorDocument = new DOMParser().parseFromString(html, "text/html");
+                            throw new Error(
+                                errorDocument.querySelector(".error")?.textContent.trim() ||
+                                `Task could not be saved (${response.status}).`
+                            );
+                        }
+                        await replaceTaskListContent(html, response.url);
+                        taskName.value = "";
+                        form.querySelector("#natural-schedule-preview").hidden = true;
+                        const updatedPage = new DOMParser().parseFromString(html, "text/html");
+                        const successNotice = updatedPage.querySelector(
+                            "main.page-shell > .notice.success"
+                        );
+                        if (successNotice) {
+                            showTaskRequestNotice(successNotice.textContent.trim());
+                        }
+                    } catch (error) {
+                        showTaskRequestError(error.message || "Could not save this task.");
+                    }
+                });
+            });
+        }
+
+        async function submitTaskStatus(form) {
+            if (form.dataset.submitting === "true") return;
+            form.dataset.submitting = "true";
+            const statusControl = form.querySelector('[name="status"]');
+            const status = statusControl.value;
+            const audioReady = status === "completed"
+                ? primeCompletionAudio().catch((error) => {
+                    console.warn("Could not prepare completion audio", error);
+                })
+                : Promise.resolve(null);
+            try {
+                const response = await fetch(form.action, {
+                    method: "POST",
+                    body: new FormData(form),
+                    headers: {"X-Requested-With": "XMLHttpRequest"},
+                });
+                if (!response.ok) {
+                    const errorBody = await response.text();
+                    throw new Error(errorBody || `Task status request failed (${response.status}).`);
+                }
+                await response.json();
+                await audioReady;
+                await refreshTaskListInPlace();
+            } catch (error) {
+                restoreTaskStatus(form);
+                showTaskRequestError(error.message || "Could not save this task status.");
+            } finally {
+                form.dataset.submitting = "false";
+            }
+        }
+
+        function bindTaskStatusForms(root) {
+            root.querySelectorAll(".task-status-form").forEach((form) => {
+                form.querySelectorAll(".task-status-button").forEach((button) => {
+                    button.addEventListener("click", () => {
+                        const clickedStatus = button.dataset.taskStatus;
+                        if (clickedStatus) {
+                            form.querySelector('[name="status"]').value = clickedStatus;
+                        }
+                    });
+                });
+                form.addEventListener("submit", (event) => {
+                    const statusControl = form.querySelector('[name="status"]');
+                    const clickedStatus = event.submitter?.dataset.taskStatus;
+                    if (clickedStatus) {
+                        statusControl.value = clickedStatus;
+                        form.querySelectorAll(".task-status-button").forEach((button) => {
+                            button.setAttribute(
+                                "aria-pressed",
+                                button.dataset.taskStatus === clickedStatus ? "true" : "false"
+                            );
+                        });
+                    }
+                    event.preventDefault();
+                    if (form.dataset.submitting === "true") return;
+                    if (statusControl.value === "rejected") {
+                        pendingRejectForm = form;
+                        pendingRejectFocusTarget =
+                            event.submitter || form.querySelector('[data-task-status="rejected"]') || statusControl;
+                        rejectConfirmationTitle.textContent =
+                            `Reject ${form.closest(".task-row").querySelector(".task-main h2").textContent}?`;
+                        rejectConfirmationMessage.textContent =
+                            `You can undo this for ${UNDO_WINDOW_LABEL} seconds.`;
+                        rejectConfirmation.hidden = false;
+                        rejectConfirmationCancel.focus();
+                        return;
+                    }
+                    submitTaskStatus(form);
+                });
+            });
+            root.querySelectorAll('select[name="variant_id"]').forEach((select) => {
+                select.addEventListener("change", () => {
+                    const form = select.closest(".task-status-form");
+                    const row = form.closest(".task-row");
+                    if (
+                        row.dataset.pendingOutcome === "completed" &&
+                        row.hasAttribute("data-completion-expires")
+                    ) {
+                        form.requestSubmit();
+                    }
+                });
+            });
+        }
+
+        bindTaskStatusForms(document);
+        bindTaskRowForms(document);
+        bindTaskCreateForm(document);
+
+        function bindFilterFieldSelects(root) {
+            root.querySelectorAll(".filter-field-select").forEach((select) => {
+                const form = select.closest("form");
+                const textValue = form.querySelector(".filter-text-value");
+                const valueGroups = {
+                    project_id: form.querySelector(".filter-project-value"),
+                    assigned_user_id: form.querySelector(".filter-assigned-user-value"),
+                    urgency: form.querySelector(".filter-urgency-value"),
+                };
+                const updateFilterValue = () => {
+                    const activeGroup = valueGroups[select.value];
+                    textValue.hidden = Boolean(activeGroup);
+                    const textInput = textValue.querySelector("input");
+                    if (textInput) textInput.required = !activeGroup;
+                    Object.entries(valueGroups).forEach(([key, group]) => {
+                        if (group) group.hidden = key !== select.value;
+                    });
+                };
+                select.addEventListener("change", updateFilterValue);
+                updateFilterValue();
+            });
+        }
+
+        bindFilterFieldSelects(document);
 
         const projectSelect = document.querySelector("#new-task-project");
         const createCriticalitySelect = document.querySelector("#new-task-criticality");
@@ -986,6 +1300,14 @@
         }
 
         schedulePendingRefresh();
+        window.addEventListener("pageshow", (event) => {
+            if (!event.persisted) return;
+            window.clearTimeout(completionRefreshTimer);
+            window.clearInterval(completionCountdownTimer);
+            refreshTaskListInPlace(true).catch((error) => {
+                showTaskRequestError(error.message || "Could not sort the task list.");
+            });
+        });
     </script>
 </body>
 </html>

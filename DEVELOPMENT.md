@@ -68,10 +68,11 @@ Do not ask about these. Make a sensible choice and keep moving. If it is notable
 
 Update this section every time work starts, changes, or stops. Only items actually being worked on belong here.
 
-**Current focus:** *No active implementation work. Reject buttons submit their selected status natively as well as through JavaScript, avoiding dependence on `event.submitter`.*
+**Current focus:** *Keep task rows in their current on-page order after edits; apply the server's status/priority sort on fresh visits and back/forward returns.*
 
 | Feature | Plan section | Phase | Started | What is done | Next step | Blocked on |
 |---|---|---|---|---|---|---|
+| In-place task and settings saves | 7, 9 | 14 | 2026-12-04 | Task statuses, creation, row controls/details, list actions, Settings-shell forms, and dedicated List/Dashboard settings submit in the background and replace only affected content. Existing task rows retain their current order until the page is revisited; back/forward cache returns reapply the server sort. | Verify the behavior in the Android kiosk WebView | |
 | Recent Activity widget | 6 | 9 | 2026-11-27 | Added enable/disable control and internal scroll area capped at twice its 180px minimum height; all 118 tests pass | Push commit when GitHub credentials are available | GitHub HTTPS credentials |
 | Default Project deletion | 4, 5.4, 7.3 | 7 | 2026-11-27 | When other Projects exist, deletion promotes the alphabetically first survivor without renaming it and reassigns tasks, presets, and saved project views; the sole Project stays protected | Push commit when GitHub credentials are available | GitHub HTTPS credentials |
 | Top-bar divider placement | 9, 9.1 | 11 | 2026-11-27 | Divider is positioned at the horizontal center of the top bar independently of navigation item widths | Push commit when GitHub credentials are available | GitHub HTTPS credentials |
@@ -127,9 +128,9 @@ Status values: **Not started**, **In progress**, **Waiting on approval**, **Done
 | 11 | Settings page | 9.1 | Done | Far-left sidebar with sections/dividers, Lists & Dashboards hub, dedicated List & Dashboard settings pages, backend settings exposed, and main content centered in the remaining space beside the sidebar |
 | 11 | Setup wizard | 9.2 | Not started | |
 | 11 | Themes, fonts, background images | 9 | Not started | |
-| 12 | Mobile responsive polish | 10 | Not started | |
+| 12 | Mobile responsive polish | 10 | Not started | Phone root-page blank report resolved after restarting the local app; broader responsive polish remains |
 | 13 | Dockerfile, compose, host networking | 3.2 | Not started | |
-| 14 | Polish | 11 | Not started | |
+| 14 | Polish | 11 | In progress | Task-list and Settings saves update in place; task status/priority sorting is deferred until page revisit; broader polish remains |
 
 ---
 
@@ -202,6 +203,10 @@ Newest first. One short entry per work session: what was done, what was decided,
 
 | Date | Summary |
 |---|---|
+| 2026-12-04 | Task status/priority changes now keep visible tasks in their current positions while the page remains open. Fresh page loads use server sorting, and returning from browser back/forward cache refreshes into sorted order. Task sorting/status tests and rendered script syntax check pass; local app restarted and responds with HTTP 200. |
+| 2026-12-04 | Added in-place updates for task status changes, task creation, task-row saves (Blinders, assignment, mapping, details, undo), list actions, Settings, and dedicated List/Dashboard settings. Replaced only affected content while preserving scroll/focus; completion expiry no longer reloads. Full app/completion suites pass (64 tests), rendered JavaScript syntax checks pass, and the local app was restarted. Android kiosk verification remains. |
+| 2026-12-04 | Replaced the native `window.confirm()` used for rejection with an in-page accessible confirmation dialog, so Android kiosk WebViews can show it; Cancel restores task status, and confirming submits through the native form. Added focused UI and rejection-flow coverage; all 5 targeted tests pass. |
+| 2026-12-04 | Rejected task buttons now use the native form POST after confirmation rather than relying on AJAX. Four focused rejection/root/Tailscale tests pass. Restarted the local app; root redirects to `/assets` with HTTP 200, and the project owner confirms it now works on the Tailscale-connected phone. |
 | 2026-11-30 | Fixed rejected-task button submissions so the selected status is sent in the native form and the server honors it even if `event.submitter` is unavailable. Added a no-JavaScript regression test; 50 app tests and 12 completion tests pass. Restarted the local app. |
 | 2026-11-30 | Removed the project owner's name from tracked docs and test fixtures; current tracked-file search found no email addresses. Moved Project and Assignee into aligned right-side task metadata, added ellipsis for long task and List names, and updated the task-row specification. All 49 app tests pass; the local server was restarted. |
 | 2026-11-29 | Added Internal Networks access mode for private LAN and Tailscale addresses, wired network modes to listen on IPv4 and IPv6 interfaces, changed the bootstrap default, enabled it in local settings, and updated the approved plan. 54 focused tests pass, compile check passes, and the restarted server responds over IPv4 and IPv6. Committed as `2f4e3e9`; push failed because GitHub HTTPS credentials are unavailable. |

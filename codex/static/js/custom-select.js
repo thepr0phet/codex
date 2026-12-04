@@ -195,7 +195,18 @@
             if (restoreFocus) trigger.focus();
         }
 
-        const api = {wrapper, trigger, close, get isOpen() { return !menu.hidden; }};
+        const observer = new MutationObserver(renderOptions);
+        const api = {
+            wrapper,
+            trigger,
+            close,
+            get isOpen() { return !menu.hidden; },
+            dispose() {
+                observer.disconnect();
+                const index = components.indexOf(api);
+                if (index >= 0) components.splice(index, 1);
+            },
+        };
         components.push(api);
 
         trigger.addEventListener("click", () => {
@@ -239,7 +250,7 @@
         select.form?.addEventListener("reset", () => {
             window.setTimeout(updateSelection, 0);
         });
-        new MutationObserver(renderOptions).observe(select, {
+        observer.observe(select, {
             attributes: true,
             attributeFilter: ["disabled", "hidden"],
             childList: true,
@@ -252,7 +263,14 @@
         root.querySelectorAll("select").forEach(enhanceSelect);
     }
 
+    function disposeCustomSelects(root) {
+        components
+            .filter((component) => root.contains(component.wrapper))
+            .forEach((component) => component.dispose());
+    }
+
     window.initCustomSelects = initCustomSelects;
+    window.disposeCustomSelects = disposeCustomSelects;
     initCustomSelects(document);
 
     document.addEventListener("click", (event) => {

@@ -196,31 +196,6 @@
                         </div>
                         <button type="submit" class="secondary-button compact-button">Save top bar layout</button>
                     </form>
-                    <script>
-                        (() => {
-                            const body = document.getElementById("top-nav-order-body");
-                            if (!body) return;
-                            let draggedRow = null;
-                            body.querySelectorAll("tr[draggable='true']").forEach((row) => {
-                                row.addEventListener("dragstart", (event) => {
-                                    draggedRow = row;
-                                    row.classList.add("is-dragging");
-                                    event.dataTransfer.effectAllowed = "move";
-                                    event.dataTransfer.setData("text/plain", row.textContent);
-                                });
-                                row.addEventListener("dragend", () => {
-                                    row.classList.remove("is-dragging");
-                                    draggedRow = null;
-                                });
-                                row.addEventListener("dragover", (event) => {
-                                    event.preventDefault();
-                                    if (!draggedRow || draggedRow === row) return;
-                                    const after = event.clientY > row.getBoundingClientRect().top + row.offsetHeight / 2;
-                                    body.insertBefore(draggedRow, after ? row.nextSibling : row);
-                                });
-                            });
-                        })();
-                    </script>
                 </section>
 
                 <section class="settings-card">
@@ -845,23 +820,47 @@
     </div>
 
     <script>
-        const mode = document.querySelector("#preset-mode");
+        function initializeSettingsInteractions(root) {
+        const navOrderBody = root.querySelector("#top-nav-order-body");
+        if (navOrderBody) {
+            let draggedRow = null;
+            navOrderBody.querySelectorAll("tr[draggable='true']").forEach((row) => {
+                row.addEventListener("dragstart", (event) => {
+                    draggedRow = row;
+                    row.classList.add("is-dragging");
+                    event.dataTransfer.effectAllowed = "move";
+                    event.dataTransfer.setData("text/plain", row.textContent);
+                });
+                row.addEventListener("dragend", () => {
+                    row.classList.remove("is-dragging");
+                    draggedRow = null;
+                });
+                row.addEventListener("dragover", (event) => {
+                    event.preventDefault();
+                    if (!draggedRow || draggedRow === row) return;
+                    const after =
+                        event.clientY > row.getBoundingClientRect().top + row.offsetHeight / 2;
+                    navOrderBody.insertBefore(draggedRow, after ? row.nextSibling : row);
+                });
+            });
+        }
+        const mode = root.querySelector("#preset-mode");
         if (mode) {
-            const formulaFields = document.querySelector("#formula-fields");
-            const manualFields = document.querySelector("#manual-fields");
-            const preview = document.querySelector("#point-preview");
-            const previewLabel = document.querySelector("#point-preview-label");
-            const form = document.querySelector(".preset-form");
+            const formulaFields = root.querySelector("#formula-fields");
+            const manualFields = root.querySelector("#manual-fields");
+            const preview = root.querySelector("#point-preview");
+            const previewLabel = root.querySelector("#point-preview-label");
+            const form = root.querySelector(".preset-form");
 
             function updatePreview() {
                 let points = 0;
                 if (mode.value === "manual") {
-                    points = Number(document.querySelector("#manual-points").value || 0);
+                    points = Number(root.querySelector("#manual-points").value || 0);
                     previewLabel.textContent = "Manual points";
                 } else {
                     points =
-                        Number(document.querySelector("#usual-minutes").value || 0) *
-                        Number(document.querySelector("#effort-multiplier").value || 0);
+                        Number(root.querySelector("#usual-minutes").value || 0) *
+                        Number(root.querySelector("#effort-multiplier").value || 0);
                     previewLabel.textContent = "Estimated points for usual duration";
                 }
                 preview.textContent = new Intl.NumberFormat(undefined, {
@@ -878,16 +877,16 @@
 
             form.addEventListener("input", updatePreview);
 
-            document.querySelector("#add-variant").addEventListener("click", () => {
+            root.querySelector("#add-variant").addEventListener("click", () => {
                 const row = document.createElement("div");
                 row.className = "variant-row";
                 row.innerHTML =
                     '<input type="text" name="variant_name" placeholder="Variant name">' +
                     '<input type="number" name="variant_multiplier" min="0" step="0.25" value="1" aria-label="Variant multiplier">';
-                document.querySelector("#variant-rows").append(row);
+                root.querySelector("#variant-rows").append(row);
             });
 
-            document.querySelectorAll(".add-edit-variant").forEach((button) => {
+            root.querySelectorAll(".add-edit-variant").forEach((button) => {
                 button.addEventListener("click", () => {
                     const row = document.createElement("div");
                     row.className = "variant-row";
@@ -896,17 +895,17 @@
                         '<input type="text" name="variant_name" placeholder="Variant name">' +
                         '<input type="number" name="variant_multiplier" min="0" step="0.25" value="1" aria-label="Variant multiplier">' +
                         '<button type="button" class="text-button remove-variant" aria-label="Remove variant">Remove</button>';
-                    document.getElementById(button.dataset.target).append(row);
+                    root.querySelector(`#${button.dataset.target}`).append(row);
                     row.querySelector(".remove-variant").addEventListener("click", () => row.remove());
                 });
             });
 
-            document.querySelectorAll(".remove-variant").forEach((button) => {
+            root.querySelectorAll(".remove-variant").forEach((button) => {
                 button.addEventListener("click", () => button.closest(".variant-row").remove());
             });
         }
 
-        document.querySelectorAll(".filter-field-select").forEach((select) => {
+        root.querySelectorAll(".filter-field-select").forEach((select) => {
             const form = select.closest("form");
             const textValue = form.querySelector(".filter-text-value");
             const valueGroups = {
@@ -943,10 +942,10 @@
             osc.stop(now + 0.2);
         }
 
-        document.querySelector("#preview-log-sound")?.addEventListener("click", () => playPreviewTone(880));
-        document.querySelector("#preview-complete-sound")?.addEventListener("click", () => playPreviewTone(660));
+        root.querySelector("#preview-log-sound")?.addEventListener("click", () => playPreviewTone(880));
+        root.querySelector("#preview-complete-sound")?.addEventListener("click", () => playPreviewTone(660));
 
-        const criticalityTemplate = document.querySelector("#criticality-level-row-template");
+        const criticalityTemplate = root.querySelector("#criticality-level-row-template");
         function bindCriticalityRow(row) {
             row.querySelector(".move-level-up")?.addEventListener("click", () => {
                 const prev = row.previousElementSibling;
@@ -964,9 +963,9 @@
             });
         }
 
-        document.querySelectorAll(".criticality-level-row:not(.task-status-level-row)").forEach(bindCriticalityRow);
+        root.querySelectorAll(".criticality-level-row:not(.task-status-level-row)").forEach(bindCriticalityRow);
 
-        document.querySelectorAll(".add-criticality-level").forEach((button) => {
+        root.querySelectorAll(".add-criticality-level").forEach((button) => {
             button.addEventListener("click", () => {
                 if (!criticalityTemplate) return;
                 const form = button.closest("form");
@@ -980,7 +979,7 @@
             });
         });
 
-        const taskStatusTemplate = document.querySelector("#task-status-level-row-template");
+        const taskStatusTemplate = root.querySelector("#task-status-level-row-template");
         function bindTaskStatusRow(row) {
             row.querySelector(".move-level-up")?.addEventListener("click", () => {
                 const prev = row.previousElementSibling;
@@ -995,8 +994,8 @@
             });
         }
 
-        document.querySelectorAll(".task-status-level-row").forEach(bindTaskStatusRow);
-        document.querySelectorAll(".add-task-status-level").forEach((button) => {
+        root.querySelectorAll(".task-status-level-row").forEach(bindTaskStatusRow);
+        root.querySelectorAll(".add-task-status-level").forEach((button) => {
             button.addEventListener("click", () => {
                 if (!taskStatusTemplate) return;
                 const form = button.closest("form");
@@ -1010,7 +1009,7 @@
             });
         });
 
-        document.querySelectorAll(".project-criticality-form").forEach((form) => {
+        root.querySelectorAll(".project-criticality-form").forEach((form) => {
             const customContainer = form.querySelector(".project-custom-levels");
             const syncMode = () => {
                 const mode = form.querySelector('input[name="mode"]:checked')?.value || "inherit";
@@ -1025,6 +1024,10 @@
             });
             syncMode();
         });
+        }
+
+        window.initializeSettingsInteractions = initializeSettingsInteractions;
+        initializeSettingsInteractions(document.querySelector(".settings-shell"));
     </script>
 </body>
 </html>
