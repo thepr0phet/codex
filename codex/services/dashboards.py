@@ -1,5 +1,6 @@
 """Per-user dashboard definitions."""
 
+from datetime import date
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
@@ -20,7 +21,7 @@ class DashboardNotFoundError(DashboardError):
 
 _WIDGET_METRICS = {"disabled", "project", "task", "user", "priority"}
 _WIDGET_ORDER = ("total", "recent", "tasks", "projects", "timechart", "pie")
-_TIME_RANGES = {"all", "day", "week", "month", "7d", "30d"}
+_TIME_RANGES = {"all", "day", "week", "month", "7d", "30d", "custom"}
 
 
 def dashboard_widgets(dashboard: dict[str, Any]) -> list[dict[str, Any]]:
@@ -48,7 +49,28 @@ def dashboard_widgets(dashboard: dict[str, Any]) -> list[dict[str, Any]]:
                 "id": widget_id,
                 "type": widget_type,
                 "time_range": time_range,
+                "name": item.get("name", "").strip()
+                if isinstance(item.get("name", ""), str)
+                else "",
+                "custom_start_date": item.get("custom_start_date", ""),
+                "custom_end_date": item.get("custom_end_date", ""),
             }
+            for key in ("custom_start_date", "custom_end_date"):
+                value = widget[key]
+                try:
+                    if not isinstance(value, str) or date.fromisoformat(value).isoformat() != value:
+                        widget[key] = ""
+                except ValueError:
+                    widget[key] = ""
+            if (
+                time_range == "custom"
+                and (
+                    not widget["custom_start_date"]
+                    or not widget["custom_end_date"]
+                    or widget["custom_start_date"] > widget["custom_end_date"]
+                )
+            ):
+                widget["time_range"] = "all"
             if widget_type in {"projects", "timechart", "pie"}:
                 metric = item.get("metric", "project")
                 widget["metric"] = (
@@ -86,6 +108,9 @@ def dashboard_widgets(dashboard: dict[str, Any]) -> list[dict[str, Any]]:
             "id": widget_type,
             "type": widget_type,
             "time_range": time_range,
+            "name": "",
+            "custom_start_date": "",
+            "custom_end_date": "",
         }
         if widget_type in {"projects", "timechart", "pie"}:
             default_metric = (
@@ -122,10 +147,35 @@ def _clean_widgets(widgets: list[dict[str, Any]]) -> list[dict[str, Any]]:
             raise DashboardError("Unknown dashboard widget type")
         if time_range not in _TIME_RANGES:
             raise DashboardError("Unknown dashboard widget timeframe")
+        name = item.get("name", "")
+        if not isinstance(name, str) or len(name.strip()) > 120:
+            raise DashboardError("Dashboard widget names must be 120 characters or fewer")
+        custom_dates: dict[str, str] = {}
+        for key in ("custom_start_date", "custom_end_date"):
+            value = item.get(key, "")
+            if not isinstance(value, str):
+                raise DashboardError("Dashboard widget dates must be valid dates")
+            value = value.strip()
+            if value:
+                try:
+                    if date.fromisoformat(value).isoformat() != value:
+                        raise ValueError
+                except ValueError as error:
+                    raise DashboardError("Dashboard widget dates must use YYYY-MM-DD") from error
+            custom_dates[key] = value
+        if time_range == "custom":
+            start_date = custom_dates["custom_start_date"]
+            end_date = custom_dates["custom_end_date"]
+            if not start_date or not end_date:
+                raise DashboardError("Custom dashboard timeframes need a start and end date")
+            if start_date > end_date:
+                raise DashboardError("Custom dashboard timeframe start must not follow its end")
         widget = {
             "id": widget_id,
             "type": widget_type,
             "time_range": time_range,
+            "name": name.strip(),
+            **custom_dates,
         }
         if widget_type in {"projects", "timechart", "pie"}:
             metric = item.get("metric", "project")

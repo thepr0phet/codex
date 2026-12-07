@@ -694,10 +694,39 @@ class DashboardTestCase(unittest.TestCase):
                 "project_ids": [default_project["id"]],
                 "user_ids": [self.user["id"]],
                 "visible_in_top_bar": "true",
-                "widget_ids": ["today", "week", "month", "all", "today-copy"],
-                "widget_types": ["total", "total", "total", "total", "total"],
-                "widget_time_ranges": ["day", "week", "month", "all", "day"],
+                "widget_ids": [
+                    "today",
+                    "week",
+                    "month",
+                    "all",
+                    "today-copy",
+                    "month-chart",
+                    "custom-chart",
+                ],
+                "widget_types": [
+                    "total",
+                    "total",
+                    "total",
+                    "total",
+                    "total",
+                    "timechart",
+                    "timechart",
+                ],
+                "widget_time_ranges": [
+                    "day",
+                    "week",
+                    "month",
+                    "all",
+                    "day",
+                    "month",
+                    "custom",
+                ],
+                "widget_names": ["", "", "", "", "", "", "Selected dates"],
+                "widget_start_dates": ["", "", "", "", "", "", "2026-12-01"],
+                "widget_end_dates": ["", "", "", "", "", "", "2026-12-04"],
                 "widget_metrics": [
+                    "project",
+                    "project",
                     "project",
                     "project",
                     "project",
@@ -718,6 +747,8 @@ class DashboardTestCase(unittest.TestCase):
                 ("month", "total", "month"),
                 ("all", "total", "all"),
                 ("today-copy", "total", "day"),
+                ("month-chart", "timechart", "month"),
+                ("custom-chart", "timechart", "custom"),
             ],
         )
         data = dashboard_data(
@@ -731,6 +762,20 @@ class DashboardTestCase(unittest.TestCase):
         self.assertEqual(data["widgets"]["month"]["total_points"], 12)
         self.assertEqual(data["widgets"]["all"]["total_points"], 23)
         self.assertEqual(data["widgets"]["today-copy"]["total_points"], 5)
+        self.assertEqual(
+            [item["date"] for item in data["widgets"]["month-chart"]["daily_totals"]],
+            ["2026-12-02", "2026-12-07"],
+        )
+        self.assertEqual(
+            [item["date"] for item in data["widgets"]["custom-chart"]["daily_totals"]],
+            ["2026-12-02"],
+        )
+        custom_widget = next(
+            widget for widget in saved["widgets"] if widget["id"] == "custom-chart"
+        )
+        self.assertEqual(custom_widget["name"], "Selected dates")
+        self.assertEqual(custom_widget["custom_start_date"], "2026-12-01")
+        self.assertEqual(custom_widget["custom_end_date"], "2026-12-04")
 
         page = self.client.get(f"/dashboards/{dashboard['id']}").get_data(
             as_text=True
@@ -738,6 +783,8 @@ class DashboardTestCase(unittest.TestCase):
         self.assertEqual(page.count('data-widget-id="today"'), 1)
         self.assertEqual(page.count('data-widget-id="month"'), 1)
         self.assertEqual(page.count('data-widget-id="today-copy"'), 1)
+        self.assertIn("Selected dates", page)
+        self.assertIn("2026-12-01 to 2026-12-04", page)
 
     def test_recent_activity_can_be_disabled_and_has_a_bounded_scroll_list(self):
         dashboard = create_dashboard(

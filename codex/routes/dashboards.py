@@ -211,11 +211,17 @@ def save_dashboard_settings(dashboard_id: str):
         widget_ids = request.form.getlist("widget_ids")
         widget_types = request.form.getlist("widget_types")
         widget_time_ranges = request.form.getlist("widget_time_ranges")
+        widget_names = request.form.getlist("widget_names")
+        widget_start_dates = request.form.getlist("widget_start_dates")
+        widget_end_dates = request.form.getlist("widget_end_dates")
         widget_metrics = request.form.getlist("widget_metrics")
         if not (
             len(widget_ids)
             == len(widget_types)
             == len(widget_time_ranges)
+            == len(widget_names)
+            == len(widget_start_dates)
+            == len(widget_end_dates)
             == len(widget_metrics)
         ):
             raise DashboardError("Dashboard widget settings are incomplete")
@@ -224,12 +230,18 @@ def save_dashboard_settings(dashboard_id: str):
                 "id": widget_id,
                 "type": widget_type,
                 "time_range": time_range,
+                "name": name,
+                "custom_start_date": start_date,
+                "custom_end_date": end_date,
                 "metric": metric,
             }
-            for widget_id, widget_type, time_range, metric in zip(
+            for widget_id, widget_type, time_range, name, start_date, end_date, metric in zip(
                 widget_ids,
                 widget_types,
                 widget_time_ranges,
+                widget_names,
+                widget_start_dates,
+                widget_end_dates,
                 widget_metrics,
             )
         ]

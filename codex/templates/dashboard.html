@@ -18,14 +18,15 @@
             {% for widget in dashboard_widgets %}
             {% set widget_data = dashboard_data.widgets[widget.id] %}
             {% set range_labels = {"day": "Today", "week": "This week", "month": "This month", "all": "All time", "7d": "Last 7 days", "30d": "Last 30 days"} %}
+            {% set timeframe_label = widget.custom_start_date ~ " to " ~ widget.custom_end_date if widget.time_range == "custom" else range_labels.get(widget.time_range, "All time") %}
             {% if widget.type == "total" %}
             <article class="widget-card dashboard-widget" data-widget-id="{{ widget.id }}" draggable="true">
-                <h2>Total points <small>{{ range_labels.get(widget.time_range, "All time") }}</small></h2>
+                <h2>{{ widget.name or "Total points" }} <small>{{ timeframe_label }}</small></h2>
                 <strong class="dashboard-total">{{ "{:g}".format(widget_data.total_points) }}</strong>
             </article>
             {% elif widget.type == "recent" %}
             <article class="widget-card dashboard-widget dashboard-widget-recent" data-widget-id="{{ widget.id }}" draggable="true">
-                <h2>Recent activity <small>{{ range_labels.get(widget.time_range, "All time") }}</small></h2>
+                <h2>{{ widget.name or "Recent activity" }} <small>{{ timeframe_label }}</small></h2>
                 <div class="dashboard-recent-list">
                     {% if widget_data.recent_entries %}
                     <table class="dashboard-recent-table">
@@ -46,7 +47,7 @@
             </article>
             {% elif widget.type == "tasks" %}
             <article class="widget-card dashboard-widget dashboard-widget-recent" data-widget-id="{{ widget.id }}" draggable="true">
-                <h2>Tasks</h2>
+                <h2>{{ widget.name or "Tasks" }}</h2>
                 <div class="dashboard-recent-list">
                     {% if dashboard_data.tasks %}
                     <table class="dashboard-recent-table">
@@ -70,7 +71,7 @@
             </article>
             {% elif widget.type == "projects" %}
             <article class="widget-card dashboard-widget" data-widget-id="{{ widget.id }}" draggable="true">
-                <h2>Points by {{ widget_metric_labels[widget.metric] }} <small>{{ range_labels.get(widget.time_range, "All time") }}</small></h2>
+                <h2>{{ widget.name or "Points by " ~ widget_metric_labels[widget.metric] }} <small>{{ timeframe_label }}</small></h2>
                 {% if widget_data.breakdown_totals %}
                 {% for item in widget_data.breakdown_totals %}
                 <div class="dashboard-project-total">
@@ -84,13 +85,13 @@
             </article>
             {% elif widget.type == "timechart" %}
             <article class="widget-card dashboard-wide-widget dashboard-widget" data-widget-id="{{ widget.id }}" draggable="true">
-                <h2>Points per day by {{ widget_metric_labels[widget.metric] }} <small>{{ range_labels.get(widget.time_range, "All time") }}</small></h2>
-                <svg class="dashboard-timechart" data-widget-chart="timechart" role="img" aria-label="Points per day by {{ widget_metric_labels[widget.metric] }}"></svg>
+                <h2>{{ widget.name or "Points per day by " ~ widget_metric_labels[widget.metric] }} <small>{{ timeframe_label }}</small></h2>
+                <svg class="dashboard-timechart" data-widget-chart="timechart" role="img" aria-label="{{ widget.name or 'Points per day by ' ~ widget_metric_labels[widget.metric] }}"></svg>
                 <div class="dashboard-timechart-legend"></div>
             </article>
             {% elif widget.type == "pie" %}
             <article class="widget-card dashboard-widget" data-widget-id="{{ widget.id }}" draggable="true">
-                <h2>Points by {{ widget_metric_labels[widget.metric] }} <small>{{ range_labels.get(widget.time_range, "All time") }}</small></h2>
+                <h2>{{ widget.name or "Points by " ~ widget_metric_labels[widget.metric] }} <small>{{ timeframe_label }}</small></h2>
                 <div class="dashboard-pie-layout">
                     <div class="dashboard-pie" data-widget-chart="pie" role="img" aria-label="Points pie chart"></div>
                     <div class="dashboard-pie-legend"></div>

@@ -2204,6 +2204,10 @@ body {
     gap: 5px;
 }
 
+.dashboard-widget-setting [hidden] {
+    display: none;
+}
+
 .dashboard-widget-add {
     display: flex;
     align-items: end;

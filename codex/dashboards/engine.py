@@ -1,6 +1,6 @@
 """Dashboard grid, filters, and point calculations."""
 
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -41,12 +41,22 @@ def _in_time_range(
     row: dict[str, str],
     time_range: str,
     now: datetime | None = None,
+    *,
+    custom_start_date: str = "",
+    custom_end_date: str = "",
 ) -> bool:
     if time_range == "all":
         return True
     timestamp = _timestamp(row)
     if timestamp is None:
         return False
+    if time_range == "custom":
+        try:
+            start_date = date.fromisoformat(custom_start_date)
+            end_date = date.fromisoformat(custom_end_date)
+        except ValueError:
+            return False
+        return start_date <= timestamp.date() <= end_date
     if time_range in {"day", "week", "month"}:
         reference_date = (
             now.date()
@@ -293,6 +303,8 @@ def dashboard_data(
                 row,
                 widget["time_range"],
                 now,
+                custom_start_date=widget["custom_start_date"],
+                custom_end_date=widget["custom_end_date"],
             ):
                 continue
             result = widget_results[widget["id"]]
