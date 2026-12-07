@@ -5,6 +5,7 @@ from pathlib import Path
 
 from codex.bootstrap import (
     BootstrapError,
+    POINT_BALANCES_DEFAULTS,
     PRESETS_DEFAULTS,
     SETTINGS_DEFAULTS,
     USERS_DEFAULTS,
@@ -31,6 +32,10 @@ class BootstrapTestCase(unittest.TestCase):
         self.assertEqual(read_json(self.data_dir / "settings.json"), SETTINGS_DEFAULTS)
         self.assertEqual(read_json(self.data_dir / "users.json"), USERS_DEFAULTS)
         self.assertEqual(read_json(self.data_dir / "presets.json"), PRESETS_DEFAULTS)
+        self.assertEqual(
+            read_json(self.data_dir / "point-balances.json"),
+            POINT_BALANCES_DEFAULTS,
+        )
         with (self.data_dir / "points-log.csv").open(encoding="utf-8", newline="") as source:
             self.assertEqual(tuple(next(csv.reader(source))), POINTS_LOG_COLUMNS)
         with (self.data_dir / "task-outcomes.csv").open(encoding="utf-8", newline="") as source:
@@ -123,6 +128,16 @@ class BootstrapTestCase(unittest.TestCase):
         bootstrap_data(self.data_dir)
 
         self.assertEqual(read_json(settings_path), custom_settings)
+
+    def test_existing_point_balance_settings_are_preserved(self):
+        point_balances_path = self.data_dir / "point-balances.json"
+        point_balances_path.parent.mkdir(parents=True)
+        custom = {**POINT_BALANCES_DEFAULTS, "enabled": True}
+        point_balances_path.write_text(json.dumps(custom), encoding="utf-8")
+
+        bootstrap_data(self.data_dir)
+
+        self.assertEqual(read_json(point_balances_path), custom)
 
     def test_corrupt_existing_file_is_not_recreated(self):
         settings_path = self.data_dir / "settings.json"

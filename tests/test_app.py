@@ -280,6 +280,47 @@ class AppTestCase(unittest.TestCase):
         self.assertIn(f'action="/lists/{todo_list["id"]}/delete"', page)
         self.assertIn("Delete this saved filter?", page)
 
+    def test_auto_mapped_task_uses_task_type_project_instead_of_list_default(self):
+        from codex.services.presets import create_preset
+        from codex.services.projects import create_project
+        from codex.services.todo_lists import create_list, get_list
+        from codex.services.users import create_user
+
+        data_dir = self.app.config["DATA_DIR"]
+        user = create_user(data_dir, "Test User")
+        list_project = create_project(data_dir, user["id"], "List default")
+        task_type_project = create_project(data_dir, user["id"], "Task type project")
+        todo_list = create_list(data_dir, user["id"], "Inbox")
+        self.client.post(
+            f"/lists/{todo_list['id']}/settings",
+            data={"setting": "default_project_id", "value": list_project["id"]},
+        )
+        create_preset(
+            data_dir,
+            "Prepare weekly report",
+            project_id=task_type_project["id"],
+        )
+
+        response = self.client.post(
+            f"/lists/{todo_list['id']}/tasks",
+            data={
+                "task_name": "Prepare weekly report",
+                "project_id": list_project["id"],
+            },
+        )
+
+        self.assertEqual(response.status_code, 302)
+        tasks = get_list(data_dir, user["id"], todo_list["id"])["tasks"]
+        self.assertEqual(tasks[0]["project_id"], task_type_project["id"])
+
+        self.client.post(
+            f"/lists/{todo_list['id']}/tasks",
+            data={"task_name": "Unmatched task", "project_id": list_project["id"]},
+        )
+        tasks = get_list(data_dir, user["id"], todo_list["id"])["tasks"]
+        unmatched_task = next(task for task in tasks if task["task_name"] == "Unmatched task")
+        self.assertEqual(unmatched_task["project_id"], list_project["id"])
+
     def test_task_creation_supports_one_time_and_recurring_schedules(self):
         from datetime import datetime, timedelta
 

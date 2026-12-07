@@ -4,6 +4,7 @@ import ipaddress
 import json
 import math
 import uuid
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -75,6 +76,18 @@ USERS_DEFAULTS: dict[str, Any] = {"schema_version": 1, "users": []}
 PRESETS_DEFAULTS: dict[str, Any] = {
     "schema_version": 5,
     "presets": [],
+}
+POINT_BALANCES_DEFAULTS: dict[str, Any] = {
+    "schema_version": 1,
+    "enabled": False,
+    "hide_from_top_bar": False,
+    "user_scope": "all",
+    "user_ids": [],
+    "balance_mode": "per_user",
+    "project_scope": "all",
+    "project_ids": [],
+    "items": [],
+    "transactions": [],
 }
 
 
@@ -205,6 +218,115 @@ def _validate_collection(data: dict[str, Any], key: str, path: Path) -> None:
             names.add(normalized_name)
 
 
+def _validate_point_balances(document: dict[str, Any], path: Path) -> None:
+    if type(document.get("enabled")) is not bool:
+        raise BootstrapError(f"Invalid enabled value in {path}")
+    if type(document.get("hide_from_top_bar")) is not bool:
+        raise BootstrapError(f"Invalid hide_from_top_bar value in {path}")
+    if document.get("user_scope") not in {"all", "selected"}:
+        raise BootstrapError(f"Invalid user_scope value in {path}")
+    if document.get("balance_mode") not in {"combined", "per_user"}:
+        raise BootstrapError(f"Invalid balance_mode value in {path}")
+    if document.get("project_scope") not in {"all", "selected"}:
+        raise BootstrapError(f"Invalid project_scope value in {path}")
+    for key in ("user_ids", "project_ids"):
+        values = document.get(key)
+        if (
+            not isinstance(values, list)
+            or not all(isinstance(value, str) for value in values)
+            or len(values) != len(set(values))
+        ):
+            raise BootstrapError(f"Invalid {key} value in {path}")
+        for value in values:
+            try:
+                parsed_id = uuid.UUID(value)
+            except ValueError as error:
+                raise BootstrapError(f"Invalid ID in {key} in {path}") from error
+            if parsed_id.version != 4 or str(parsed_id) != value:
+                raise BootstrapError(f"Invalid ID in {key} in {path}")
+    items = document.get("items")
+    transactions = document.get("transactions")
+    if not isinstance(items, list) or not all(isinstance(item, dict) for item in items):
+        raise BootstrapError(f"Invalid items collection in {path}")
+    if not isinstance(transactions, list) or not all(
+        isinstance(item, dict) for item in transactions
+    ):
+        raise BootstrapError(f"Invalid transactions collection in {path}")
+    item_ids: set[str] = set()
+    item_names: set[str] = set()
+    for item in items:
+        item_id = item.get("id")
+        name = item.get("name")
+        cost = item.get("cost")
+        if (
+            not isinstance(item_id, str)
+            or not isinstance(name, str)
+            or not name.strip()
+            or len(name) > 120
+            or isinstance(cost, bool)
+            or not isinstance(cost, (int, float))
+            or not math.isfinite(cost)
+            or cost <= 0
+            or type(item.get("enabled")) is not bool
+        ):
+            raise BootstrapError(f"Invalid Point Balance item in {path}")
+        try:
+            parsed_id = uuid.UUID(item_id)
+        except ValueError as error:
+            raise BootstrapError(f"Invalid Point Balance item ID in {path}") from error
+        name_key = name.casefold()
+        if (
+            parsed_id.version != 4
+            or str(parsed_id) != item_id
+            or item_id in item_ids
+            or name_key in item_names
+        ):
+            raise BootstrapError(f"Invalid or duplicate Point Balance item in {path}")
+        item_ids.add(item_id)
+        item_names.add(name_key)
+
+    transaction_ids: set[str] = set()
+    transaction_types = {"purchase", "manual_add", "manual_subtract"}
+    for transaction in transactions:
+        transaction_id = transaction.get("id")
+        transaction_type = transaction.get("type")
+        amount = transaction.get("amount")
+        user_id = transaction.get("user_id")
+        actor_user_id = transaction.get("actor_user_id")
+        timestamp = transaction.get("timestamp_et")
+        if (
+            not isinstance(transaction_id, str)
+            or transaction_type not in transaction_types
+            or isinstance(amount, bool)
+            or not isinstance(amount, (int, float))
+            or not math.isfinite(amount)
+            or amount <= 0
+            or not isinstance(user_id, str)
+            or not isinstance(actor_user_id, str)
+            or not isinstance(timestamp, str)
+            or not isinstance(transaction.get("item_id"), str)
+            or not isinstance(transaction.get("item_name"), str)
+        ):
+            raise BootstrapError(f"Invalid Point Balance transaction in {path}")
+        try:
+            parsed_id = uuid.UUID(transaction_id)
+            parsed_timestamp = datetime.fromisoformat(timestamp)
+        except (ValueError, TypeError) as error:
+            raise BootstrapError(
+                f"Invalid Point Balance transaction ID or timestamp in {path}"
+            ) from error
+        if (
+            parsed_id.version != 4
+            or str(parsed_id) != transaction_id
+            or transaction_id in transaction_ids
+            or parsed_timestamp.utcoffset() is None
+        ):
+            raise BootstrapError(
+                f"Invalid or duplicate Point Balance transaction in {path}"
+            )
+        transaction_ids.add(transaction_id)
+
+
 def bootstrap_data(data_dir: str | Path) -> bool:
     """Create missing instance data and return whether setup is required."""
     root = Path(data_dir)
@@ -214,6 +336,7 @@ def bootstrap_data(data_dir: str | Path) -> bool:
     settings_path = root / "settings.json"
     users_path = root / "users.json"
     presets_path = root / "presets.json"
+    point_balances_path = root / "point-balances.json"
 
     settings = _read_or_create(settings_path, SETTINGS_DEFAULTS, "settings")
     _validate_settings(settings, settings_path)
@@ -223,6 +346,15 @@ def bootstrap_data(data_dir: str | Path) -> bool:
 
     presets = _read_or_create(presets_path, PRESETS_DEFAULTS, "presets")
     _validate_collection(presets, "presets", presets_path)
+
+    create_json_if_absent(point_balances_path, POINT_BALANCES_DEFAULTS)
+    try:
+        point_balances = read_json(point_balances_path)
+    except (json.JSONDecodeError, MigrationError) as error:
+        raise BootstrapError(
+            f"Cannot safely load existing data file {point_balances_path}: {error}"
+        ) from error
+    _validate_point_balances(point_balances, point_balances_path)
 
     try:
         ensure_csv(root / "points-log.csv", POINTS_LOG_COLUMNS)

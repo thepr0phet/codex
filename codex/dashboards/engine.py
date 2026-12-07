@@ -6,9 +6,8 @@ from typing import Any
 
 from codex.services.presets import list_presets
 from codex.services.dashboards import dashboard_widgets
-from codex.services.points import eastern_timestamp
+from codex.services.points import eastern_timestamp, resolve_entry_project_id
 from codex.services.projects import (
-    canonical_project_id,
     get_effective_criticality_levels,
     list_projects,
 )
@@ -119,50 +118,6 @@ def _dimension_value(
         return "Unspecified"
     project_id = row.get("_project_id", "")
     return priority_labels.get(project_id, {}).get(priority, priority.replace("_", " ").title())
-
-
-def resolve_entry_project_id(
-    data_dir: str | Path,
-    user_id: str,
-    row: dict[str, str],
-) -> str:
-    """Resolve the Project for a log row using stable preset or task metadata."""
-    root = Path(data_dir)
-    projects = list_projects(root, user_id)
-    default_project_id = next(
-        project["id"] for project in projects if project.get("is_default")
-    )
-    outcome_project_id = canonical_project_id(root, row.get("project_id", ""))
-    if outcome_project_id and outcome_project_id in {project["id"] for project in projects}:
-        return outcome_project_id
-    presets = list_presets(root)
-
-    preset_id = row.get("preset_id", "")
-    preset = next(
-        (item for item in presets if item["id"] == preset_id),
-        None,
-    )
-    if preset is not None:
-        project_id = preset.get("project_id", "")
-        if project_id in {project["id"] for project in projects}:
-            return project_id
-        return default_project_id
-
-    task_name = row.get("task_name", "").strip().casefold()
-    if task_name:
-        matching_preset = next(
-            (
-                item
-                for item in presets
-                if item["name"].strip().casefold() == task_name
-            ),
-            None,
-        )
-        if matching_preset is not None:
-            project_id = matching_preset.get("project_id", "")
-            return project_id or default_project_id
-
-    return ""
 
 
 def dashboard_data(

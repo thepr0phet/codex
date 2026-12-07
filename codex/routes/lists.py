@@ -652,11 +652,16 @@ def _create_task_for_list(
     )
     min_score = get_instance_settings(data_dir)["matcher_min_score"]
     suggested_preset = suggest_preset(task_name, presets, minimum_score=min_score)
+    task_project_id = project_id or None
+    if suggested_preset:
+        task_project_id = suggested_preset.get("project_id") or get_default_project_id(
+            data_dir, user_id
+        )
     task_options = {
         "urgency": urgency,
         "tags": tags,
         "attributes": attributes,
-        "project_id": project_id or None,
+        "project_id": task_project_id,
         "assigned_user_id": assigned_user_id,
         "preset_id": suggested_preset["id"] if suggested_preset else "",
     }

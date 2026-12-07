@@ -26,6 +26,12 @@ from codex.services.presets import (
     resolve_preset_project_name,
     update_preset,
 )
+from codex.services.point_balances import (
+    PointBalanceError,
+    get_point_balances_document,
+    list_point_balance_projects,
+    update_point_balance_settings,
+)
 from codex.services.projects import (
     ProjectError,
     get_default_project_id,
@@ -77,6 +83,7 @@ SETTINGS_SECTIONS = {
     "presets",
     "matching",
     "sanity-check",
+    "point-balances",
     "access",
     "backups",
 }
@@ -161,6 +168,7 @@ def _list_settings_items(
     if user_id is None:
         return []
     blinders_settings = instance_settings["blinders"]
+    point_balances_document = get_point_balances_document(data_dir)
     assignment_settings = instance_settings["task_assignment"]
     criticality_settings = instance_settings["task_criticality"]
     task_status_settings = instance_settings["task_status"]
@@ -283,6 +291,7 @@ def _settings_context(data_dir: str, *, active_section: str = "general") -> dict
     presets = list_presets(data_dir)
     user_id = get_active_user_id(data_dir, request.remote_addr)
     instance_settings = get_instance_settings(data_dir)
+    point_balances_document = get_point_balances_document(data_dir)
     blinders_settings = instance_settings["blinders"]
     scoped_feature_meta = _SCOPED_FEATURE_SECTIONS.get(active_section)
     scoped_feature_settings = (
@@ -377,6 +386,8 @@ def _settings_context(data_dir: str, *, active_section: str = "general") -> dict
         "default_project_id": default_project_id,
         "project_ids": {project["id"] for project in user_projects},
         "blinders_settings": blinders_settings,
+        "point_balances_document": point_balances_document,
+        "point_balance_projects": list_point_balance_projects(data_dir),
         "scoped_feature_meta": scoped_feature_meta,
         "scoped_feature_settings": scoped_feature_settings,
         "criticality_colors": CRITICALITY_COLORS,
@@ -454,6 +465,9 @@ def settings_page():
     elif saved == "sanity-check":
         section = "sanity-check"
         success = "Sanity check settings saved."
+    elif saved == "point-balances":
+        section = "point-balances"
+        success = "Point Balance settings saved."
     elif saved == "matching":
         section = "matching"
         success = "Matching, completion, and feedback settings saved."
@@ -693,6 +707,57 @@ def save_sanity_check_settings():
     except (InstanceSettingsError, ValueError) as error:
         return _render_settings_error(data_dir, str(error), section="sanity-check")
     return redirect("/settings?section=sanity-check&saved=sanity-check")
+
+
+@settings_bp.post("/settings/point-balances")
+def save_point_balance_settings():
+    data_dir = request.environ["DATA_DIR"]
+    item_ids = request.form.getlist("item_ids")
+    item_names = request.form.getlist("item_names")
+    item_costs = request.form.getlist("item_costs")
+    enabled_indices = set(request.form.getlist("item_enabled_indices"))
+    if not len(item_ids) == len(item_names) == len(item_costs):
+        return _render_settings_error(
+            data_dir,
+            "Point Balance item settings are incomplete.",
+            section="point-balances",
+        )
+    if any(not value.isdigit() or int(value) >= len(item_ids) for value in enabled_indices):
+        return _render_settings_error(
+            data_dir,
+            "Point Balance item availability is invalid.",
+            section="point-balances",
+        )
+    items = [
+        {
+            "id": item_id,
+            "name": item_name,
+            "cost": item_cost,
+            "enabled": str(index) in enabled_indices,
+        }
+        for index, (item_id, item_name, item_cost) in enumerate(
+            zip(item_ids, item_names, item_costs)
+        )
+    ]
+    try:
+        update_point_balance_settings(
+            data_dir,
+            enabled=request.form.get("enabled") == "true",
+            hide_from_top_bar=request.form.get("hide_from_top_bar") == "true",
+            user_scope=request.form.get("user_scope", ""),
+            user_ids=request.form.getlist("user_ids"),
+            balance_mode=request.form.get("balance_mode", ""),
+            project_scope=request.form.get("project_scope", ""),
+            project_ids=request.form.getlist("project_ids"),
+            items=items,
+        )
+    except (PointBalanceError, ValueError) as error:
+        return _render_settings_error(
+            data_dir,
+            str(error),
+            section="point-balances",
+        )
+    return redirect("/settings?section=point-balances&saved=point-balances")
 
 
 @settings_bp.post("/settings/access")

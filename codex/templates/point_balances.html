@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Point Balances - CODEX</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+</head>
+<body>
+    {% include "navigation.html" %}
+    <main class="page-shell point-balances-page">
+        <div class="page-heading">
+            <div>
+                <p class="eyebrow">Points &amp; Tracker</p>
+                <h1>Point Balances</h1>
+            </div>
+        </div>
+        {% if error %}
+        <p class="notice error" role="alert">{{ error }}</p>
+        {% endif %}
+        {% if success %}
+        <p class="notice success" role="status">{{ success }}</p>
+        {% endif %}
+
+        <section class="point-balances-grid" aria-label="Point Balance accounts">
+            {% for column in columns %}
+            <article class="point-balance-card" data-point-balance-account="{{ column.key }}">
+                <h2>{{ column.label }}</h2>
+                <strong class="point-balance-total">{{ column.display_balance }}</strong>
+                <span class="point-balance-caption">points available</span>
+
+                <form action="/point-balances/purchase" method="post" class="point-balance-purchase-form">
+                    <input type="hidden" name="account_user_id" value="{{ column.user_id }}">
+                    <label>
+                        Spend points on
+                        <select name="item_id" required data-point-balance-item>
+                            <option value="" selected disabled>Choose an item</option>
+                            {% for item in column["items"] %}
+                            <option value="{{ item.id }}" data-cost="{{ item.cost }}">{{ item.name }} ({{ "{:g}".format(item.cost) }} points)</option>
+                            {% endfor %}
+                        </select>
+                    </label>
+                    {% if column["items"] %}
+                    <button
+                        type="button"
+                        class="primary-button"
+                        data-point-balance-buy
+                        data-confirm-title="Confirm purchase"
+                        data-confirm-label="Buy item"
+                        data-confirm-message="Buy the selected item?"
+                        disabled>
+                        Buy selected item
+                    </button>
+                    {% else %}
+                    <p class="empty-state">No spending items are currently affordable.</p>
+                    {% endif %}
+                </form>
+
+                <form action="/point-balances/adjust" method="post" class="point-balance-adjust-form">
+                    <input type="hidden" name="account_user_id" value="{{ column.user_id }}">
+                    <h3>Manual adjustment</h3>
+                    <label>
+                        Action
+                        <select name="operation">
+                            <option value="add">Add points</option>
+                            <option value="subtract">Subtract points</option>
+                        </select>
+                    </label>
+                    <label>
+                        Amount
+                        <input type="number" name="amount" min="0.01" step="0.25" required>
+                    </label>
+                    <button type="submit" class="secondary-button">Apply adjustment</button>
+                </form>
+            </article>
+            {% else %}
+            <p class="empty-state">No users are enabled for Point Balances.</p>
+            {% endfor %}
+        </section>
+    </main>
+    <script>
+        document.querySelectorAll("[data-point-balance-item]").forEach((select) => {
+            const form = select.form;
+            const buyButton = form?.querySelector("[data-point-balance-buy]");
+            select.addEventListener("change", () => {
+                if (!buyButton) return;
+                const option = select.selectedOptions[0];
+                buyButton.disabled = !select.value;
+                if (!select.value) return;
+                buyButton.dataset.confirmMessage =
+                    `Buy ${option.textContent} from this balance?`;
+                buyButton.click();
+            });
+        });
+    </script>
+</body>
+</html>

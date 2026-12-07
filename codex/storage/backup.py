@@ -27,6 +27,8 @@ _CORE_FILES = {
     "points-log.csv",
     "task-outcomes.csv",
 }
+_OPTIONAL_CORE_FILES = {"point-balances.json"}
+_ARCHIVE_CORE_FILES = _CORE_FILES | _OPTIONAL_CORE_FILES
 _DATA_DIRECTORIES = {"users", "uploads"}
 _MAX_ARCHIVE_FILES = 10_000
 MAX_ARCHIVE_BYTES = 1024 * 1024 * 1024
@@ -43,7 +45,7 @@ def _is_transient(path: Path) -> bool:
 
 def _archive_files(data_dir: Path) -> Iterator[Path]:
     for path in data_dir.iterdir():
-        if path.name in _CORE_FILES:
+        if path.name in _ARCHIVE_CORE_FILES:
             if path.is_file() and not path.is_symlink() and not _is_transient(path):
                 yield path
         elif path.name in _DATA_DIRECTORIES and path.is_dir() and not path.is_symlink():
@@ -121,7 +123,7 @@ def _validate_archive(archive: zipfile.ZipFile) -> list[zipfile.ZipInfo]:
         if info.compress_type not in {zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED}:
             raise BackupError("Archive uses an unsupported compression method")
 
-        if len(parts) == 1 and parts[0] in _CORE_FILES:
+        if len(parts) == 1 and parts[0] in _ARCHIVE_CORE_FILES:
             if is_directory:
                 raise BackupError(f"Expected a file in the archive: {name}")
             required_files.add(parts[0])

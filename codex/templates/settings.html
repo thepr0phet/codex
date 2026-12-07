@@ -33,6 +33,7 @@
                 <a class="settings-sidebar-link" href="/settings?section=presets" {% if active_section == "presets" %}aria-current="page"{% endif %}>Task Types</a>
                 <a class="settings-sidebar-link" href="/settings?section=matching" {% if active_section == "matching" %}aria-current="page"{% endif %}>Matching &amp; Completion</a>
                 <a class="settings-sidebar-link" href="/settings?section=sanity-check" {% if active_section == "sanity-check" %}aria-current="page"{% endif %}>Sanity Check</a>
+                <a class="settings-sidebar-link" href="/settings?section=point-balances" {% if active_section == "point-balances" %}aria-current="page"{% endif %}>Point Balances</a>
             </div>
 
             <hr class="settings-sidebar-divider">
@@ -728,6 +729,130 @@
                 </form>
             </section>
 
+            {% elif active_section == "point-balances" %}
+            <div class="settings-heading">
+                <p class="eyebrow">Points &amp; Tracker</p>
+                <h1>Point Balances</h1>
+            </div>
+
+            <section class="settings-card">
+                <p>Configure which earned points contribute to balances, who can use them, and what they can spend points on.</p>
+                <form action="/settings/point-balances" method="post" class="stacked-form" id="point-balances-settings-form">
+                    <label class="blinders-checkbox-row">
+                        <input type="checkbox" name="enabled" value="true" {% if point_balances_document.enabled %}checked{% endif %}>
+                        Enable Point Balances
+                    </label>
+                    <label class="blinders-checkbox-row">
+                        <input type="checkbox" name="hide_from_top_bar" value="true" {% if point_balances_document.hide_from_top_bar %}checked{% endif %}>
+                        Hide Point Balances from the top bar
+                    </label>
+
+                    <fieldset class="point-balance-settings-group">
+                        <legend>Balance ownership</legend>
+                        <label class="blinders-checkbox-row">
+                            <input type="radio" name="balance_mode" value="per_user" {% if point_balances_document.balance_mode == "per_user" %}checked{% endif %}>
+                            Keep balances per user
+                        </label>
+                        <label class="blinders-checkbox-row">
+                            <input type="radio" name="balance_mode" value="combined" {% if point_balances_document.balance_mode == "combined" %}checked{% endif %}>
+                            Combine points into one shared balance
+                        </label>
+                    </fieldset>
+
+                    <fieldset class="point-balance-settings-group">
+                        <legend>Users who can use Point Balances</legend>
+                        <label class="blinders-checkbox-row">
+                            <input type="radio" name="user_scope" value="all" {% if point_balances_document.user_scope == "all" %}checked{% endif %}>
+                            All users
+                        </label>
+                        <label class="blinders-checkbox-row">
+                            <input type="radio" name="user_scope" value="selected" {% if point_balances_document.user_scope == "selected" %}checked{% endif %}>
+                            Selected users
+                        </label>
+                        <div class="point-balance-choice-list">
+                            {% for user in users %}
+                            <label class="blinders-checkbox-row">
+                                <input type="checkbox" name="user_ids" value="{{ user.id }}"
+                                    {% if point_balances_document.user_scope == "all" or user.id in point_balances_document.user_ids %}checked{% endif %}>
+                                {{ user.display_name }}
+                            </label>
+                            {% else %}
+                            <p class="empty-state">Create a user profile before enabling balances for selected users.</p>
+                            {% endfor %}
+                        </div>
+                    </fieldset>
+
+                    <fieldset class="point-balance-settings-group">
+                        <legend>Projects that earn points into balances</legend>
+                        <label class="blinders-checkbox-row">
+                            <input type="radio" name="project_scope" value="all" {% if point_balances_document.project_scope == "all" %}checked{% endif %}>
+                            All Projects
+                        </label>
+                        <label class="blinders-checkbox-row">
+                            <input type="radio" name="project_scope" value="selected" {% if point_balances_document.project_scope == "selected" %}checked{% endif %}>
+                            Selected Projects
+                        </label>
+                        <div class="point-balance-choice-list">
+                            {% for project in point_balance_projects %}
+                            <label class="blinders-checkbox-row">
+                                <input type="checkbox" name="project_ids" value="{{ project.id }}"
+                                    {% if point_balances_document.project_scope == "all" or project.id in point_balances_document.project_ids %}checked{% endif %}>
+                                {{ project.name }}
+                            </label>
+                            {% else %}
+                            <p class="empty-state">No Projects are available.</p>
+                            {% endfor %}
+                        </div>
+                    </fieldset>
+
+                    <section class="point-balance-item-settings" aria-labelledby="point-balance-items-heading">
+                        <h2 id="point-balance-items-heading">Spending items</h2>
+                        <p>Add items and their point costs. Unavailable items remain configured but cannot be purchased.</p>
+                        <div id="point-balance-item-rows">
+                            {% for item in point_balances_document["items"] %}
+                            <div class="point-balance-item-row" data-point-balance-item-row>
+                                <input type="hidden" name="item_ids" value="{{ item.id }}">
+                                <label>
+                                    Item name
+                                    <input type="text" name="item_names" value="{{ item.name }}" required maxlength="120">
+                                </label>
+                                <label>
+                                    Point cost
+                                    <input type="number" name="item_costs" value="{{ item.cost }}" min="0.01" step="0.25" required>
+                                </label>
+                                <label class="blinders-checkbox-row">
+                                    <input type="checkbox" name="item_enabled_indices" value="{{ loop.index0 }}" {% if item.enabled %}checked{% endif %}>
+                                    Available to purchase
+                                </label>
+                                <button type="button" class="text-button danger-button" data-remove-point-balance-item>Remove</button>
+                            </div>
+                            {% endfor %}
+                        </div>
+                        <button type="button" class="secondary-button compact-button" id="add-point-balance-item">Add item</button>
+                    </section>
+                    <button type="submit" class="primary-button compact-button">Save Point Balance settings</button>
+                </form>
+            </section>
+
+            <template id="point-balance-item-template">
+                <div class="point-balance-item-row" data-point-balance-item-row>
+                    <input type="hidden" name="item_ids" value="">
+                    <label>
+                        Item name
+                        <input type="text" name="item_names" value="" required maxlength="120">
+                    </label>
+                    <label>
+                        Point cost
+                        <input type="number" name="item_costs" value="" min="0.01" step="0.25" required>
+                    </label>
+                    <label class="blinders-checkbox-row">
+                        <input type="checkbox" name="item_enabled_indices" value="">
+                        Available to purchase
+                    </label>
+                    <button type="button" class="text-button danger-button" data-remove-point-balance-item>Remove</button>
+                </div>
+            </template>
+
             {% elif active_section == "access" %}
             <div class="settings-heading">
                 <p class="eyebrow">System</p>
@@ -994,6 +1119,28 @@
                 radio.addEventListener("change", syncMode);
             });
             syncMode();
+        });
+
+        const pointBalanceRows = root.querySelector("#point-balance-item-rows");
+        const pointBalanceTemplate = root.querySelector("#point-balance-item-template");
+        pointBalanceRows?.addEventListener("click", (event) => {
+            const button = event.target.closest("[data-remove-point-balance-item]");
+            if (!button) return;
+            button.closest("[data-point-balance-item-row]")?.remove();
+            pointBalanceRows.querySelectorAll(
+                "[data-point-balance-item-row]"
+            ).forEach((row, index) => {
+                row.querySelector('[name="item_enabled_indices"]').value = String(index);
+            });
+        });
+        root.querySelector("#add-point-balance-item")?.addEventListener("click", () => {
+            if (!pointBalanceRows || !pointBalanceTemplate) return;
+            const fragment = pointBalanceTemplate.content.cloneNode(true);
+            const row = fragment.querySelector("[data-point-balance-item-row]");
+            row.querySelector('[name="item_enabled_indices"]').value =
+                String(pointBalanceRows.querySelectorAll("[data-point-balance-item-row]").length);
+            pointBalanceRows.append(fragment);
+            row.querySelector('[name="item_names"]').focus();
         });
         }
 

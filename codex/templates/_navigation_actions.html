@@ -2,6 +2,9 @@
     <span class="nav-divider" aria-hidden="true"></span>
     <a class="assets-nav nav-action" href="/assets" {% if request.path == "/assets" %}aria-current="page"{% endif %}>Assets</a>
     <a class="log-points-nav nav-action nav-action-divider" href="/points" {% if request.path == "/points" %}aria-current="page"{% endif %}>Log Points</a>
+    {% if point_balances_nav_visible %}
+    <a class="point-balances-nav nav-action nav-action-divider" href="/point-balances" {% if request.path == "/point-balances" %}aria-current="page"{% endif %}>Point Balances</a>
+    {% endif %}
     <a class="settings-link nav-action nav-action-divider" href="/settings" {% if request.path == "/settings" %}aria-current="page"{% endif %}>Settings</a>
     {% if users %}
     <details class="profile-switcher" {% if request.args.get("member_error") %}open{% endif %}>

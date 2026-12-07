@@ -6,6 +6,8 @@ from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
+from codex.services.presets import list_presets
+from codex.services.projects import canonical_project_id, list_projects
 from codex.storage.csv_store import POINTS_LOG_COLUMNS, append_csv_row, read_csv_rows
 
 
@@ -23,6 +25,41 @@ def eastern_timestamp() -> str:
     offset_hours = -4 if dst_start <= utc_now < dst_end else -5
     eastern_now = utc_now.astimezone(timezone(timedelta(hours=offset_hours)))
     return eastern_now.isoformat(timespec="seconds")
+
+
+def resolve_entry_project_id(
+    data_dir: str | Path,
+    user_id: str,
+    row: dict[str, str],
+) -> str:
+    """Resolve the Project for a logged point or task outcome."""
+    root = Path(data_dir)
+    projects = list_projects(root, user_id)
+    project_ids = {project["id"] for project in projects}
+    default_project_id = next(
+        project["id"] for project in projects if project.get("is_default")
+    )
+    outcome_project_id = canonical_project_id(root, row.get("project_id", ""))
+    if outcome_project_id and outcome_project_id in project_ids:
+        return outcome_project_id
+
+    presets = list_presets(root)
+    preset_id = row.get("preset_id", "")
+    preset = next((item for item in presets if item["id"] == preset_id), None)
+    if preset is not None:
+        project_id = preset.get("project_id", "")
+        return project_id if project_id in project_ids else default_project_id
+
+    task_name = row.get("task_name", "").strip().casefold()
+    if task_name:
+        matching_preset = next(
+            (item for item in presets if item["name"].strip().casefold() == task_name),
+            None,
+        )
+        if matching_preset is not None:
+            project_id = matching_preset.get("project_id", "")
+            return project_id or default_project_id
+    return ""
 
 
 def _clean_nonnegative(value: Any, label: str) -> float:

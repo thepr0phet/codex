@@ -97,6 +97,7 @@ body {
 .nav-links a[aria-current="page"],
 .assets-nav[aria-current="page"],
 .log-points-nav[aria-current="page"],
+.point-balances-nav[aria-current="page"],
 .settings-link[aria-current="page"] {
     color: #9dc1ff;
 }
@@ -847,6 +848,76 @@ body {
     max-width: 1100px;
     margin: 0 auto;
     padding: 32px;
+}
+
+.point-balances-page {
+    max-width: 1280px;
+}
+
+.point-balances-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+    align-items: start;
+    gap: 16px;
+}
+
+.point-balance-card {
+    display: grid;
+    gap: 14px;
+    border: 1px solid #d9e0e7;
+    border-radius: 12px;
+    background: #fff;
+    padding: 22px;
+}
+
+.point-balance-card h2,
+.point-balance-card h3 {
+    margin: 0;
+}
+
+.point-balance-total {
+    color: #176b43;
+    font-size: clamp(2.2rem, 5vw, 3rem);
+    line-height: 1;
+}
+
+.point-balance-caption {
+    margin-top: -10px;
+    color: #697789;
+}
+
+.point-balance-purchase-form,
+.point-balance-adjust-form {
+    display: grid;
+    gap: 10px;
+}
+
+.point-balance-purchase-form label,
+.point-balance-adjust-form label {
+    display: grid;
+    gap: 6px;
+    font-weight: 600;
+}
+
+.point-balance-adjust-form {
+    border-top: 1px solid #e8edf2;
+    padding-top: 14px;
+}
+
+.point-balance-adjust-form h3 {
+    font-size: 1rem;
+}
+
+.point-balance-adjust-form input,
+.point-balance-adjust-form select {
+    min-height: 40px;
+    width: 100%;
+    border: 1px solid #bac5d0;
+    border-radius: 8px;
+    padding: 8px 10px;
+    background: #fff;
+    color: #18212b;
+    font: inherit;
 }
 
 .task-wall-layout {
@@ -2217,6 +2288,65 @@ body {
 
 .dashboard-widget-add label {
     min-width: 180px;
+}
+
+.point-balance-settings-group {
+    display: grid;
+    gap: 8px;
+    border: 1px solid #d9e0e7;
+    border-radius: 8px;
+    padding: 12px;
+}
+
+.point-balance-settings-group legend {
+    padding: 0 5px;
+    font-weight: 700;
+}
+
+.point-balance-choice-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 4px 12px;
+    padding-left: 12px;
+}
+
+.point-balance-item-settings {
+    display: grid;
+    gap: 12px;
+}
+
+.point-balance-item-settings h2,
+.point-balance-item-settings p {
+    margin: 0;
+}
+
+.point-balance-item-settings p {
+    color: #697789;
+    font-size: 0.9rem;
+}
+
+.point-balance-item-row {
+    display: grid;
+    grid-template-columns: minmax(160px, 1fr) minmax(140px, 0.7fr) auto auto;
+    align-items: end;
+    gap: 10px;
+    border: 1px solid #d9e0e7;
+    border-radius: 8px;
+    padding: 12px;
+}
+
+.point-balance-item-row label:not(.blinders-checkbox-row) {
+    display: grid;
+    gap: 5px;
+}
+
+.point-balance-item-row input:not([type="checkbox"]) {
+    min-height: 40px;
+    width: 100%;
+    border: 1px solid #bac5d0;
+    border-radius: 8px;
+    padding: 8px 10px;
+    font: inherit;
 }
 
 .dashboard-widget h2 small {

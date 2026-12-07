@@ -12,6 +12,7 @@ from codex.routes.lists import lists_bp
 from codex.routes.dashboards import dashboards_bp
 from codex.routes.users import users_bp
 from codex.routes.points import points_bp
+from codex.routes.point_balances import point_balances_bp
 from codex.routes.projects import projects_bp
 from codex.services.todo_lists import list_lists
 from codex.services.workspace import (
@@ -20,6 +21,10 @@ from codex.services.workspace import (
     get_profile_settings,
 )
 from codex.services.dashboards import list_dashboards
+from codex.services.point_balances import (
+    get_point_balances_document,
+    is_point_balance_user_enabled,
+)
 from codex.services.users import list_users
 from codex.storage.backup import MAX_ARCHIVE_BYTES
 
@@ -42,6 +47,7 @@ def create_app(test_config: dict | None = None) -> Flask:
     app.register_blueprint(dashboards_bp)
     app.register_blueprint(users_bp)
     app.register_blueprint(points_bp)
+    app.register_blueprint(point_balances_bp)
     app.register_blueprint(projects_bp)
 
     @app.context_processor
@@ -117,6 +123,7 @@ def create_app(test_config: dict | None = None) -> Flask:
         visible_lists.sort(
             key=lambda item: order_rank.get(f"list:{item['id']}", len(order_rank))
         )
+        point_balances = get_point_balances_document(data_dir)
         return {
             "visible_lists": visible_lists,
             "visible_dashboards": visible_dashboards,
@@ -124,6 +131,10 @@ def create_app(test_config: dict | None = None) -> Flask:
             "navigation_divider_enabled": visibility["top_nav_divider_enabled"],
             "hidden_all_tasks": visibility["hidden_all_tasks"],
             "blinders_enabled": get_blinders_settings(data_dir)["enabled"],
+            "point_balances_nav_visible": (
+                is_point_balance_user_enabled(point_balances, user_id)
+                and not point_balances["hide_from_top_bar"]
+            ),
             "active_user_id": user_id,
             "users": users,
         }

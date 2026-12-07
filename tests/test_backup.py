@@ -31,6 +31,7 @@ class BackupTestCase(unittest.TestCase):
         with zipfile.ZipFile(backup) as archive:
             names = archive.namelist()
         self.assertIn("settings.json", names)
+        self.assertIn("point-balances.json", names)
         self.assertIn("users.json", names)
         self.assertIn("users/" + list_users(self.data_dir)[0]["id"] + "/settings.json", names)
         self.assertFalse(any(name.startswith("backups/") for name in names))
@@ -54,6 +55,30 @@ class BackupTestCase(unittest.TestCase):
         with zipfile.ZipFile(safety_backup) as archive:
             users = json.loads(archive.read("users.json"))
         self.assertEqual(users["users"][0]["display_name"], "Current user")
+
+    def test_restore_accepts_legacy_archive_without_point_balance_document(self):
+        source_dir = Path(self.temporary_directory.name) / "legacy-source"
+        bootstrap_data(source_dir)
+        create_user(source_dir, "Archive user")
+        original = io.BytesIO()
+        create_archive(source_dir, original)
+        original.seek(0)
+        legacy = io.BytesIO()
+        with zipfile.ZipFile(original) as source, zipfile.ZipFile(
+            legacy,
+            mode="w",
+            compression=zipfile.ZIP_DEFLATED,
+        ) as destination:
+            for name in source.namelist():
+                if name != "point-balances.json":
+                    destination.writestr(name, source.read(name))
+        legacy.seek(0)
+
+        restore_archive(self.data_dir, legacy)
+
+        from codex.storage.json_store import read_json
+
+        self.assertFalse(read_json(self.data_dir / "point-balances.json")["enabled"])
 
     def test_invalid_archive_does_not_change_live_data(self):
         create_user(self.data_dir, "Keep user")

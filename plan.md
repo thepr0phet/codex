@@ -224,6 +224,7 @@ Rules for both files:
 - Every JSON file includes a `schema_version` field.
 - The app runs migrations on startup when a file's version is older than the code expects.
 - Backups and exports use ZIP archives containing the instance JSON files, CSV logs, user profiles, and uploads. The archive excludes `backups/`, sidecar lock files, and temporary files.
+- `point-balances.json` stores Point Balances settings, spending items, and transaction history; it is created disabled on fresh instances and included in backups and exports. Restore remains compatible with older archives that do not contain this document.
 - Manual backups are saved under `data/backups/`; exports are downloadable from Settings.
 - Restore validates the archive before changing live files, creates a safety backup, then replaces current instance data with the archive. Restore does not merge.
 - Restore accepts archives up to 1 GiB compressed and 1 GiB expanded. Existing ZIP backups are kept across a restore.
@@ -271,9 +272,11 @@ A widget-based system, similar in spirit to Splunk dashboards but without querie
 - Add a **Point Balances** page where users can treat earned points as spendable currency.
 - The feature is disabled by default on fresh instances. Enable it for the current instance when this feature is implemented.
 - **Settings → Points & Tracker → Point Balances** configures whether the feature is enabled, whether its navigation link is hidden while enabled, which users can use it (all or selected profiles), whether balances are combined across users or kept per user, which Projects contribute earned points, and which spending items are available with their point prices.
-- A user can manually add or subtract a custom number of points from the balance.
-- On the Point Balances page, show each user's balance at the top of that user's column in large green whole-number text. Below it, provide a dropdown of spending items the user can afford; do not show unaffordable items.
+- Earned points are calculated from the latest active points-log entries and completed task outcomes, filtered by the configured Projects. Purchases and manual adjustments are recorded as transactions so they remain auditable.
+- In combined mode, show one **Shared balance** column; in per-user mode, show one column for each enabled user. A user can manually add or subtract a custom number of points; a subtraction or purchase cannot exceed the available balance.
+- On the Point Balances page, show each account's balance at the top of its column in large green whole-number text. Below it, provide a dropdown of spending items the account can afford; do not show unaffordable items.
 - Selecting an item opens an accessible in-app confirmation dialog, similar to dashboard deletion. Confirming the purchase deducts that item's configured point value. Do not use browser-native popup dialogs.
+- Keep each transaction's item name and cost snapshot when the item catalog is later edited or removed.
 - Example configuration: a user may set a box of candy to cost 100 points. This is only an example; do not hardcode the item or price.
 
 ---
@@ -287,6 +290,8 @@ Each task is a row, like a spreadsheet. To keep rows aligned and compact, the ta
 Tasks are stored once per user in the canonical All Tasks collection. All Tasks is the complete collection, not a copy of tasks in other lists. Projects are an instance-wide catalog shared by all profiles; every task has a required project ID, and the instance has a **Default** project. A new Project belongs only to its creator until its owner shares it with selected profiles or Everyone. Existing Projects are migrated into the shared catalog and made available to Everyone. Project ownership controls who can rename, delete, or change sharing.
 
 Lists are saved filters over All Tasks, stored per user as `lists/<list-id>.json`. A list has an immutable UUIDv4 ID and a non-empty name that is unique case-insensitively for that user. A task may appear in All Tasks and any number of Lists without being copied. Creating a task from a filtered List applies that List's filter. Lists can show tasks from the active profile, selected profiles, or all profiles; edits still update the task in its owning profile. Existing per-list task membership migrates to tags, preserving the old views.
+
+When a newly created task is auto-mapped to a task type, it inherits that task type's assigned Project, overriding the originating List's default Project.
 
 Each task has an immutable UUIDv4 ID and the following initial fields: `task_name`, `project_id`, `assigned_user_id`, `urgency`, `status`, `blinders`, `notes`, `link`, tags, and custom attributes. Project defaults to the user's Default project. `assigned_user_id` defaults to `""` (Unassigned). Urgency (exposed in the UI as **Criticality** when enabled) values are `low`, `medium`, `high`, and `critical` (default `low`). Status defaults to `na`; instance-level intermediate statuses are configurable and Projects can override their names, order, and colors. Status colors include gray, blue, amber, red, green, purple, teal, orange, pink, and indigo. N/A remains required, while Completed and Rejected are fixed terminal states. Custom intermediate states do not complete/reject tasks or create task outcomes. Tasks may have a future `available_at` time so they remain hidden until scheduled. Blinders defaults to false; notes and link default to empty strings. Tags and custom attributes are retained but hidden/disabled by default, and can be enabled in the All Tasks or individual List settings.
 
@@ -394,7 +399,7 @@ Stored in `settings.json`.
 
 A dedicated settings page in the web app organized with a large left navigation bar divided into labeled sections and horizontal dividers:
 
-- **Workspace:** *General & Profiles* (users create/switch/rename, IP-to-user mappings, setup flag, instance info), *Lists and Dashboards* (links to dedicated settings pages for every existing List, All Tasks, and Dashboard), *Blinders*, *User Assignment* (off by default), *Task Criticality* (off by default; includes instance default levels and per-project overrides), and *Task Status* (availability at instance/List/Project scope plus configurable ordered, colored intermediate levels and per-Project overrides).
+- **Workspace:** *General & Profiles* (users create/switch/rename, IP-to-user mappings, setup flag, instance info, and a per-user default landing page), *Lists and Dashboards* (links to dedicated settings pages for every existing List, All Tasks, and Dashboard), *Blinders*, *User Assignment* (off by default), *Task Criticality* (off by default; includes instance default levels and per-project overrides), and *Task Status* (availability at instance/List/Project scope plus configurable ordered, colored intermediate levels and per-Project overrides).
 - **Points & Tracker:** *Task Types*, *Matching & Completion* (undo window, matcher threshold, animation delay, sound toggles & previews), *Sanity Check*, and *Point Balances*.
 - **System:** *Access & Network* (host-only vs allow-list mode, IP/CIDR allow list) and *Backups & Data* (backup, export, restore).
 - Center the Settings content column within the available space to the right of the fixed category sidebar, while retaining its readable maximum width.
@@ -501,6 +506,7 @@ codex/
 │   │
 │   ├── services/               # logic, no web code
 │   │   ├── points.py           # formula, variants
+│   │   ├── point_balances.py   # earned balances, purchases, and adjustments
 │   │   ├── presets.py          # shared preset registration and calculation
 │   │   ├── criticality.py      # configurable criticality level normalization and ranking
 │   │   ├── dashboards.py       # per-user dashboard definitions
@@ -517,6 +523,7 @@ codex/
 │   │   ├── projects.py
 │   │   ├── lists.py
 │   │   ├── points.py
+│   │   ├── point_balances.py
 │   │   ├── dashboards.py
 │   │   └── settings.py         # settings page
 │   │
@@ -542,6 +549,7 @@ codex/
 │   │   ├── _dashboard_settings_fields.html
 │   │   ├── dashboards.html     # dashboard directory and visibility
 │   │   ├── points.html         # points logging and history
+│   │   ├── point_balances.html # balances and spending
 │   │   └── settings.html       # preset registration and settings
 │   └── static/
 │       ├── css/
@@ -552,6 +560,7 @@ codex/
 │   ├── settings.json           # access mode, allow list, global defaults
 │   ├── users.json              # user IDs and display names
 │   ├── presets.json            # shared presets (schema version 5)
+│   ├── point-balances.json     # Point Balances settings, items, and transactions
 │   ├── points-log.csv
 │   ├── task-outcomes.csv
 │   ├── users/
