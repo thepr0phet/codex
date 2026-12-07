@@ -69,11 +69,10 @@ Do not ask about these. Make a sensible choice and keep moving. If it is notable
 
 Update this section every time work starts, changes, or stops. Only items actually being worked on belong here.
 
-**Current focus:** *Reset profile switches to Assets and add independently timed, repeatable dashboard widget instances.*
+**Current focus:** *None.*
 
 | Feature | Plan section | Phase | Started | What is done | Next step | Blocked on |
 |---|---|---|---|---|---|---|
-| Profile switching and dashboard widget instances | 4, 6, 9 | 9, 14 | 2026-12-07 | Profile switching resets to Assets; dashboards support repeatable widgets with independent timeframes | Commit and push verified changes | |
 | Recent Activity widget | 6 | 9 | 2026-11-27 | Added enable/disable control and internal scroll area capped at twice its 180px minimum height; all 118 tests pass | Push commit when GitHub credentials are available | GitHub HTTPS credentials |
 | Default Project deletion | 4, 5.4, 7.3 | 7 | 2026-11-27 | When other Projects exist, deletion promotes the alphabetically first survivor without renaming it and reassigns tasks, presets, and saved project views; the sole Project stays protected | Push commit when GitHub credentials are available | GitHub HTTPS credentials |
 | Top-bar divider placement | 9, 9.1 | 11 | 2026-11-27 | Divider is positioned at the horizontal center of the top bar independently of navigation item widths | Push commit when GitHub credentials are available | GitHub HTTPS credentials |
@@ -131,7 +130,7 @@ Status values: **Not started**, **In progress**, **Waiting on approval**, **Done
 | 11 | Themes, fonts, background images | 9 | Not started | |
 | 12 | Mobile responsive polish | 10 | Not started | Phone root-page blank report resolved after restarting the local app; broader responsive polish remains |
 | 13 | Dockerfile, compose, host networking | 3.2 | Not started | |
-| 14 | Polish | 11 | In progress | Task-list and Settings saves update in place; task status/priority sorting is deferred until page revisit; broader polish remains |
+| 14 | Polish | 11 | In progress | Task-list and Settings saves update in place; profile switching resets to Assets instead of retaining a previous profile's UUID URL; task status/priority sorting is deferred until page revisit; broader polish remains |
 
 ---
 
@@ -208,7 +207,7 @@ Newest first. One short entry per work session: what was done, what was decided,
 
 | Date | Summary |
 |---|---|
-| 2026-12-07 | Profile switching now returns to Assets instead of retaining a dashboard UUID. Dashboard settings support adding/removing repeated widget instances and choosing independent day/week/month/all-time ranges; dashboard aggregation and chart rendering use each instance's own settings. Legacy dashboards remain readable. All 156 tests pass; compile, diff, and rendered JavaScript syntax checks pass. Restarted the local app and verified root redirects to Assets (302) and Assets responds (200). Commit/push remain. |
+| 2026-12-07 | Profile switching now returns to Assets instead of retaining a dashboard UUID. Dashboard settings support adding/removing repeated widget instances and choosing independent day/week/month/all-time ranges; dashboard aggregation and chart rendering use each instance's own settings. Legacy dashboards remain readable. All 156 tests pass; compile, diff, and rendered JavaScript syntax checks pass. Restarted the local app and verified root redirects to Assets (302) and Assets responds (200). Feature commit `1009ff1` pushed to `origin/main`. |
 | 2026-12-04 | Added per-List default tags and custom attributes with draft settings, backward-compatible empty defaults, and prefilled editable task-create fields. New tasks and schedules inherit them when fields are absent. 13 Project tests and 5 schedule tests pass; compile check passes; restarted app serves Assets and All Tasks with HTTP 200. |
 | 2026-12-04 | Fixed Project deletion when a stale page submits a legacy Project ID by resolving it to the shared catalog ID before deletion. Added a regression test; all 12 Project tests and compile checks pass. Restarted the app and verified Assets responds with HTTP 200. |
 | 2026-12-04 | Reworked List, All Tasks, and Dashboard settings into draft-based pages with one Save and Return or Discard and Return action; added direct three-dot entry points from views, Assets, and Settings → Lists and Dashboards. Deletion remains separately confirmed in-app. Matched Save and Return typography to Discard and Return, and moved the task-page three-dot button beside Preset mapping to reduce vertical space. All 153 tests and compile checks pass; the restarted app serves All Tasks with HTTP 200. |
