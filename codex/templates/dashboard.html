@@ -15,21 +15,23 @@
             </div>
         </div>
         <section class="dashboard-grid" id="dashboard-grid">
-            {% for widget_key in widget_order %}
-            {% if widget_key == "total" and dashboard_sections.total %}
-            <article class="widget-card dashboard-widget" data-widget-id="total" draggable="true">
-                <h2>Total points</h2>
-                <strong class="dashboard-total">{{ "{:g}".format(dashboard_data.total_points) }}</strong>
+            {% for widget in dashboard_widgets %}
+            {% set widget_data = dashboard_data.widgets[widget.id] %}
+            {% set range_labels = {"day": "Today", "week": "This week", "month": "This month", "all": "All time", "7d": "Last 7 days", "30d": "Last 30 days"} %}
+            {% if widget.type == "total" %}
+            <article class="widget-card dashboard-widget" data-widget-id="{{ widget.id }}" draggable="true">
+                <h2>Total points <small>{{ range_labels.get(widget.time_range, "All time") }}</small></h2>
+                <strong class="dashboard-total">{{ "{:g}".format(widget_data.total_points) }}</strong>
             </article>
-            {% elif widget_key == "recent" and dashboard_sections.recent %}
-            <article class="widget-card dashboard-widget dashboard-widget-recent" data-widget-id="recent" draggable="true">
-                <h2>Recent activity</h2>
+            {% elif widget.type == "recent" %}
+            <article class="widget-card dashboard-widget dashboard-widget-recent" data-widget-id="{{ widget.id }}" draggable="true">
+                <h2>Recent activity <small>{{ range_labels.get(widget.time_range, "All time") }}</small></h2>
                 <div class="dashboard-recent-list">
-                    {% if dashboard_data.recent_entries %}
+                    {% if widget_data.recent_entries %}
                     <table class="dashboard-recent-table">
                         <thead><tr><th>Task</th><th>Points</th></tr></thead>
                         <tbody>
-                        {% for entry in dashboard_data.recent_entries %}
+                        {% for entry in widget_data.recent_entries %}
                         <tr>
                             <td>{{ entry.task_name }}</td>
                             <td>{{ "{:g}".format(entry.points|float) }}</td>
@@ -42,8 +44,8 @@
                     {% endif %}
                 </div>
             </article>
-            {% elif widget_key == "tasks" and dashboard_sections.tasks %}
-            <article class="widget-card dashboard-widget dashboard-widget-recent" data-widget-id="tasks" draggable="true">
+            {% elif widget.type == "tasks" %}
+            <article class="widget-card dashboard-widget dashboard-widget-recent" data-widget-id="{{ widget.id }}" draggable="true">
                 <h2>Tasks</h2>
                 <div class="dashboard-recent-list">
                     {% if dashboard_data.tasks %}
@@ -66,11 +68,11 @@
                     {% endif %}
                 </div>
             </article>
-            {% elif widget_key == "projects" and dashboard_sections.projects %}
-            <article class="widget-card dashboard-widget" data-widget-id="projects" draggable="true">
-                <h2>Points by {{ widget_metric_labels[dashboard_data.widget_metrics.projects] }}</h2>
-                {% if dashboard_data.breakdown_totals %}
-                {% for item in dashboard_data.breakdown_totals %}
+            {% elif widget.type == "projects" %}
+            <article class="widget-card dashboard-widget" data-widget-id="{{ widget.id }}" draggable="true">
+                <h2>Points by {{ widget_metric_labels[widget.metric] }} <small>{{ range_labels.get(widget.time_range, "All time") }}</small></h2>
+                {% if widget_data.breakdown_totals %}
+                {% for item in widget_data.breakdown_totals %}
                 <div class="dashboard-project-total">
                     <span>{{ item.name }}</span>
                     <strong>{{ "{:g}".format(item.points) }}</strong>
@@ -80,18 +82,18 @@
                 <p>No points in this dashboard's filters.</p>
                 {% endif %}
             </article>
-            {% elif widget_key == "timechart" and dashboard_sections.timechart %}
-            <article class="widget-card dashboard-wide-widget dashboard-widget" data-widget-id="timechart" draggable="true">
-                <h2>Points per day by {{ widget_metric_labels[dashboard_data.widget_metrics.timechart] }}</h2>
-                <svg id="dashboard-timechart" class="dashboard-timechart" role="img" aria-label="Points per day by project"></svg>
-                <div id="dashboard-timechart-legend" class="dashboard-timechart-legend"></div>
+            {% elif widget.type == "timechart" %}
+            <article class="widget-card dashboard-wide-widget dashboard-widget" data-widget-id="{{ widget.id }}" draggable="true">
+                <h2>Points per day by {{ widget_metric_labels[widget.metric] }} <small>{{ range_labels.get(widget.time_range, "All time") }}</small></h2>
+                <svg class="dashboard-timechart" data-widget-chart="timechart" role="img" aria-label="Points per day by {{ widget_metric_labels[widget.metric] }}"></svg>
+                <div class="dashboard-timechart-legend"></div>
             </article>
-            {% elif widget_key == "pie" and dashboard_sections.pie %}
-            <article class="widget-card dashboard-widget" data-widget-id="pie" draggable="true">
-                <h2>Points by {{ widget_metric_labels[dashboard_data.widget_metrics.pie] }}</h2>
+            {% elif widget.type == "pie" %}
+            <article class="widget-card dashboard-widget" data-widget-id="{{ widget.id }}" draggable="true">
+                <h2>Points by {{ widget_metric_labels[widget.metric] }} <small>{{ range_labels.get(widget.time_range, "All time") }}</small></h2>
                 <div class="dashboard-pie-layout">
-                    <div id="dashboard-pie" class="dashboard-pie" role="img" aria-label="Points pie chart"></div>
-                    <div class="dashboard-pie-legend" id="dashboard-pie-legend"></div>
+                    <div class="dashboard-pie" data-widget-chart="pie" role="img" aria-label="Points pie chart"></div>
+                    <div class="dashboard-pie-legend"></div>
                 </div>
             </article>
             {% endif %}
@@ -100,17 +102,13 @@
         <p id="dashboard-layout-status" class="dashboard-layout-status" aria-live="polite"></p>
     </main>
     <script>
-        const dashboardDailyTotals = {{ dashboard_data.daily_totals|tojson }};
-        const dashboardPieTotals = {{ dashboard_data.pie_totals|tojson }};
+        const dashboardWidgetData = {{ dashboard_data.widgets|tojson }};
 
         function formatNumber(value) {
             return Number(value).toLocaleString(undefined, { maximumFractionDigits: 2 });
         }
 
-        function drawTimechart() {
-            const svg = document.getElementById("dashboard-timechart");
-            if (!svg) return;
-            const legend = document.getElementById("dashboard-timechart-legend");
+        function drawTimechart(svg, legend, dashboardDailyTotals) {
             legend?.replaceChildren();
             svg.replaceChildren();
             if (!dashboardDailyTotals.length) {
@@ -188,10 +186,7 @@
             });
         }
 
-        function drawPie() {
-            const pie = document.getElementById("dashboard-pie");
-            const legend = document.getElementById("dashboard-pie-legend");
-            if (!pie || !legend) return;
+        function drawPie(pie, legend, dashboardPieTotals) {
             legend.replaceChildren();
             pie.style.background = "conic-gradient(#dfe6ec 0 360deg)";
             if (!dashboardPieTotals.length) return;
@@ -218,8 +213,16 @@
             pie.style.background = `conic-gradient(${segments.join(", ")})`;
         }
 
-        drawTimechart();
-        drawPie();
+        document.querySelectorAll('[data-widget-chart="timechart"]').forEach((svg) => {
+            const widget = svg.closest(".dashboard-widget");
+            const data = dashboardWidgetData[widget.dataset.widgetId];
+            drawTimechart(svg, widget.querySelector(".dashboard-timechart-legend"), data.daily_totals);
+        });
+        document.querySelectorAll('[data-widget-chart="pie"]').forEach((pie) => {
+            const widget = pie.closest(".dashboard-widget");
+            const data = dashboardWidgetData[widget.dataset.widgetId];
+            drawPie(pie, widget.querySelector(".dashboard-pie-legend"), data.pie_totals);
+        });
 
         const dashboardGrid = document.getElementById("dashboard-grid");
         const layoutStatus = document.getElementById("dashboard-layout-status");

@@ -46,49 +46,105 @@
                 {% endfor %}
                 <small>Unselected profiles are excluded from points and tasks. Selecting none includes neither.</small>
             </fieldset>
-            <label>
-                Time range
-                <select name="time_range">
-                    <option value="all" {% if dashboard.time_range|default('all') == 'all' %}selected{% endif %}>All time</option>
-                    <option value="30d" {% if dashboard.time_range|default('all') == '30d' %}selected{% endif %}>Last 30 days</option>
-                    <option value="7d" {% if dashboard.time_range|default('all') == '7d' %}selected{% endif %}>Last 7 days</option>
-                </select>
-            </label>
         </section>
 
         <section class="settings-card">
             <h2>Widget settings</h2>
-            {% for key, label in [
-                ("recent", "Recent Activity"),
-                ("tasks", "Tasks"),
-                ("projects", "Points Breakdown"),
-                ("timechart", "Points per Day"),
-                ("pie", "Pie Chart")
-            ] %}
-            <label>
-                {{ label }}
-                {% if key in ["recent", "tasks"] %}
-                <select name="widget_{{ key }}">
-                    <option value="disabled" {% if dashboard_sections.get(key, true) == false %}selected{% endif %}>Disabled</option>
-                    <option value="enabled" {% if dashboard_sections.get(key, true) != false %}selected{% endif %}>Enabled</option>
-                </select>
-                {% else %}
-                {% if key == "pie" %}
-                {% set legacy_metric = dashboard.pie_group|default("project") %}
-                {% else %}
-                {% set legacy_metric = "project" %}
-                {% endif %}
-                {% set metric = dashboard_widget_metrics.get(key, legacy_metric) %}
-                <select name="widget_{{ key }}">
-                    <option value="disabled" {% if metric == "disabled" or dashboard_sections.get(key) == false %}selected{% endif %}>Disabled</option>
-                    <option value="project" {% if metric == "project" and dashboard_sections.get(key) != false %}selected{% endif %}>Count by Project</option>
-                    <option value="task" {% if metric == "task" and dashboard_sections.get(key) != false %}selected{% endif %}>Count by Task Type</option>
-                    <option value="user" {% if metric == "user" and dashboard_sections.get(key) != false %}selected{% endif %}>Count by User</option>
-                    <option value="priority" {% if metric == "priority" and dashboard_sections.get(key) != false %}selected{% endif %}>Count by Priority</option>
-                </select>
-                {% endif %}
-            </label>
-            {% endfor %}
+            <p>Each widget has its own timeframe. Timeframes filter points history; the Tasks widget always shows matching tasks.</p>
+            <div id="dashboard-widget-settings">
+                {% for widget in dashboard_widgets %}
+                <div class="dashboard-widget-setting" data-dashboard-widget-setting>
+                    <input type="hidden" name="widget_ids" value="{{ widget.id }}">
+                    <label>
+                        Widget
+                        <select name="widget_types" data-widget-type>
+                            {% for key, label in [
+                                ("total", "Total points"),
+                                ("recent", "Recent activity"),
+                                ("tasks", "Tasks"),
+                                ("projects", "Points breakdown"),
+                                ("timechart", "Points per day"),
+                                ("pie", "Pie chart")
+                            ] %}
+                            <option value="{{ key }}" {% if widget.type == key %}selected{% endif %}>{{ label }}</option>
+                            {% endfor %}
+                        </select>
+                    </label>
+                    <label>
+                        Timeframe
+                        <select name="widget_time_ranges">
+                            <option value="day" {% if widget.time_range == "day" %}selected{% endif %}>Day (today)</option>
+                            <option value="week" {% if widget.time_range == "week" %}selected{% endif %}>Week (this week)</option>
+                            <option value="month" {% if widget.time_range == "month" %}selected{% endif %}>Month (this month)</option>
+                            <option value="all" {% if widget.time_range == "all" %}selected{% endif %}>All time</option>
+                            <option value="7d" {% if widget.time_range == "7d" %}selected{% endif %}>Last 7 days (legacy)</option>
+                            <option value="30d" {% if widget.time_range == "30d" %}selected{% endif %}>Last 30 days (legacy)</option>
+                        </select>
+                    </label>
+                    <label data-widget-metric-control {% if widget.type not in ["projects", "timechart", "pie"] %}hidden{% endif %}>
+                        Group points by
+                        <select name="widget_metrics">
+                            <option value="project" {% if widget.metric|default("project") == "project" %}selected{% endif %}>Project</option>
+                            <option value="task" {% if widget.metric|default("project") == "task" %}selected{% endif %}>Task Type</option>
+                            <option value="user" {% if widget.metric|default("project") == "user" %}selected{% endif %}>User</option>
+                            <option value="priority" {% if widget.metric|default("project") == "priority" %}selected{% endif %}>Priority</option>
+                        </select>
+                    </label>
+                    <button type="button" class="text-button danger-button" data-remove-dashboard-widget>Remove widget</button>
+                </div>
+                {% endfor %}
+            </div>
+            <div class="dashboard-widget-add">
+                <label for="dashboard-widget-type-to-add">
+                    Add widget
+                    <select id="dashboard-widget-type-to-add">
+                        <option value="total">Total points</option>
+                        <option value="recent">Recent activity</option>
+                        <option value="tasks">Tasks</option>
+                        <option value="projects">Points breakdown</option>
+                        <option value="timechart">Points per day</option>
+                        <option value="pie">Pie chart</option>
+                    </select>
+                </label>
+                <button type="button" class="secondary-button" id="add-dashboard-widget">Add widget</button>
+            </div>
+            <template id="dashboard-widget-setting-template">
+                <div class="dashboard-widget-setting" data-dashboard-widget-setting>
+                    <input type="hidden" name="widget_ids" value="">
+                    <label>
+                        Widget
+                        <select name="widget_types" data-widget-type>
+                            <option value="total">Total points</option>
+                            <option value="recent">Recent activity</option>
+                            <option value="tasks">Tasks</option>
+                            <option value="projects">Points breakdown</option>
+                            <option value="timechart">Points per day</option>
+                            <option value="pie">Pie chart</option>
+                        </select>
+                    </label>
+                    <label>
+                        Timeframe
+                        <select name="widget_time_ranges">
+                            <option value="day">Day (today)</option>
+                            <option value="week">Week (this week)</option>
+                            <option value="month">Month (this month)</option>
+                            <option value="all" selected>All time</option>
+                            <option value="7d">Last 7 days (legacy)</option>
+                            <option value="30d">Last 30 days (legacy)</option>
+                        </select>
+                    </label>
+                    <label data-widget-metric-control hidden>
+                        Group points by
+                        <select name="widget_metrics">
+                            <option value="project" selected>Project</option>
+                            <option value="task">Task Type</option>
+                            <option value="user">User</option>
+                            <option value="priority">Priority</option>
+                        </select>
+                    </label>
+                    <button type="button" class="text-button danger-button" data-remove-dashboard-widget>Remove widget</button>
+                </div>
+            </template>
         </section>
 
     </form>
@@ -114,3 +170,38 @@
         <button type="submit" form="dashboard-settings-form" class="primary-button">Save and Return</button>
     </div>
 </div>
+<script>
+    const widgetSettings = document.getElementById("dashboard-widget-settings");
+    const widgetTemplate = document.getElementById("dashboard-widget-setting-template");
+    const widgetTypeToAdd = document.getElementById("dashboard-widget-type-to-add");
+
+    function updateWidgetMetricVisibility(row) {
+        const type = row.querySelector("[data-widget-type]")?.value;
+        const control = row.querySelector("[data-widget-metric-control]");
+        if (control) control.hidden = !["projects", "timechart", "pie"].includes(type);
+    }
+
+    function bindWidgetSetting(row) {
+        row.querySelector("[data-widget-type]")?.addEventListener("change", () => {
+            updateWidgetMetricVisibility(row);
+        });
+        row.querySelector("[data-remove-dashboard-widget]")?.addEventListener("click", () => {
+            row.remove();
+        });
+    }
+
+    widgetSettings?.querySelectorAll("[data-dashboard-widget-setting]").forEach((row) => {
+        bindWidgetSetting(row);
+    });
+
+    document.getElementById("add-dashboard-widget")?.addEventListener("click", () => {
+        if (!widgetSettings || !widgetTemplate || !widgetTypeToAdd) return;
+        const row = widgetTemplate.content.firstElementChild.cloneNode(true);
+        row.querySelector('[name="widget_ids"]').value =
+            `widget-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+        row.querySelector("[data-widget-type]").value = widgetTypeToAdd.value;
+        updateWidgetMetricVisibility(row);
+        bindWidgetSetting(row);
+        widgetSettings.appendChild(row);
+    });
+</script>

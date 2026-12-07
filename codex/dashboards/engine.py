@@ -5,6 +5,8 @@ from pathlib import Path
 from typing import Any
 
 from codex.services.presets import list_presets
+from codex.services.dashboards import dashboard_widgets
+from codex.services.points import eastern_timestamp
 from codex.services.projects import (
     canonical_project_id,
     get_effective_criticality_levels,
@@ -45,7 +47,26 @@ def _in_time_range(
     timestamp = _timestamp(row)
     if timestamp is None:
         return False
+    if time_range in {"day", "week", "month"}:
+        reference_date = (
+            now.date()
+            if now is not None
+            else datetime.fromisoformat(eastern_timestamp()).date()
+        )
+        entry_date = timestamp.date()
+        if time_range == "day":
+            return entry_date == reference_date
+        if time_range == "week":
+            return entry_date.isocalendar()[:2] == reference_date.isocalendar()[:2]
+        return (
+            entry_date.year == reference_date.year
+            and entry_date.month == reference_date.month
+        )
     reference = now or datetime.now(timestamp.tzinfo)
+    if reference.tzinfo is None and timestamp.tzinfo is not None:
+        reference = reference.replace(tzinfo=timestamp.tzinfo)
+    elif reference.tzinfo is not None and timestamp.tzinfo is not None:
+        reference = reference.astimezone(timestamp.tzinfo)
     if time_range == "7d":
         return timestamp >= reference - timedelta(days=7)
     if time_range == "30d":
@@ -58,9 +79,6 @@ def _points(row: dict[str, str]) -> float:
         return float(row.get("points", 0) or 0)
     except (TypeError, ValueError):
         return 0.0
-
-
-_METRIC_KEYS = {"project", "task", "user", "priority"}
 
 
 def _dimension_value(
@@ -146,6 +164,7 @@ def dashboard_data(
 ) -> dict[str, Any]:
     """Read and aggregate the latest active log rows for one dashboard."""
     root = Path(data_dir)
+    widgets = dashboard_widgets(dashboard)
     project_ids = [
         project_id
         for project_id in dashboard.get("project_ids", [])
@@ -172,17 +191,20 @@ def dashboard_data(
         read_csv_rows(root / "task-outcomes.csv", TASK_OUTCOMES_COLUMNS)
     )
 
-    widget_metrics = dict(dashboard.get("widget_metrics", {}))
-    legacy_groups = {
-        "projects": "project",
-        "timechart": "project",
-        "pie": dashboard.get("pie_group", "project"),
+    widget_metrics = {
+        widget_type: next(
+            (
+                widget["metric"]
+                for widget in widgets
+                if widget["type"] == widget_type and "metric" in widget
+            ),
+            "disabled",
+        )
+        for widget_type in ("projects", "timechart", "pie")
     }
-    for key in ("projects", "timechart", "pie"):
-        widget_metrics.setdefault(key, legacy_groups[key])
-        if widget_metrics[key] not in _METRIC_KEYS | {"disabled"}:
-            widget_metrics[key] = "project"
-    include_all_profiles = "user" in widget_metrics.values()
+    include_all_profiles = any(
+        widget.get("metric") == "user" for widget in widgets
+    )
 
     def include_user_row(row_user_id: str) -> bool:
         if user_filter_enabled:
@@ -197,8 +219,6 @@ def dashboard_data(
         if include_user_row(row["user_id"]):
             combined.append({**row, "_log_type": "outcome"})
 
-    filtered: list[dict[str, str]] = []
-    total = 0.0
     projects = list_projects(root, user_id)
     projects_by_id = {project["id"]: project for project in projects}
     projects_by_owner: dict[str, dict[str, dict[str, Any]]] = {
@@ -227,13 +247,18 @@ def dashboard_data(
             )
         }
 
-    breakdown_totals: dict[str, float] = {}
-    daily_totals: dict[str, dict[str, float]] = {}
-    pie_totals: dict[str, float] = {}
+    widget_results = {
+        widget["id"]: {
+            "total_points": 0.0,
+            "breakdown_totals": {},
+            "daily_totals": {},
+            "pie_totals": {},
+            "recent_entries": [],
+        }
+        for widget in widgets
+    }
 
     for row in combined:
-        if not _in_time_range(row, time_range, now):
-            continue
         row_user_id = row["user_id"]
         is_active_user = row_user_id == user_id
         project_id = resolve_entry_project_id(root, row_user_id, row)
@@ -255,76 +280,59 @@ def dashboard_data(
             if not project_included:
                 continue
         include_in_dashboard = is_active_user or user_filter_enabled
-        if not include_in_dashboard and not include_all_profiles:
-            continue
         amount = _points(row)
-        if include_in_dashboard:
-            total += amount
         row_with_project = {
             **row,
             "_project_id": project_id,
             "_project_name": owner_project["name"] if owner_project else "Unassigned",
         }
-        breakdown_metric = widget_metrics["projects"]
-        if breakdown_metric != "disabled" and (
-            include_in_dashboard
-            or breakdown_metric == "user" and include_all_profiles
-        ):
-            group = _dimension_value(
-                row_with_project,
-                breakdown_metric,
-                projects_by_id=projects_by_id,
-                presets_by_id=presets_by_id,
-                presets_by_name=presets_by_name,
-                users_by_id=users_by_id,
-                priority_labels=priority_labels,
-            )
-            breakdown_totals[group] = breakdown_totals.get(group, 0.0) + amount
         timestamp = _timestamp(row)
-        timechart_metric = widget_metrics["timechart"]
-        if (
-            timestamp is not None
-            and timechart_metric != "disabled"
-            and (
-                include_in_dashboard
-                or timechart_metric == "user" and include_all_profiles
-            )
-        ):
-            date_key = timestamp.date().isoformat()
-            daily_totals.setdefault(date_key, {})
-            series_name = _dimension_value(
-                row_with_project,
-                timechart_metric,
-                projects_by_id=projects_by_id,
-                presets_by_id=presets_by_id,
-                presets_by_name=presets_by_name,
-                users_by_id=users_by_id,
-                priority_labels=priority_labels,
-            )
-            daily_totals[date_key][series_name] = (
-                daily_totals[date_key].get(series_name, 0.0) + amount
-            )
-        pie_metric = widget_metrics["pie"]
-        if pie_metric != "disabled" and (
-            include_in_dashboard or pie_metric == "user" and include_all_profiles
-        ):
-            pie_name = _dimension_value(
-                row_with_project,
-                pie_metric,
-                projects_by_id=projects_by_id,
-                presets_by_id=presets_by_id,
-                presets_by_name=presets_by_name,
-                users_by_id=users_by_id,
-                priority_labels=priority_labels,
-            )
-            pie_totals[pie_name] = pie_totals.get(pie_name, 0.0) + amount
-        if include_in_dashboard:
-            filtered.append(row_with_project)
-
-    filtered.sort(
-        key=lambda row: (_timestamp(row) or datetime.min.replace(tzinfo=None)).isoformat(),
-        reverse=True,
-    )
+        for widget in widgets:
+            widget_type = widget["type"]
+            if widget_type == "tasks" or not _in_time_range(
+                row,
+                widget["time_range"],
+                now,
+            ):
+                continue
+            result = widget_results[widget["id"]]
+            if widget_type == "total":
+                if include_in_dashboard:
+                    result["total_points"] += amount
+            elif widget_type == "recent":
+                if include_in_dashboard:
+                    result["recent_entries"].append(row_with_project)
+            elif widget_type in {"projects", "timechart", "pie"}:
+                metric = widget["metric"]
+                if not (
+                    include_in_dashboard
+                    or metric == "user" and include_all_profiles
+                ):
+                    continue
+                name = _dimension_value(
+                    row_with_project,
+                    metric,
+                    projects_by_id=projects_by_id,
+                    presets_by_id=presets_by_id,
+                    presets_by_name=presets_by_name,
+                    users_by_id=users_by_id,
+                    priority_labels=priority_labels,
+                )
+                if widget_type == "projects":
+                    breakdown_totals = result["breakdown_totals"]
+                    breakdown_totals[name] = (
+                        breakdown_totals.get(name, 0.0) + amount
+                    )
+                elif widget_type == "timechart" and timestamp is not None:
+                    date_key = timestamp.date().isoformat()
+                    daily_totals = result["daily_totals"]
+                    daily_totals.setdefault(date_key, {})
+                    daily_totals[date_key][name] = (
+                        daily_totals[date_key].get(name, 0.0) + amount
+                    )
+                elif widget_type == "pie":
+                    pie_totals = result["pie_totals"]
+                    pie_totals[name] = pie_totals.get(name, 0.0) + amount
 
     task_profiles = user_ids if user_filter_enabled else [user_id]
     dashboard_tasks = list_tasks_across_users(
@@ -358,27 +366,59 @@ def dashboard_data(
         for task in dashboard_tasks
     ]
 
-    breakdown_totals_output = [
-        {"name": name, "points": points}
-        for name, points in sorted(
-            breakdown_totals.items(),
-            key=lambda item: (-item[1], item[0].casefold()),
+    for result in widget_results.values():
+        result["breakdown_totals"] = [
+            {"name": name, "points": points}
+            for name, points in sorted(
+                result["breakdown_totals"].items(),
+                key=lambda item: (-item[1], item[0].casefold()),
+            )
+        ]
+        result["daily_totals"] = [
+            {"date": date_key, "series": series}
+            for date_key, series in sorted(result["daily_totals"].items())
+        ]
+        result["pie_totals"] = [
+            {"name": name, "points": points}
+            for name, points in sorted(
+                result["pie_totals"].items(),
+                key=lambda item: (-item[1], item[0]),
+            )
+        ]
+        result["recent_entries"].sort(
+            key=lambda row: (
+                _timestamp(row) or datetime.min.replace(tzinfo=None)
+            ).isoformat(),
+            reverse=True,
         )
-    ]
+        result["recent_entries"] = result["recent_entries"][:20]
+
+    def first_widget_data(widget_type: str) -> dict[str, Any]:
+        widget = next((item for item in widgets if item["type"] == widget_type), None)
+        if widget is not None:
+            return widget_results[widget["id"]]
+        return {
+            "total_points": 0.0,
+            "breakdown_totals": [],
+            "daily_totals": [],
+            "pie_totals": [],
+            "recent_entries": [],
+        }
+
+    total_data = first_widget_data("total")
+    recent_data = first_widget_data("recent")
+    breakdown_data = first_widget_data("projects")
+    timechart_data = first_widget_data("timechart")
+    pie_data = first_widget_data("pie")
 
     return {
-        "total_points": total,
-        "project_totals": breakdown_totals_output,
-        "breakdown_totals": breakdown_totals_output,
-        "daily_totals": [
-            {"date": date_key, "series": series}
-            for date_key, series in sorted(daily_totals.items())
-        ],
-        "pie_totals": [
-            {"name": name, "points": points}
-            for name, points in sorted(pie_totals.items(), key=lambda item: (-item[1], item[0]))
-        ],
-        "recent_entries": filtered[:20],
+        "total_points": total_data["total_points"],
+        "project_totals": breakdown_data["breakdown_totals"],
+        "breakdown_totals": breakdown_data["breakdown_totals"],
+        "daily_totals": timechart_data["daily_totals"],
+        "pie_totals": pie_data["pie_totals"],
+        "recent_entries": recent_data["recent_entries"],
+        "widgets": widget_results,
         "tasks": dashboard_tasks,
         "projects": projects,
         "projects_by_id": projects_by_id,

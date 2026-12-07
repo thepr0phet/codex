@@ -1291,6 +1291,12 @@ class AppTestCase(unittest.TestCase):
 
         primary_user = create_user(self.app.config["DATA_DIR"], "Test User")
         sam = create_user(self.app.config["DATA_DIR"], "Sam")
+        from codex.services.dashboards import create_dashboard
+        dashboard = create_dashboard(
+            self.app.config["DATA_DIR"],
+            primary_user["id"],
+            "Primary dashboard",
+        )
 
         page = self.client.get("/assets").get_data(as_text=True)
         self.assertIn('id="users-heading">Users</h2>', page)
@@ -1301,7 +1307,11 @@ class AppTestCase(unittest.TestCase):
 
         response = self.client.post(
             "/users/select",
-            data={"user_id": sam["id"], "return_to": "/assets"},
+            data={
+                "user_id": sam["id"],
+                "return_to": f"/dashboards/{dashboard['id']}",
+            },
+            headers={"Referer": f"/dashboards/{dashboard['id']}"},
             environ_overrides={"REMOTE_ADDR": "127.0.0.1"},
         )
         self.assertEqual(response.status_code, 302)
@@ -1951,14 +1961,12 @@ class AppTestCase(unittest.TestCase):
             f"/dashboards/{dashboard['id']}/settings/save",
             data={
                 "dashboard_name": "Weekly Points",
-                "project_ids": [],
+                "project_ids": [default_project_id],
                 "user_ids": [user["id"]],
-                "time_range": "30d",
-                "widget_recent": "disabled",
-                "widget_tasks": "enabled",
-                "widget_projects": "project",
-                "widget_timechart": "task",
-                "widget_pie": "priority",
+                "widget_ids": ["total", "tasks", "chart", "pie"],
+                "widget_types": ["total", "tasks", "timechart", "pie"],
+                "widget_time_ranges": ["all", "all", "week", "month"],
+                "widget_metrics": ["project", "project", "task", "priority"],
                 "return_to": "/assets",
             },
         )
@@ -1968,9 +1976,10 @@ class AppTestCase(unittest.TestCase):
             self.app.config["DATA_DIR"], user["id"], dashboard["id"]
         )
         self.assertEqual(saved_dashboard["name"], "Weekly Points")
-        self.assertEqual(saved_dashboard["time_range"], "30d")
+        self.assertEqual(saved_dashboard["widgets"][2]["time_range"], "week")
+        self.assertEqual(saved_dashboard["widgets"][3]["time_range"], "month")
         self.assertEqual(saved_dashboard["widget_metrics"]["timechart"], "task")
-        self.assertFalse(saved_dashboard["sections"]["recent"])
+        self.assertNotIn("recent", [widget["type"] for widget in saved_dashboard["widgets"]])
 
         # Sound & animation settings flow into rendered list and points templates.
         update_matching_feedback_settings(

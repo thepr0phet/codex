@@ -53,12 +53,7 @@ def select_user():
         set_ip_user(data_dir, address, user_id)
     except UserNotFoundError as error:
         abort(404, str(error))
-    return_path = (
-        _return_path()
-        if "return_to" in request.form
-        else request.referrer or "/"
-    )
-    return redirect(return_path)
+    return redirect("/assets")
 
 
 @users_bp.post("/users/<user_id>/rename")

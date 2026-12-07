@@ -69,11 +69,11 @@ Do not ask about these. Make a sensible choice and keep moving. If it is notable
 
 Update this section every time work starts, changes, or stops. Only items actually being worked on belong here.
 
-**Current focus:** *Verify in-place task updates in the Android kiosk WebView.*
+**Current focus:** *Reset profile switches to Assets and add independently timed, repeatable dashboard widget instances.*
 
 | Feature | Plan section | Phase | Started | What is done | Next step | Blocked on |
 |---|---|---|---|---|---|---|
-| In-place task saves and draft view settings | 7, 9 | 14 | 2026-12-04 | Task statuses, creation, row controls/details, list actions, and Settings-shell forms submit in place. Dedicated List/Dashboard settings pages use drafts with one Save and Return or Discard and Return action; settings pages are linked from each view, Assets, and the settings hub. Task rows retain their current order until the page is revisited; back/forward cache returns reapply the server sort. | Verify task updates in the Android kiosk WebView | |
+| Profile switching and dashboard widget instances | 4, 6, 9 | 9, 14 | 2026-12-07 | Profile switching resets to Assets; dashboards support repeatable widgets with independent timeframes | Commit and push verified changes | |
 | Recent Activity widget | 6 | 9 | 2026-11-27 | Added enable/disable control and internal scroll area capped at twice its 180px minimum height; all 118 tests pass | Push commit when GitHub credentials are available | GitHub HTTPS credentials |
 | Default Project deletion | 4, 5.4, 7.3 | 7 | 2026-11-27 | When other Projects exist, deletion promotes the alphabetically first survivor without renaming it and reassigns tasks, presets, and saved project views; the sole Project stays protected | Push commit when GitHub credentials are available | GitHub HTTPS credentials |
 | Top-bar divider placement | 9, 9.1 | 11 | 2026-11-27 | Divider is positioned at the horizontal center of the top bar independently of navigation item widths | Push commit when GitHub credentials are available | GitHub HTTPS credentials |
@@ -123,8 +123,8 @@ Status values: **Not started**, **In progress**, **Waiting on approval**, **Done
 | 7 | Shared Projects and Assets workspace | 4, 5.4, 7, 9 | Done | Instance-wide project catalog with owner-controlled sharing; legacy projects migrate as Everyone-shared. Assets manages sharing. Lists and dashboard Tasks widget aggregate tasks from selected profiles while preserving per-profile task ownership. |
 | 7 | One-time and recurring task reminders | 7.7 | Done | Existing hidden-until-due and recurring schedules accept natural-language dates, times, relative phrases, weekdays, and supported recurrence phrases with a live preview. An explicit one-time schedule with no date/time now creates the task immediately; recurring schedules still require a start time. Recognized text is removed, uncertain/multiple matches stay unchanged, and date-only phrases use 8:00 AM local time. |
 | 8 | Linked (query) lists | 7.6 | Not started | |
-| 9 | Dashboard engine, grid, filters, time range | 6 | In progress | Dashboard data includes Project and optional User filters, configurable grouping, drag ordering, per-day series, and a Tasks widget that uses selected profiles and Projects |
-| 9 | Starter widgets | 6.3 | In progress | Pie chart renders with bottom legend; chart grouping options cover Project, Task Type, User, and Priority |
+| 9 | Dashboard engine, grid, filters, time range | 6 | In progress | Dashboard data includes Project and optional User filters, configurable grouping, drag ordering, per-day series, a Tasks widget, and independently timed/repeatable widget instances |
+| 9 | Starter widgets | 6.3 | In progress | Pie chart renders with bottom legend; chart grouping options cover Project, Task Type, User, and Priority; each widget instance has independent calendar or all-time filtering |
 | 10 | Sanity check | 5.6 | Not started | |
 | 11 | Settings page | 9.1 | Done | Far-left sidebar with sections/dividers; dedicated List/Dashboard settings pages use one Save and Return or Discard and Return action, with entry points from each view, Assets, and the settings hub. |
 | 11 | Setup wizard | 9.2 | Not started | |
@@ -147,7 +147,7 @@ Record every approved big decision here, newest at the bottom.
 | 2026-11-22 | No PWA install and no HTTPS in the app; phones use a dedicated browser app | Project owner |
 | 2026-11-22 | Baseline points: 1 minute of work = 1 point | Project owner |
 | 2026-11-22 | Presets are shared by all users on an instance | Project owner |
-| 2026-11-22 | No Today-specific views or preset time ranges anywhere in the app | Project owner |
+| 2026-11-22 | No Today-specific views or preset time ranges anywhere in the app (superseded 2026-12-07 by per-widget dashboard calendar ranges) | Project owner |
 | 2026-11-22 | Clear Blinders unchecks all selected tasks; Undo restores the exact previous set | Project owner |
 | 2026-11-22 | Bootstrap JSON defaults: host-only settings, setup incomplete, empty users and presets | Project owner |
 | 2026-11-22 | User IDs are immutable UUIDv4; display names are case-insensitively unique; initial backend supports create/list/rename, no delete | Project owner |
@@ -173,6 +173,7 @@ Record every approved big decision here, newest at the bottom.
 | 2026-11-24 | Every task belongs to a per-user Project and defaults to Default; deleting a non-default Project reassigns its tasks and project-filter Lists to Default | Project owner |
 | 2026-12-04 | Projects are an instance-wide catalog managed in Assets. New Projects default to their creator; owners may share them with selected profiles or Everyone. Existing Projects migrate as Everyone-shared, while tasks remain profile-owned and views may aggregate selected profiles | Project owner |
 | 2026-12-04 | All confirmations, including deletion and data restore, use accessible in-app dialogs; do not use browser-native popup dialogs because the Android kiosk app may suppress them | Project owner |
+| 2026-12-07 | Switching profiles always returns to Assets rather than reusing a profile-specific referring URL. Dashboards may contain repeated widget instances, each with its own day, week, month, or all-time point timeframe; the dedicated dashboard settings page manages these instances | Project owner |
 | 2026-11-27 | Approved Task Scheduling: one-time tasks are saved hidden until their scheduled time; recurring schedules support interval days, daily, selected weekdays, and monthly dates; each occurrence is created independently of completion state; if offline, create only the latest missed occurrence; schedules use instance/server local time | Project owner |
 | 2026-11-27 | Natural task-name schedule matching supports one-time and supported recurring phrases; remove recognized text from the saved title, leave ambiguous/multiple matches untouched, and use 8:00 AM server-local time when a date has no explicit time. Implement original Todoist-like behavior rather than copying proprietary code | Project owner |
 | 2026-11-27 | Keep Lists as far left as possible on their side of the centered navigation divider; align N/A reorder arrows with the other status rows and keep selected-status outlines visible in short task rows | Project owner |
@@ -197,9 +198,7 @@ Record every approved big decision here, newest at the bottom.
 
 ## 6. Open Questions and Pending Approvals
 
-- **Dashboard widgets beyond the starter set** (plan section 12, item 2).
-
-Move items to the Decision Log when resolved.
+No pending approvals.
 
 ---
 
@@ -209,6 +208,7 @@ Newest first. One short entry per work session: what was done, what was decided,
 
 | Date | Summary |
 |---|---|
+| 2026-12-07 | Profile switching now returns to Assets instead of retaining a dashboard UUID. Dashboard settings support adding/removing repeated widget instances and choosing independent day/week/month/all-time ranges; dashboard aggregation and chart rendering use each instance's own settings. Legacy dashboards remain readable. All 156 tests pass; compile, diff, and rendered JavaScript syntax checks pass. Restarted the local app and verified root redirects to Assets (302) and Assets responds (200). Commit/push remain. |
 | 2026-12-04 | Added per-List default tags and custom attributes with draft settings, backward-compatible empty defaults, and prefilled editable task-create fields. New tasks and schedules inherit them when fields are absent. 13 Project tests and 5 schedule tests pass; compile check passes; restarted app serves Assets and All Tasks with HTTP 200. |
 | 2026-12-04 | Fixed Project deletion when a stale page submits a legacy Project ID by resolving it to the shared catalog ID before deletion. Added a regression test; all 12 Project tests and compile checks pass. Restarted the app and verified Assets responds with HTTP 200. |
 | 2026-12-04 | Reworked List, All Tasks, and Dashboard settings into draft-based pages with one Save and Return or Discard and Return action; added direct three-dot entry points from views, Assets, and Settings → Lists and Dashboards. Deletion remains separately confirmed in-app. Matched Save and Return typography to Discard and Return, and moved the task-page three-dot button beside Preset mapping to reduce vertical space. All 153 tests and compile checks pass; the restarted app serves All Tasks with HTTP 200. |

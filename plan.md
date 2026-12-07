@@ -2,7 +2,7 @@
 
 Project plan. A self-hosted to-do list and points tracker. Completing tasks earns points, and common tasks can be logged in one tap. Points feed rechargeable dashboards. Two independent instances run: a Docker instance at home and a script instance at work (Windows). Multiple users per instance, no login, IP allow list for access control.
 
-Status: **Draft v0.49, named CODEX (Configurable Organizer for Daily Execution)**
+Status: **Draft v0.50, named CODEX (Configurable Organizer for Daily Execution)**
 
 **Approval gate:** the CSV column structure (5.8) is approved. The folder structure (Section 14) is approved.
 
@@ -110,6 +110,7 @@ This behaves the same on a fresh Mac checkout from GitHub, the Docker volume, an
 - Each user has their own lists, settings, and dashboards.
 - Each user has projects. Every task belongs to one project, defaulting to **Default**.
 - The Assets page lists user profiles, allows new profiles to be added, and lets the active browser switch profiles.
+- Switching profiles returns the browser to Assets so a profile-specific dashboard or List UUID from the previous profile is not reused.
 - Tasks and presets also get stable IDs.
 
 ---
@@ -237,8 +238,9 @@ Rules for both files:
 A widget-based system, similar in spirit to Splunk dashboards but without queries. Dashboards use a fixed grid.
 
 - **Developer side:** widgets and tables are programmed over time. Each is a Python-defined component that reads the log data and renders a chart or table.
-- **User side:** users pick from available widgets, drag them to reorder on a fixed-size grid, set a time range, and choose Projects and Users to include. Chart widgets can be disabled or grouped by Project, Task Type, User, or Priority.
-- The app does not provide any Today-specific view or preset time range.
+- **User side:** users add widget instances (including multiple instances of the same type), drag them to reorder on a fixed-size grid, configure each widget's timeframe independently, and choose Projects and Users to include. Chart widgets can be grouped by Project, Task Type, User, or Priority.
+- Point widgets support the current Eastern Time calendar day, ISO week (Monday through Sunday), calendar month, or all time. Legacy rolling 7-day and 30-day ranges remain readable and editable for existing dashboards.
+- Timeframes filter point totals, activity, and chart data independently per widget. Tasks widgets show matching tasks and are not time-filtered.
 - Dashboards are per user and saved in JSON.
 - Users can create, hide, rename, and delete their dashboards from the dashboard directory, from each dashboard's `⋮` menu and dedicated settings page, or from **Settings → Lists and Dashboards**. Deletion requires confirmation.
 - The widget library is extensible: adding a new widget should not require changes to the dashboard engine.
@@ -247,7 +249,7 @@ A widget-based system, similar in spirit to Splunk dashboards but without querie
 
 ### 6.2 Data source
 
-- Widgets read from both log files (5.8), filtered by time range and selected Projects, and by the active profile unless a dashboard's User filter is enabled.
+- Point widgets read from both log files (5.8), filtered by that widget instance's timeframe and the dashboard's selected Projects, and by the active profile unless a dashboard's User filter is enabled.
 - When enabled, the User filter applies selected profile IDs consistently to totals, recent entries, breakdowns, and charts.
 - Chart grouping dimensions are Project, Task Type, User (profile that logged the entry), and Priority (task Criticality snapshot; missing historical/direct-entry values are Unspecified).
 
@@ -258,8 +260,9 @@ A widget-based system, similar in spirit to Splunk dashboards but without querie
 - Points by task type (pie or bar)
 - Splunk-style timechart of points per day per Project
 - Pie chart of points per Project, task type, user, or priority, with a matching legend
-- Each chart widget can be Disabled or configured to count by Project, Task Type, User, or Priority
-- Widgets can be dragged to reorder without changing their dimensions; each Dashboard saves its order
+- Each chart widget can be configured to count by Project, Task Type, User, or Priority
+- Users can add and remove widget instances, including repeated instances of the same widget type. Each instance has its own timeframe and (for chart widgets) grouping dimension.
+- Widgets can be dragged to reorder without changing their dimensions; each Dashboard saves the ordered widget-instance IDs.
 - Recent log entries (table); this widget can be disabled, and its entries become an internal scroll list when the widget reaches twice its default minimum height
 - Tasks (list); enabled by default and configurable from the dashboard's `⋮` menu
 
@@ -440,7 +443,7 @@ The visual design of the wizard and the settings page is worked out with the imp
 ## 12. Open Questions
 
 1. **Animation and sound tuning:** Defaults are 0.75 s before the slide and a 3 s undo window. Tune by feel once built.
-2. **Dashboard widgets:** Anything to add beyond the starter set in 6.3?
+2. **Dashboard widgets (resolved):** Repeated widget instances and per-widget day, week, month, and all-time ranges are specified in Section 6.
 3. **Mapped completions (resolved):** formula presets use usual duration × effort rate × the selected variant; manual presets use saved manual points × the selected variant. The user can select a variant before completing or during the undo window. If variants exist, the first is selected by default and Standard is not offered; presets without variants use the base 1× value.
 
 ---

@@ -1,6 +1,7 @@
 import tempfile
 import unittest
 from datetime import datetime
+from uuid import uuid4
 
 from codex import create_app
 from codex.dashboards.engine import dashboard_data
@@ -11,11 +12,15 @@ from codex.services.dashboards import (
 )
 from codex.services.points import log_points_entry
 from codex.services.presets import create_preset
-from codex.services.projects import create_project
+from codex.services.projects import create_project, list_projects
 from codex.services.todo_lists import add_task
 from codex.services.users import create_user
 from codex.services.workspace import get_profile_settings, set_profile_visibility
-from codex.storage.csv_store import TASK_OUTCOMES_COLUMNS, append_csv_row
+from codex.storage.csv_store import (
+    POINTS_LOG_COLUMNS,
+    TASK_OUTCOMES_COLUMNS,
+    append_csv_row,
+)
 
 
 class DashboardTestCase(unittest.TestCase):
@@ -94,7 +99,8 @@ class DashboardTestCase(unittest.TestCase):
         settings_page = self.client.get(
             f"/dashboards/{dashboard['id']}/settings"
         )
-        self.assertIn(b"widget_tasks", settings_page.data)
+        self.assertIn(b'name="widget_types"', settings_page.data)
+        self.assertIn(b"Tasks", settings_page.data)
 
     def test_dashboard_counts_only_selected_project_points(self):
         chores = create_project(
@@ -609,16 +615,16 @@ class DashboardTestCase(unittest.TestCase):
         page = self.client.get(f"/dashboards/{dashboard['id']}").get_data(
             as_text=True
         )
-        self.assertIn('document.getElementById("dashboard-pie")', page)
+        self.assertIn('data-widget-chart="pie"', page)
         self.assertNotIn("getElementByById", page)
         settings_page = self.client.get(
             f"/dashboards/{dashboard['id']}/settings"
         ).get_data(as_text=True)
-        self.assertIn("Count by Project", settings_page)
-        self.assertIn("Count by Task Type", settings_page)
-        self.assertIn("Count by User", settings_page)
-        self.assertIn("Count by Priority", settings_page)
-        self.assertIn('name="widget_projects"', settings_page)
+        self.assertIn("Group points by", settings_page)
+        self.assertIn("Task Type", settings_page)
+        self.assertIn("User", settings_page)
+        self.assertIn("Priority", settings_page)
+        self.assertIn('name="widget_types"', settings_page)
         self.assertIn("Save and Return", settings_page)
 
         response = self.client.post(
@@ -643,6 +649,96 @@ class DashboardTestCase(unittest.TestCase):
             },
         )
 
+    def test_widget_instances_can_repeat_with_independent_calendar_timeframes(self):
+        preset = create_preset(self.temporary_directory.name, "Daily task")
+        dashboard = create_dashboard(
+            self.temporary_directory.name,
+            self.user["id"],
+            "Independent periods",
+        )
+        default_project = next(
+            project
+            for project in list_projects(
+                self.temporary_directory.name,
+                self.user["id"],
+            )
+            if project["is_default"]
+        )
+        for date, amount in (
+            ("2026-12-07T10:00:00-05:00", "5"),
+            ("2026-12-02T10:00:00-05:00", "7"),
+            ("2026-11-30T10:00:00-05:00", "11"),
+        ):
+            append_csv_row(
+                f"{self.temporary_directory.name}/points-log.csv",
+                POINTS_LOG_COLUMNS,
+                {
+                    "row_id": str(uuid4()),
+                    "timestamp_et": date,
+                    "user_id": self.user["id"],
+                    "entry_id": str(uuid4()),
+                    "task_name": preset["name"],
+                    "preset_id": preset["id"],
+                    "variant": "",
+                    "source": "preset",
+                    "points": amount,
+                    "time_spent_minutes": "",
+                    "action": "add",
+                },
+            )
+
+        response = self.client.post(
+            f"/dashboards/{dashboard['id']}/settings/save",
+            data={
+                "dashboard_name": dashboard["name"],
+                "project_ids": [default_project["id"]],
+                "user_ids": [self.user["id"]],
+                "visible_in_top_bar": "true",
+                "widget_ids": ["today", "week", "month", "all", "today-copy"],
+                "widget_types": ["total", "total", "total", "total", "total"],
+                "widget_time_ranges": ["day", "week", "month", "all", "day"],
+                "widget_metrics": [
+                    "project",
+                    "project",
+                    "project",
+                    "project",
+                    "project",
+                ],
+            },
+        )
+
+        self.assertEqual(response.status_code, 302)
+        saved = list_dashboards(self.temporary_directory.name, self.user["id"])[0]
+        self.assertEqual(
+            [(widget["id"], widget["type"], widget["time_range"])
+             for widget in saved["widgets"]],
+            [
+                ("today", "total", "day"),
+                ("week", "total", "week"),
+                ("month", "total", "month"),
+                ("all", "total", "all"),
+                ("today-copy", "total", "day"),
+            ],
+        )
+        data = dashboard_data(
+            self.temporary_directory.name,
+            self.user["id"],
+            saved,
+            now=datetime.fromisoformat("2026-12-07T12:00:00-05:00"),
+        )
+        self.assertEqual(data["widgets"]["today"]["total_points"], 5)
+        self.assertEqual(data["widgets"]["week"]["total_points"], 5)
+        self.assertEqual(data["widgets"]["month"]["total_points"], 12)
+        self.assertEqual(data["widgets"]["all"]["total_points"], 23)
+        self.assertEqual(data["widgets"]["today-copy"]["total_points"], 5)
+
+        page = self.client.get(f"/dashboards/{dashboard['id']}").get_data(
+            as_text=True
+        )
+        self.assertEqual(page.count('data-widget-id="today"'), 1)
+        self.assertEqual(page.count('data-widget-id="month"'), 1)
+        self.assertEqual(page.count('data-widget-id="today-copy"'), 1)
+
     def test_recent_activity_can_be_disabled_and_has_a_bounded_scroll_list(self):
         dashboard = create_dashboard(
             self.temporary_directory.name,
@@ -655,7 +751,7 @@ class DashboardTestCase(unittest.TestCase):
         settings_page = self.client.get(
             f"/dashboards/{dashboard['id']}/settings"
         ).get_data(as_text=True)
-        self.assertIn('name="widget_recent"', settings_page)
+        self.assertIn('name="widget_types"', settings_page)
 
         response = self.client.post(
             f"/dashboards/{dashboard['id']}/settings",

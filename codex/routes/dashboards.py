@@ -7,6 +7,7 @@ from codex.services.dashboards import (
     DashboardNotFoundError,
     create_dashboard,
     delete_dashboard,
+    dashboard_widgets,
     get_dashboard,
     list_dashboards,
     rename_dashboard,
@@ -129,41 +130,10 @@ def dashboard_detail(dashboard_id: str):
     if dashboard is None:
         abort(404)
     visibility = get_profile_settings(data_dir, user_id)
+    widgets = dashboard_widgets(dashboard)
     data = dashboard_data(data_dir, user_id, dashboard, now=None)
     projects = list_projects(data_dir, user_id)
     users = list_users(data_dir)
-    section_defaults = {
-        "total": True,
-        "recent": dashboard.get("sections", {}).get("recent", True) is not False,
-        "tasks": dashboard.get("sections", {}).get("tasks", True) is not False,
-        "projects": dashboard.get("widget_metrics", {}).get(
-            "projects",
-            "disabled"
-            if dashboard.get("sections", {}).get("projects") is False
-            else "project",
-        ) != "disabled",
-        "timechart": dashboard.get("widget_metrics", {}).get(
-            "timechart",
-            "disabled"
-            if dashboard.get("sections", {}).get("timechart") is False
-            else "project",
-        ) != "disabled",
-        "pie": dashboard.get("widget_metrics", {}).get(
-            "pie",
-            "disabled"
-            if dashboard.get("sections", {}).get("pie") is False
-            else dashboard.get("pie_group", "project"),
-        ) != "disabled",
-    }
-    sections = section_defaults
-    widget_order = list(
-        dashboard.get(
-            "widget_order",
-            ["total", "recent", "tasks", "projects", "timechart", "pie"],
-        )
-    )
-    if "tasks" not in widget_order:
-        widget_order.insert(min(2, len(widget_order)), "tasks")
     return render_template(
         "dashboard.html",
         dashboard_id=dashboard["id"],
@@ -171,11 +141,10 @@ def dashboard_detail(dashboard_id: str):
         dashboard_hidden_in_nav=dashboard["id"] in visibility["hidden_dashboards"],
         dashboard=dashboard,
         dashboard_data=data,
-        dashboard_sections=sections,
+        dashboard_widgets=widgets,
         projects=projects,
         users=users,
         current_user_id=user_id,
-        widget_order=widget_order,
         widget_metric_labels={
             "project": "Project",
             "task": "Task Type",
@@ -216,11 +185,13 @@ def dashboard_settings_page(dashboard_id: str):
     visibility = get_profile_settings(data_dir, user_id)
     projects = list_projects(data_dir, user_id)
     users = list_users(data_dir)
+    widgets = dashboard_widgets(dashboard)
     return render_template(
         "dashboard_settings.html",
         dashboard=dashboard,
         projects=projects,
         users=users,
+        dashboard_widgets=widgets,
         current_user_id=user_id,
         dashboard_hidden_in_nav=dashboard["id"] in visibility["hidden_dashboards"],
         return_to=_safe_return_target(
@@ -237,6 +208,31 @@ def save_dashboard_settings(dashboard_id: str):
     if user_id is None:
         abort(400, "No active user")
     try:
+        widget_ids = request.form.getlist("widget_ids")
+        widget_types = request.form.getlist("widget_types")
+        widget_time_ranges = request.form.getlist("widget_time_ranges")
+        widget_metrics = request.form.getlist("widget_metrics")
+        if not (
+            len(widget_ids)
+            == len(widget_types)
+            == len(widget_time_ranges)
+            == len(widget_metrics)
+        ):
+            raise DashboardError("Dashboard widget settings are incomplete")
+        widgets = [
+            {
+                "id": widget_id,
+                "type": widget_type,
+                "time_range": time_range,
+                "metric": metric,
+            }
+            for widget_id, widget_type, time_range, metric in zip(
+                widget_ids,
+                widget_types,
+                widget_time_ranges,
+                widget_metrics,
+            )
+        ]
         update_dashboard_filters(
             data_dir,
             user_id,
@@ -246,15 +242,8 @@ def save_dashboard_settings(dashboard_id: str):
             project_filter_enabled=True,
             user_ids=request.form.getlist("user_ids"),
             user_filter_enabled=True,
-            time_range=request.form.get("time_range", "all"),
-            sections={
-                "recent": request.form.get("widget_recent", "enabled") != "disabled",
-                "tasks": request.form.get("widget_tasks", "enabled") != "disabled",
-            },
-            widget_metrics={
-                key: request.form.get(f"widget_{key}", "disabled")
-                for key in ("projects", "timechart", "pie")
-            },
+            time_range="all",
+            widgets=widgets,
         )
         set_profile_visibility(
             data_dir,
