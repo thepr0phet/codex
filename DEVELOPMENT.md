@@ -128,7 +128,7 @@ Status values: **Not started**, **In progress**, **Waiting on approval**, **Done
 | 11 | Settings page | 9.1 | Done | Far-left sidebar with sections/dividers; dedicated List/Dashboard settings pages use one Save and Return or Discard and Return action, with entry points from each view, Assets, and the settings hub. |
 | 11 | Setup wizard | 9.2 | Not started | |
 | 11 | Themes, fonts, background images | 9 | Not started | |
-| 12 | Mobile responsive polish | 10 | Not started | Phone root-page blank report resolved after restarting the local app; broader responsive polish remains |
+| 12 | Mobile responsive polish | 10 | In progress | Fixed Task Types variant-field overlap and narrow-screen task-name wrapping; broader responsive polish remains |
 | 13 | Dockerfile, compose, host networking | 3.2 | Not started | |
 | 14 | Polish | 11 | In progress | Task-list and Settings saves update in place; profile switching resets to Assets instead of retaining a previous profile's UUID URL; task status/priority sorting is deferred until page revisit; broader polish remains |
 
@@ -207,6 +207,7 @@ Newest first. One short entry per work session: what was done, what was decided,
 
 | Date | Summary |
 |---|---|
+| 2026-12-07 | Fixed phone layouts in Settings → Task Types: variant name and multiplier fields no longer overlap, edit/remove controls fit narrow screens, and registered task cards stack the name and points summary. All 54 application tests pass; restarted the local app and verified the Task Types settings page responds with HTTP 200. |
 | 2026-12-07 | Profile switching now returns to Assets instead of retaining a dashboard UUID. Dashboard settings support adding/removing repeated widget instances and choosing independent day/week/month/all-time ranges; dashboard aggregation and chart rendering use each instance's own settings. Legacy dashboards remain readable. All 156 tests pass; compile, diff, and rendered JavaScript syntax checks pass. Restarted the local app and verified root redirects to Assets (302) and Assets responds (200). Feature commit `1009ff1` pushed to `origin/main`. |
 | 2026-12-04 | Added per-List default tags and custom attributes with draft settings, backward-compatible empty defaults, and prefilled editable task-create fields. New tasks and schedules inherit them when fields are absent. 13 Project tests and 5 schedule tests pass; compile check passes; restarted app serves Assets and All Tasks with HTTP 200. |
 | 2026-12-04 | Fixed Project deletion when a stale page submits a legacy Project ID by resolving it to the shared catalog ID before deletion. Added a regression test; all 12 Project tests and compile checks pass. Restarted the app and verified Assets responds with HTTP 200. |

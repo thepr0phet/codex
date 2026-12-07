@@ -3207,6 +3207,39 @@ body {
         grid-template-columns: 1fr;
     }
 
+    .preset-card {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .preset-card > div {
+        min-width: 0;
+    }
+
+    .preset-card h3 {
+        overflow-wrap: anywhere;
+    }
+
+    .preset-card > strong {
+        grid-column: 1 / -1;
+    }
+
+    .variant-row {
+        grid-template-columns: minmax(0, 1fr) minmax(72px, 96px);
+    }
+
+    .variant-row input {
+        min-width: 0;
+    }
+
+    .preset-edit .variant-row {
+        grid-template-columns: minmax(0, 1fr) minmax(72px, 96px);
+    }
+
+    .preset-edit .variant-row .remove-variant {
+        grid-column: 1 / -1;
+        justify-self: start;
+    }
+
     .task-wall-layout,
     .dashboard-grid,
     .page-grid {
