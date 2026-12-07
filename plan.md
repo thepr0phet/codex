@@ -2,7 +2,7 @@
 
 Project plan. A self-hosted to-do list and points tracker. Completing tasks earns points, and common tasks can be logged in one tap. Points feed rechargeable dashboards. Two independent instances run: a Docker instance at home and a script instance at work (Windows). Multiple users per instance, no login, IP allow list for access control.
 
-Status: **Draft v0.50, named CODEX (Configurable Organizer for Daily Execution)**
+Status: **Draft v0.51, named CODEX (Configurable Organizer for Daily Execution)**
 
 **Approval gate:** the CSV column structure (5.8) is approved. The folder structure (Section 14) is approved.
 
@@ -266,6 +266,16 @@ A widget-based system, similar in spirit to Splunk dashboards but without querie
 - Recent log entries (table); this widget can be disabled, and its entries become an internal scroll list when the widget reaches twice its default minimum height
 - Tasks (list); enabled by default and configurable from the dashboard's `⋮` menu
 
+### 6.4 Point Balances
+
+- Add a **Point Balances** page where users can treat earned points as spendable currency.
+- The feature is disabled by default on fresh instances. Enable it for the current instance when this feature is implemented.
+- **Settings → Points & Tracker → Point Balances** configures whether the feature is enabled, whether its navigation link is hidden while enabled, which users can use it (all or selected profiles), whether balances are combined across users or kept per user, which Projects contribute earned points, and which spending items are available with their point prices.
+- A user can manually add or subtract a custom number of points from the balance.
+- On the Point Balances page, show each user's balance at the top of that user's column in large green whole-number text. Below it, provide a dropdown of spending items the user can afford; do not show unaffordable items.
+- Selecting an item opens an accessible in-app confirmation dialog, similar to dashboard deletion. Confirming the purchase deducts that item's configured point value. Do not use browser-native popup dialogs.
+- Example configuration: a user may set a box of candy to cost 100 points. This is only an example; do not hardcode the item or price.
+
 ---
 
 ## 7. To-Do Lists
@@ -370,7 +380,7 @@ Stored in `settings.json`.
 - Background image (upload or URL), with opacity and blur
 - Per-list overrides
 - The top bar stays visible while scrolling; the current page is indicated by a text-color change only.
-- The top bar contains CODEX, the user's visible dashboards and Lists, a flexible divider, Assets, Log Points, Settings, and the profile control.
+- The top bar contains CODEX, the user's visible dashboards and Lists, a flexible divider, Assets, Log Points, Settings, and the profile control. When Point Balances is enabled, its link may be hidden according to its Point Balances setting.
 - Per-user navigation settings can optionally show a divider fixed at the horizontal center of the top bar between Dashboards and Lists and save a drag-and-drop ordering of visible Dashboards and Lists.
 - In the split layout, Lists are left-aligned on the right half with a visible inset after the centered divider; navigation groups must not touch the divider.
 - Assets combines Projects, Users, Dashboards, and Lists, in that order. The root route opens Assets; Overview is removed.
@@ -385,7 +395,7 @@ Stored in `settings.json`.
 A dedicated settings page in the web app organized with a large left navigation bar divided into labeled sections and horizontal dividers:
 
 - **Workspace:** *General & Profiles* (users create/switch/rename, IP-to-user mappings, setup flag, instance info), *Lists and Dashboards* (links to dedicated settings pages for every existing List, All Tasks, and Dashboard), *Blinders*, *User Assignment* (off by default), *Task Criticality* (off by default; includes instance default levels and per-project overrides), and *Task Status* (availability at instance/List/Project scope plus configurable ordered, colored intermediate levels and per-Project overrides).
-- **Points & Tracker:** *Task Types*, *Matching & Completion* (undo window, matcher threshold, animation delay, sound toggles & previews), and *Sanity Check*.
+- **Points & Tracker:** *Task Types*, *Matching & Completion* (undo window, matcher threshold, animation delay, sound toggles & previews), *Sanity Check*, and *Point Balances*.
 - **System:** *Access & Network* (host-only vs allow-list mode, IP/CIDR allow list) and *Backups & Data* (backup, export, restore).
 - Center the Settings content column within the available space to the right of the fixed category sidebar, while retaining its readable maximum width.
 - Per-list and per-dashboard settings are reachable from each view's `⋮` button, its own settings page, each matching Assets card, and **Settings → Lists and Dashboards**. Changes remain drafts until one **Save and Return**; **Discard and Return** returns without saving. Deletion is a separate in-app-confirmed action.
@@ -432,6 +442,7 @@ The visual design of the wizard and the settings page is worked out with the imp
 7. **Multiple lists, columns, and task reminders:** custom columns, per-list rules, and one-time or recurring scheduled task appearances.
 8. **Linked lists:** query and filter views.
 9. **Dashboard engine:** widget framework, grid placement, time range and filter controls, starter widgets.
+9a. **Point Balances (next):** configurable earned-point balances, user/project scope, spending items, manual adjustments, and in-app purchase confirmation.
 10. **Sanity check:** threshold, banner, configurable name, effort-aware points.
 11. **Settings and setup:** settings page, setup wizard, themes, fonts, background images.
 12. **Mobile:** responsive layout polish, dedicated-browser-app setup notes.
