@@ -194,6 +194,21 @@ body {
     padding: 14px;
 }
 
+.profile-menu.is-profile-menu-portal {
+    position: fixed;
+    z-index: 1000;
+    top: 0;
+    right: max(8px, env(safe-area-inset-right));
+    left: auto;
+    box-sizing: border-box;
+    width: min(210px, calc(100vw - 16px));
+    max-height: min(420px, calc(100vh - 16px));
+    max-height: min(420px, calc(100dvh - 16px));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+}
+
 .profile-menu-links {
     display: grid;
     gap: 2px;

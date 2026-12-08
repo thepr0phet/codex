@@ -38,6 +38,7 @@ class AppTestCase(unittest.TestCase):
 
         self.assertIn(b"/static/css/app.css?v=" + version, response.data)
         self.assertIn(b"/static/js/custom-select.js?v=" + version, response.data)
+        self.assertIn(b"/static/js/profile-menu.js?v=" + version, response.data)
 
     def test_confirmations_use_the_in_app_dialog_not_native_popups(self):
         repository_root = Path(__file__).resolve().parents[1]
