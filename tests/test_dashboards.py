@@ -880,6 +880,10 @@ class DashboardTestCase(unittest.TestCase):
             "/settings/navigation",
             data={
                 "top_nav_divider_enabled": "true",
+                "show_assets_in_top_bar": "true",
+                "show_log_points_in_top_bar": "true",
+                "show_point_balances_in_top_bar": "true",
+                "show_settings_in_top_bar": "true",
                 "nav_item_order": [
                     f"list:{todo_list['id']}",
                     f"dashboard:{dashboard['id']}",
@@ -893,6 +897,10 @@ class DashboardTestCase(unittest.TestCase):
             self.user["id"],
         )
         self.assertTrue(settings["top_nav_divider_enabled"])
+        self.assertTrue(settings["show_assets_in_top_bar"])
+        self.assertTrue(settings["show_log_points_in_top_bar"])
+        self.assertTrue(settings["show_point_balances_in_top_bar"])
+        self.assertTrue(settings["show_settings_in_top_bar"])
         self.assertEqual(
             settings["top_nav_order"],
             [
@@ -907,6 +915,10 @@ class DashboardTestCase(unittest.TestCase):
         self.assertIn('class="nav-group-divider"', nav)
         self.assertIn('class="nav-side nav-side-dashboards"', nav)
         self.assertIn('class="nav-side nav-side-lists"', nav)
+        self.assertIn('class="assets-nav', nav)
+        self.assertIn('class="log-points-nav', nav)
+        self.assertIn('class="settings-link', nav)
+        self.assertNotIn('class="point-balances-nav', nav)
         self.assertLess(nav.index(">Stats</a>"), nav.index(">Errands</a>"))
 
 

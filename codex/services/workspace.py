@@ -40,6 +40,10 @@ def get_profile_settings(data_dir: str | Path, user_id: str | None) -> dict[str,
             "hidden_dashboards": [],
             "top_nav_divider_enabled": False,
             "top_nav_order": [],
+            "show_assets_in_top_bar": True,
+            "show_log_points_in_top_bar": True,
+            "show_point_balances_in_top_bar": False,
+            "show_settings_in_top_bar": True,
             "hidden_all_tasks": False,
             "all_tasks_mapping_enabled": True,
             "all_tasks_status_buttons_enabled": True,
@@ -60,6 +64,18 @@ def get_profile_settings(data_dir: str | Path, user_id: str | None) -> dict[str,
             item for item in settings.get("top_nav_order", [])
             if isinstance(item, str)
         ],
+        "show_assets_in_top_bar": bool(
+            settings.get("show_assets_in_top_bar", False)
+        ),
+        "show_log_points_in_top_bar": bool(
+            settings.get("show_log_points_in_top_bar", False)
+        ),
+        "show_point_balances_in_top_bar": bool(
+            settings.get("show_point_balances_in_top_bar", False)
+        ),
+        "show_settings_in_top_bar": bool(
+            settings.get("show_settings_in_top_bar", False)
+        ),
         "hidden_all_tasks": bool(settings.get("hidden_all_tasks", False)),
         "all_tasks_mapping_enabled": bool(
             settings.get("all_tasks_mapping_enabled", True)
@@ -95,9 +111,23 @@ def set_profile_navigation(
     divider_enabled: bool,
     item_order: list[str],
     valid_item_order: list[str],
+    show_assets_in_top_bar: bool,
+    show_log_points_in_top_bar: bool,
+    show_point_balances_in_top_bar: bool,
+    show_settings_in_top_bar: bool,
 ) -> None:
     if type(divider_enabled) is not bool:
         raise ValueError("Navigation divider setting must be a boolean")
+    if any(
+        type(value) is not bool
+        for value in (
+            show_assets_in_top_bar,
+            show_log_points_in_top_bar,
+            show_point_balances_in_top_bar,
+            show_settings_in_top_bar,
+        )
+    ):
+        raise ValueError("Navigation link settings must be booleans")
     valid_ids = set(valid_item_order)
     submitted: list[str] = []
     for item_id in item_order:
@@ -120,6 +150,10 @@ def set_profile_navigation(
         order.extend(item_id for item_id in valid_item_order if item_id not in order)
         settings["top_nav_divider_enabled"] = divider_enabled
         settings["top_nav_order"] = order
+        settings["show_assets_in_top_bar"] = show_assets_in_top_bar
+        settings["show_log_points_in_top_bar"] = show_log_points_in_top_bar
+        settings["show_point_balances_in_top_bar"] = show_point_balances_in_top_bar
+        settings["show_settings_in_top_bar"] = show_settings_in_top_bar
         return settings
 
     update_json(path, update)

@@ -1,19 +1,33 @@
 <div class="top-actions">
     <span class="nav-divider" aria-hidden="true"></span>
+    {% if show_assets_in_top_bar %}
     <a class="assets-nav nav-action" href="/assets" {% if request.path == "/assets" %}aria-current="page"{% endif %}>Assets</a>
+    {% endif %}
+    {% if show_log_points_in_top_bar %}
     <a class="log-points-nav nav-action nav-action-divider" href="/points" {% if request.path == "/points" %}aria-current="page"{% endif %}>Log Points</a>
+    {% endif %}
     {% if point_balances_nav_visible %}
     <a class="point-balances-nav nav-action nav-action-divider" href="/point-balances" {% if request.path == "/point-balances" %}aria-current="page"{% endif %}>Point Balances</a>
     {% endif %}
+    {% if show_settings_in_top_bar %}
     <a class="settings-link nav-action nav-action-divider" href="/settings" {% if request.path == "/settings" %}aria-current="page"{% endif %}>Settings</a>
+    {% endif %}
     {% if users %}
     <details class="profile-switcher" {% if request.args.get("member_error") %}open{% endif %}>
-        <summary aria-label="Switch member">
+        <summary aria-label="Profile menu">
             {% for user in users if user.id == active_user_id %}
             {{ user.display_name[:1]|upper }}
             {% endfor %}
         </summary>
         <div class="profile-menu">
+            <nav class="profile-menu-links" aria-label="Workspace pages">
+                <a class="profile-menu-link" href="/assets" {% if request.path == "/assets" %}aria-current="page"{% endif %}>Assets</a>
+                <a class="profile-menu-link" href="/points" {% if request.path == "/points" %}aria-current="page"{% endif %}>Log Points</a>
+                {% if point_balances_menu_visible %}
+                <a class="profile-menu-link" href="/point-balances" {% if request.path == "/point-balances" %}aria-current="page"{% endif %}>Point Balances</a>
+                {% endif %}
+                <a class="profile-menu-link" href="/settings" {% if request.path == "/settings" %}aria-current="page"{% endif %}>Settings</a>
+            </nav>
             <form action="/users/select" method="post">
                 <label for="profile-user">Use as</label>
                 <div class="profile-select-wrap">

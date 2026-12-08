@@ -194,6 +194,28 @@ body {
     padding: 14px;
 }
 
+.profile-menu-links {
+    display: grid;
+    gap: 2px;
+    margin-bottom: 12px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid #d9e0e7;
+}
+
+.profile-menu .profile-menu-link {
+    display: block;
+    border-radius: 6px;
+    color: #18212b;
+    padding: 8px;
+    text-decoration: none;
+}
+
+.profile-menu .profile-menu-link:hover,
+.profile-menu .profile-menu-link[aria-current="page"] {
+    background: #edf3ff;
+    color: #2468d3;
+}
+
 .profile-menu label,
 .profile-menu select {
     display: block;
@@ -2310,6 +2332,27 @@ body {
     padding-left: 12px;
 }
 
+#point-balances-settings-form .blinders-checkbox-row {
+    min-height: 28px;
+    align-items: center;
+    gap: 10px;
+}
+
+#point-balances-settings-form .blinders-checkbox-row input[type="checkbox"],
+#point-balances-settings-form .blinders-checkbox-row input[type="radio"] {
+    width: 14px;
+    height: 14px;
+    min-width: 14px;
+    min-height: 14px;
+    flex: 0 0 14px;
+    margin: 0;
+    padding: 0;
+}
+
+.point-balance-choice-list .blinders-checkbox-row {
+    justify-self: start;
+}
+
 .point-balance-item-settings {
     display: grid;
     gap: 12px;
@@ -2333,6 +2376,11 @@ body {
     border: 1px solid #d9e0e7;
     border-radius: 8px;
     padding: 12px;
+}
+
+.point-balance-item-row > .blinders-checkbox-row {
+    align-self: center;
+    justify-self: start;
 }
 
 .point-balance-item-row label:not(.blinders-checkbox-row) {
@@ -2374,6 +2422,28 @@ body {
 .top-nav-order-table {
     width: 100%;
     border-collapse: collapse;
+}
+
+.top-nav-shortcut-options {
+    display: grid;
+    gap: 8px;
+    margin: 0;
+    border: 1px solid #e8edf2;
+    border-radius: 8px;
+    padding: 12px;
+}
+
+.top-nav-shortcut-options legend {
+    padding: 0 6px;
+    color: #526274;
+    font-size: 0.9rem;
+    font-weight: 700;
+}
+
+.top-nav-shortcut-options p {
+    margin: 0;
+    color: #697789;
+    font-size: 0.9rem;
 }
 
 .top-nav-order-table th,

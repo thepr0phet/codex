@@ -229,9 +229,17 @@ class PointBalanceTestCase(unittest.TestCase):
         self.assertIn(b"point-balance-total", page.data)
         self.assertIn(b"data-confirm-title=\"Confirm purchase\"", page.data)
         self.assertIn(b'href="/point-balances"', page.data)
+        self.assertNotIn(b'class="point-balances-nav', page.data)
         settings = self.client.get("/settings?section=point-balances")
         self.assertIn(b"Spending items", settings.data)
         self.assertIn(b'name="item_names"', settings.data)
+
+        self.client.post(
+            "/settings/navigation",
+            data={"show_point_balances_in_top_bar": "true"},
+        )
+        visible_nav_page = self.client.get("/point-balances").get_data(as_text=True)
+        self.assertIn('class="point-balances-nav', visible_nav_page)
 
         purchase = self.client.post(
             "/point-balances/purchase",
@@ -266,6 +274,7 @@ class PointBalanceTestCase(unittest.TestCase):
         hidden_nav_page = self.client.get("/point-balances").get_data(as_text=True)
         self.assertNotIn('class="point-balances-nav', hidden_nav_page)
         self.assertIn("Point Balances", hidden_nav_page)
+        self.assertIn('class="profile-menu-link" href="/point-balances"', hidden_nav_page)
 
 
 if __name__ == "__main__":

@@ -124,6 +124,10 @@ def create_app(test_config: dict | None = None) -> Flask:
             key=lambda item: order_rank.get(f"list:{item['id']}", len(order_rank))
         )
         point_balances = get_point_balances_document(data_dir)
+        point_balances_enabled = is_point_balance_user_enabled(
+            point_balances,
+            user_id,
+        )
         return {
             "visible_lists": visible_lists,
             "visible_dashboards": visible_dashboards,
@@ -132,9 +136,16 @@ def create_app(test_config: dict | None = None) -> Flask:
             "hidden_all_tasks": visibility["hidden_all_tasks"],
             "blinders_enabled": get_blinders_settings(data_dir)["enabled"],
             "point_balances_nav_visible": (
-                is_point_balance_user_enabled(point_balances, user_id)
+                point_balances_enabled
+                and visibility["show_point_balances_in_top_bar"]
                 and not point_balances["hide_from_top_bar"]
             ),
+            "point_balances_menu_visible": point_balances_enabled,
+            "show_assets_in_top_bar": visibility["show_assets_in_top_bar"],
+            "show_log_points_in_top_bar": visibility[
+                "show_log_points_in_top_bar"
+            ],
+            "show_settings_in_top_bar": visibility["show_settings_in_top_bar"],
             "active_user_id": user_id,
             "users": users,
         }

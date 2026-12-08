@@ -409,6 +409,12 @@ def _settings_context(data_dir: str, *, active_section: str = "general") -> dict
         "dashboard_settings_items": dashboard_items,
         "nav_settings_items": nav_settings_items,
         "top_nav_divider_enabled": visibility["top_nav_divider_enabled"],
+        "show_assets_in_top_bar": visibility["show_assets_in_top_bar"],
+        "show_log_points_in_top_bar": visibility["show_log_points_in_top_bar"],
+        "show_point_balances_in_top_bar": visibility[
+            "show_point_balances_in_top_bar"
+        ],
+        "show_settings_in_top_bar": visibility["show_settings_in_top_bar"],
         "has_active_user": user_id is not None,
         "data_dir_path": str(data_dir),
         "bind_host": current_app.config.get("BIND_HOST", "127.0.0.1"),
@@ -505,6 +511,18 @@ def save_navigation_settings():
             divider_enabled=request.form.get("top_nav_divider_enabled") == "true",
             item_order=request.form.getlist("nav_item_order"),
             valid_item_order=valid_order,
+            show_assets_in_top_bar=(
+                request.form.get("show_assets_in_top_bar") == "true"
+            ),
+            show_log_points_in_top_bar=(
+                request.form.get("show_log_points_in_top_bar") == "true"
+            ),
+            show_point_balances_in_top_bar=(
+                request.form.get("show_point_balances_in_top_bar") == "true"
+            ),
+            show_settings_in_top_bar=(
+                request.form.get("show_settings_in_top_bar") == "true"
+            ),
         )
     except ValueError as error:
         return _render_settings_error(
