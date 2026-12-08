@@ -127,7 +127,7 @@ Status values: **Not started**, **In progress**, **Waiting on approval**, **Done
 | 11 | Settings page | 9.1 | Done | Far-left sidebar with sections/dividers; dedicated List/Dashboard settings pages use one Save and Return or Discard and Return action, with entry points from each view, Assets, and the settings hub. |
 | 11 | Setup wizard | 9.2 | Not started | |
 | 11 | Themes, fonts, background images | 9 | Not started | |
-| 12 | Mobile responsive polish | 10 | In progress | Fixed Task Types variant-field overlap and narrow-screen task-name wrapping; custom select menus now clamp horizontally and flip vertically to fit the visible viewport |
+| 12 | Mobile responsive polish | 10 | In progress | Fixed Task Types variant-field overlap and narrow-screen task-name wrapping; custom select menus are portaled to the document layer, clamped to the visible viewport, and flipped vertically when needed |
 | 13 | Dockerfile, compose, host networking | 3.2 | Not started | |
 | 14 | Polish | 11 | In progress | Task-list and Settings saves update in place; profile switching resets to Assets instead of retaining a previous profile's UUID URL; task status/priority sorting is deferred until page revisit; broader polish remains |
 
@@ -208,6 +208,7 @@ Newest first. One short entry per work session: what was done, what was decided,
 
 | Date | Summary |
 |---|---|
+| 2026-12-07 | Corrected a remaining off-screen dropdown case by portaling every custom select menu to the document layer while open, then clamping its measured position within the visible viewport. JavaScript syntax check and all 165 tests pass; restarted the app. |
 | 2026-12-07 | Made custom select menus clamp to the visible viewport, flip above their trigger when needed, and reposition on scrolling/resizing. JavaScript syntax check and all 165 tests pass; restarted the app and verified task lists, settings, Assets, and the script return HTTP 200. Browser automation was unavailable for a visual mobile check. |
 | 2026-12-07 | Moved Assets, Log Points, Settings, and enabled Point Balances into the profile menu, added per-profile top-bar shortcuts, tightened Point Balances checkbox alignment/size, and allowed cent-value item costs and adjustments. All 165 tests pass; restarted the app and verified the menu, navigation settings, and Point Balances pages return HTTP 200. |
 | 2026-12-07 | Implemented Point Balances with per-user/shared accounts, Project-filtered earnings, configurable spending items, manual adjustments, purchase ledger and in-app confirmation; enabled it for this instance. New auto-mapped tasks inherit their task type's Project instead of the List default. All 164 tests pass; restarted the app and verified Assets, Point Balances settings, and Point Balances return HTTP 200. |

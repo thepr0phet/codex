@@ -192,7 +192,7 @@
                 Math.max(triggerRect.width, naturalWidth, 180),
                 maxWidth
             );
-            const left = Math.max(
+            let left = Math.max(
                 viewportLeft + margin,
                 Math.min(
                     triggerRect.left,
@@ -200,6 +200,13 @@
                 )
             );
             menu.style.width = `${width}px`;
+            menu.style.left = `${left}px`;
+            const placedRect = menu.getBoundingClientRect();
+            if (placedRect.left < viewportLeft + margin) {
+                left += viewportLeft + margin - placedRect.left;
+            } else if (placedRect.right > viewportLeft + viewportWidth - margin) {
+                left -= placedRect.right - (viewportLeft + viewportWidth - margin);
+            }
             menu.style.left = `${left}px`;
 
             const desiredHeight = Math.min(menu.scrollHeight, 260);
@@ -220,16 +227,29 @@
                 menu.getBoundingClientRect().height,
                 availableHeight
             );
-            const top = openAbove
+            let top = openAbove
                 ? triggerRect.top - gap - menuHeight
                 : triggerRect.bottom + gap;
-            menu.style.top = `${Math.max(
+            top = Math.max(
                 viewportTop + margin,
                 Math.min(
                     top,
                     viewportTop + viewportHeight - menuHeight - margin
                 )
-            )}px`;
+            );
+            menu.style.top = `${top}px`;
+            const placedMenuRect = menu.getBoundingClientRect();
+            if (placedMenuRect.top < viewportTop + margin) {
+                top += viewportTop + margin - placedMenuRect.top;
+            } else if (
+                placedMenuRect.bottom >
+                viewportTop + viewportHeight - margin
+            ) {
+                top -=
+                    placedMenuRect.bottom -
+                    (viewportTop + viewportHeight - margin);
+            }
+            menu.style.top = `${top}px`;
         }
 
         function open() {
@@ -238,6 +258,7 @@
                 if (component !== api) component.close(false);
             });
             menu.hidden = false;
+            document.body.append(menu);
             positionMenu();
             wrapper.classList.add("is-open");
             trigger.setAttribute("aria-expanded", "true");
@@ -262,6 +283,7 @@
 
         function close(restoreFocus) {
             menu.hidden = true;
+            wrapper.append(menu);
             menu.removeAttribute("style");
             wrapper.classList.remove("is-open");
             trigger.setAttribute("aria-expanded", "false");
@@ -277,8 +299,12 @@
             trigger,
             close,
             positionMenu,
+            contains(target) {
+                return wrapper.contains(target) || menu.contains(target);
+            },
             get isOpen() { return !menu.hidden; },
             dispose() {
+                close(false);
                 observer.disconnect();
                 const index = components.indexOf(api);
                 if (index >= 0) components.splice(index, 1);
@@ -317,7 +343,12 @@
             });
         }
         wrapper.addEventListener("focusout", (event) => {
-            if (!wrapper.contains(event.relatedTarget)) close(false);
+            if (
+                !wrapper.contains(event.relatedTarget) &&
+                !menu.contains(event.relatedTarget)
+            ) {
+                close(false);
+            }
         });
         select.addEventListener("invalid", (event) => {
             event.preventDefault();
@@ -363,7 +394,7 @@
 
     document.addEventListener("click", (event) => {
         components.forEach((component) => {
-            if (component.isOpen && !component.wrapper.contains(event.target)) {
+            if (component.isOpen && !component.contains(event.target)) {
                 component.close(false);
             }
         });
