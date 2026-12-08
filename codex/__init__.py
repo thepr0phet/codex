@@ -37,6 +37,13 @@ def create_app(test_config: dict | None = None) -> Flask:
     )
     if test_config is not None:
         app.config.update(test_config)
+    static_dir = Path(app.static_folder or "")
+    app.config["STATIC_ASSET_VERSION"] = str(
+        max(
+            (static_dir / "css/app.css").stat().st_mtime_ns,
+            (static_dir / "js/custom-select.js").stat().st_mtime_ns,
+        )
+    )
     app.config["SETUP_REQUIRED"] = bootstrap_data(Path(app.config["DATA_DIR"]))
     access_settings = load_access_settings(app.config["DATA_DIR"])
     app.config["ACCESS_MODE"] = access_settings["access_mode"]

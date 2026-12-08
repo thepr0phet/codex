@@ -41,7 +41,7 @@
     {% endif %}
 </nav>
 {% include "_confirmation_dialog.html" %}
-<script src="{{ url_for('static', filename='js/custom-select.js') }}" defer></script>
+<script src="{{ url_for('static', filename='js/custom-select.js', v=config['STATIC_ASSET_VERSION']) }}" defer></script>
 <script src="{{ url_for('static', filename='js/in-place-settings.js') }}" defer></script>
 <script src="{{ url_for('static', filename='js/confirmation-dialog.js') }}" defer></script>
 {% if request.args.get("member_error") %}

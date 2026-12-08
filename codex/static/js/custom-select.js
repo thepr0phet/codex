@@ -165,16 +165,29 @@
             if (menu.hidden) return;
             const triggerRect = trigger.getBoundingClientRect();
             const viewport = window.visualViewport;
-            const viewportWidth =
-                viewport?.width || document.documentElement.clientWidth;
-            const viewportHeight = viewport?.height || window.innerHeight;
-            const viewportLeft = viewport?.offsetLeft || 0;
-            const viewportTop = viewport?.offsetTop || 0;
+            const pageLeft = window.scrollX;
+            const pageTop = window.scrollY;
+            const layoutWidth =
+                document.documentElement.clientWidth || window.innerWidth;
+            const layoutHeight =
+                document.documentElement.clientHeight || window.innerHeight;
+            const viewportWidth = Math.min(
+                viewport?.width || layoutWidth,
+                layoutWidth
+            );
+            const viewportHeight = Math.min(
+                viewport?.height || layoutHeight,
+                layoutHeight
+            );
+            const viewportLeft = pageLeft + (viewport?.offsetLeft || 0);
+            const viewportTop = pageTop + (viewport?.offsetTop || 0);
+            const triggerLeft = triggerRect.left + pageLeft;
+            const triggerTop = triggerRect.top + pageTop;
             const margin = 8;
             const gap = 4;
             const maxWidth = Math.max(0, viewportWidth - margin * 2);
 
-            menu.style.position = "fixed";
+            menu.style.position = "absolute";
             menu.style.left = "0";
             menu.style.right = "auto";
             menu.style.top = "0";
@@ -195,28 +208,37 @@
             let left = Math.max(
                 viewportLeft + margin,
                 Math.min(
-                    triggerRect.left,
+                    triggerLeft,
                     viewportLeft + viewportWidth - margin - width
                 )
             );
             menu.style.width = `${width}px`;
             menu.style.left = `${left}px`;
             const placedRect = menu.getBoundingClientRect();
-            if (placedRect.left < viewportLeft + margin) {
-                left += viewportLeft + margin - placedRect.left;
-            } else if (placedRect.right > viewportLeft + viewportWidth - margin) {
-                left -= placedRect.right - (viewportLeft + viewportWidth - margin);
+            const visibleLeft = viewportLeft - pageLeft;
+            if (placedRect.left < visibleLeft + margin) {
+                left += visibleLeft + margin - placedRect.left;
+            } else if (
+                placedRect.right > visibleLeft + viewportWidth - margin
+            ) {
+                left -=
+                    placedRect.right -
+                    (visibleLeft + viewportWidth - margin);
             }
             menu.style.left = `${left}px`;
 
             const desiredHeight = Math.min(menu.scrollHeight, 260);
             const spaceBelow = Math.max(
                 0,
-                viewportTop + viewportHeight - triggerRect.bottom - gap - margin
+                viewportTop +
+                    viewportHeight -
+                    (triggerRect.bottom + pageTop) -
+                    gap -
+                    margin
             );
             const spaceAbove = Math.max(
                 0,
-                triggerRect.top - viewportTop - gap - margin
+                triggerTop - viewportTop - gap - margin
             );
             const openAbove =
                 spaceBelow < desiredHeight && spaceAbove > spaceBelow;
@@ -228,8 +250,8 @@
                 availableHeight
             );
             let top = openAbove
-                ? triggerRect.top - gap - menuHeight
-                : triggerRect.bottom + gap;
+                ? triggerTop - gap - menuHeight
+                : triggerRect.bottom + pageTop + gap;
             top = Math.max(
                 viewportTop + margin,
                 Math.min(
@@ -239,15 +261,14 @@
             );
             menu.style.top = `${top}px`;
             const placedMenuRect = menu.getBoundingClientRect();
-            if (placedMenuRect.top < viewportTop + margin) {
-                top += viewportTop + margin - placedMenuRect.top;
+            const visibleTop = viewportTop - pageTop;
+            if (placedMenuRect.top < visibleTop + margin) {
+                top += visibleTop + margin - placedMenuRect.top;
             } else if (
-                placedMenuRect.bottom >
-                viewportTop + viewportHeight - margin
+                placedMenuRect.bottom > visibleTop + viewportHeight - margin
             ) {
                 top -=
-                    placedMenuRect.bottom -
-                    (viewportTop + viewportHeight - margin);
+                    placedMenuRect.bottom - (visibleTop + viewportHeight - margin);
             }
             menu.style.top = `${top}px`;
         }

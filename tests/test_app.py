@@ -32,6 +32,13 @@ class AppTestCase(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn(b"Primary navigation", response.data)
 
+    def test_shared_stylesheet_and_select_script_are_versioned(self):
+        response = self.client.get("/assets")
+        version = self.app.config["STATIC_ASSET_VERSION"].encode()
+
+        self.assertIn(b"/static/css/app.css?v=" + version, response.data)
+        self.assertIn(b"/static/js/custom-select.js?v=" + version, response.data)
+
     def test_confirmations_use_the_in_app_dialog_not_native_popups(self):
         repository_root = Path(__file__).resolve().parents[1]
         source_files = [
