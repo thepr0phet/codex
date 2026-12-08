@@ -161,12 +161,84 @@
             }
         }
 
+        function positionMenu() {
+            if (menu.hidden) return;
+            const triggerRect = trigger.getBoundingClientRect();
+            const viewport = window.visualViewport;
+            const viewportWidth =
+                viewport?.width || document.documentElement.clientWidth;
+            const viewportHeight = viewport?.height || window.innerHeight;
+            const viewportLeft = viewport?.offsetLeft || 0;
+            const viewportTop = viewport?.offsetTop || 0;
+            const margin = 8;
+            const gap = 4;
+            const maxWidth = Math.max(0, viewportWidth - margin * 2);
+
+            menu.style.position = "fixed";
+            menu.style.left = "0";
+            menu.style.right = "auto";
+            menu.style.top = "0";
+            menu.style.bottom = "auto";
+            menu.style.minWidth = "0";
+            menu.style.maxWidth = `${maxWidth}px`;
+            menu.style.maxHeight = `${Math.max(0, viewportHeight - margin * 2)}px`;
+            menu.style.width = "auto";
+
+            const naturalWidth = Math.max(
+                menu.scrollWidth,
+                menu.getBoundingClientRect().width
+            );
+            const width = Math.min(
+                Math.max(triggerRect.width, naturalWidth, 180),
+                maxWidth
+            );
+            const left = Math.max(
+                viewportLeft + margin,
+                Math.min(
+                    triggerRect.left,
+                    viewportLeft + viewportWidth - margin - width
+                )
+            );
+            menu.style.width = `${width}px`;
+            menu.style.left = `${left}px`;
+
+            const desiredHeight = Math.min(menu.scrollHeight, 260);
+            const spaceBelow = Math.max(
+                0,
+                viewportTop + viewportHeight - triggerRect.bottom - gap - margin
+            );
+            const spaceAbove = Math.max(
+                0,
+                triggerRect.top - viewportTop - gap - margin
+            );
+            const openAbove =
+                spaceBelow < desiredHeight && spaceAbove > spaceBelow;
+            const availableHeight = openAbove ? spaceAbove : spaceBelow;
+            menu.style.maxHeight = `${Math.min(260, availableHeight)}px`;
+
+            const menuHeight = Math.min(
+                menu.getBoundingClientRect().height,
+                availableHeight
+            );
+            const top = openAbove
+                ? triggerRect.top - gap - menuHeight
+                : triggerRect.bottom + gap;
+            menu.style.top = `${Math.max(
+                viewportTop + margin,
+                Math.min(
+                    top,
+                    viewportTop + viewportHeight - menuHeight - margin
+                )
+            )}px`;
+        }
+
         function open() {
             if (select.disabled) return;
             components.forEach((component) => {
                 if (component !== api) component.close(false);
             });
             menu.hidden = false;
+            positionMenu();
             wrapper.classList.add("is-open");
             trigger.setAttribute("aria-expanded", "true");
             if (searchInput) {
@@ -190,16 +262,21 @@
 
         function close(restoreFocus) {
             menu.hidden = true;
+            menu.removeAttribute("style");
             wrapper.classList.remove("is-open");
             trigger.setAttribute("aria-expanded", "false");
             if (restoreFocus) trigger.focus();
         }
 
-        const observer = new MutationObserver(renderOptions);
+        const observer = new MutationObserver(() => {
+            renderOptions();
+            positionMenu();
+        });
         const api = {
             wrapper,
             trigger,
             close,
+            positionMenu,
             get isOpen() { return !menu.hidden; },
             dispose() {
                 observer.disconnect();
@@ -272,6 +349,17 @@
     window.initCustomSelects = initCustomSelects;
     window.disposeCustomSelects = disposeCustomSelects;
     initCustomSelects(document);
+
+    function repositionOpenMenus() {
+        components.forEach((component) => {
+            if (component.isOpen) component.positionMenu();
+        });
+    }
+
+    window.addEventListener("resize", repositionOpenMenus);
+    window.addEventListener("scroll", repositionOpenMenus, true);
+    window.visualViewport?.addEventListener("resize", repositionOpenMenus);
+    window.visualViewport?.addEventListener("scroll", repositionOpenMenus);
 
     document.addEventListener("click", (event) => {
         components.forEach((component) => {

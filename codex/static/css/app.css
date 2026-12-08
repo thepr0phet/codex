@@ -1948,9 +1948,12 @@ body {
     left: 0;
     display: grid;
     min-width: max(100%, 180px);
+    max-width: calc(100vw - 16px);
     max-height: 260px;
     gap: 2px;
     overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
     border: 1px solid #d9e0e7;
     border-radius: 8px;
     background: #fff;
@@ -2011,6 +2014,7 @@ body {
     cursor: pointer;
     font: inherit;
     text-align: left;
+    overflow-wrap: anywhere;
 }
 
 .custom-select-option:hover:not(:disabled),
