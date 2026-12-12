@@ -42,6 +42,7 @@ def get_profile_settings(data_dir: str | Path, user_id: str | None) -> dict[str,
             "top_nav_order": [],
             "show_assets_in_top_bar": True,
             "show_log_points_in_top_bar": True,
+            "show_time_based_tasks_in_top_bar": False,
             "show_point_balances_in_top_bar": False,
             "show_settings_in_top_bar": True,
             "hidden_all_tasks": False,
@@ -69,6 +70,9 @@ def get_profile_settings(data_dir: str | Path, user_id: str | None) -> dict[str,
         ),
         "show_log_points_in_top_bar": bool(
             settings.get("show_log_points_in_top_bar", False)
+        ),
+        "show_time_based_tasks_in_top_bar": bool(
+            settings.get("show_time_based_tasks_in_top_bar", False)
         ),
         "show_point_balances_in_top_bar": bool(
             settings.get("show_point_balances_in_top_bar", False)
@@ -113,6 +117,7 @@ def set_profile_navigation(
     valid_item_order: list[str],
     show_assets_in_top_bar: bool,
     show_log_points_in_top_bar: bool,
+    show_time_based_tasks_in_top_bar: bool,
     show_point_balances_in_top_bar: bool,
     show_settings_in_top_bar: bool,
 ) -> None:
@@ -123,6 +128,7 @@ def set_profile_navigation(
         for value in (
             show_assets_in_top_bar,
             show_log_points_in_top_bar,
+            show_time_based_tasks_in_top_bar,
             show_point_balances_in_top_bar,
             show_settings_in_top_bar,
         )
@@ -152,6 +158,9 @@ def set_profile_navigation(
         settings["top_nav_order"] = order
         settings["show_assets_in_top_bar"] = show_assets_in_top_bar
         settings["show_log_points_in_top_bar"] = show_log_points_in_top_bar
+        settings["show_time_based_tasks_in_top_bar"] = (
+            show_time_based_tasks_in_top_bar
+        )
         settings["show_point_balances_in_top_bar"] = show_point_balances_in_top_bar
         settings["show_settings_in_top_bar"] = show_settings_in_top_bar
         return settings

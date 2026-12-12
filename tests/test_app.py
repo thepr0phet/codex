@@ -457,12 +457,14 @@ class AppTestCase(unittest.TestCase):
         for path, label in (
             ("/assets", "Assets"),
             ("/points", "Log Points"),
+            ("/time-based-tasks", "Time-Based Tasks"),
             ("/settings", "Settings"),
         ):
             self.assertIn(f'href="{path}"', page)
             self.assertIn(label, page)
         self.assertNotIn('class="assets-nav', page)
         self.assertNotIn('class="log-points-nav', page)
+        self.assertNotIn("time-based-tasks-nav", page)
         self.assertNotIn('class="settings-link', page)
 
         response = self.client.post(
@@ -470,6 +472,7 @@ class AppTestCase(unittest.TestCase):
             data={
                 "show_assets_in_top_bar": "true",
                 "show_log_points_in_top_bar": "true",
+                "show_time_based_tasks_in_top_bar": "true",
                 "show_settings_in_top_bar": "true",
             },
         )
@@ -477,6 +480,7 @@ class AppTestCase(unittest.TestCase):
         page = self.client.get("/assets").get_data(as_text=True)
         self.assertIn('class="assets-nav', page)
         self.assertIn('class="log-points-nav', page)
+        self.assertIn('class="time-based-tasks-nav', page)
         self.assertIn('class="settings-link', page)
 
     def test_preset_gui_can_create_and_remove_a_preset(self):

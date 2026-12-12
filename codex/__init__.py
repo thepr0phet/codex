@@ -153,6 +153,9 @@ def create_app(test_config: dict | None = None) -> Flask:
             "show_log_points_in_top_bar": visibility[
                 "show_log_points_in_top_bar"
             ],
+            "show_time_based_tasks_in_top_bar": visibility[
+                "show_time_based_tasks_in_top_bar"
+            ],
             "show_settings_in_top_bar": visibility["show_settings_in_top_bar"],
             "active_user_id": user_id,
             "users": users,

@@ -190,6 +190,11 @@
                                 Show Log Points
                             </label>
                             <label class="blinders-checkbox-row">
+                                <input type="checkbox" name="show_time_based_tasks_in_top_bar" value="true"
+                                    {% if show_time_based_tasks_in_top_bar %}checked{% endif %}>
+                                Show Time-Based Tasks
+                            </label>
+                            <label class="blinders-checkbox-row">
                                 <input type="checkbox" name="show_point_balances_in_top_bar" value="true"
                                     {% if show_point_balances_in_top_bar %}checked{% endif %}>
                                 Show Point Balances

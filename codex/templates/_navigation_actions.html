@@ -6,6 +6,9 @@
     {% if show_log_points_in_top_bar %}
     <a class="log-points-nav nav-action nav-action-divider" href="/points" {% if request.path == "/points" %}aria-current="page"{% endif %}>Log Points</a>
     {% endif %}
+    {% if show_time_based_tasks_in_top_bar %}
+    <a class="time-based-tasks-nav nav-action nav-action-divider" href="/time-based-tasks" {% if request.path == "/time-based-tasks" %}aria-current="page"{% endif %}>Time-Based Tasks</a>
+    {% endif %}
     {% if point_balances_nav_visible %}
     <a class="point-balances-nav nav-action nav-action-divider" href="/point-balances" {% if request.path == "/point-balances" %}aria-current="page"{% endif %}>Point Balances</a>
     {% endif %}

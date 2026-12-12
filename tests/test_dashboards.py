@@ -875,6 +875,7 @@ class DashboardTestCase(unittest.TestCase):
             "/settings?section=lists-dashboards"
         ).get_data(as_text=True)
         self.assertIn("Show a center divider between Dashboards and Lists", settings_page)
+        self.assertIn("Show Time-Based Tasks", settings_page)
         self.assertIn("top-nav-order-table", settings_page)
         response = self.client.post(
             "/settings/navigation",
@@ -882,6 +883,7 @@ class DashboardTestCase(unittest.TestCase):
                 "top_nav_divider_enabled": "true",
                 "show_assets_in_top_bar": "true",
                 "show_log_points_in_top_bar": "true",
+                "show_time_based_tasks_in_top_bar": "true",
                 "show_point_balances_in_top_bar": "true",
                 "show_settings_in_top_bar": "true",
                 "nav_item_order": [
@@ -899,6 +901,7 @@ class DashboardTestCase(unittest.TestCase):
         self.assertTrue(settings["top_nav_divider_enabled"])
         self.assertTrue(settings["show_assets_in_top_bar"])
         self.assertTrue(settings["show_log_points_in_top_bar"])
+        self.assertTrue(settings["show_time_based_tasks_in_top_bar"])
         self.assertTrue(settings["show_point_balances_in_top_bar"])
         self.assertTrue(settings["show_settings_in_top_bar"])
         self.assertEqual(

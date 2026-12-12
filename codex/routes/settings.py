@@ -463,6 +463,9 @@ def _settings_context(data_dir: str, *, active_section: str = "general") -> dict
         "top_nav_divider_enabled": visibility["top_nav_divider_enabled"],
         "show_assets_in_top_bar": visibility["show_assets_in_top_bar"],
         "show_log_points_in_top_bar": visibility["show_log_points_in_top_bar"],
+        "show_time_based_tasks_in_top_bar": visibility[
+            "show_time_based_tasks_in_top_bar"
+        ],
         "show_point_balances_in_top_bar": visibility[
             "show_point_balances_in_top_bar"
         ],
@@ -572,6 +575,9 @@ def save_navigation_settings():
             ),
             show_log_points_in_top_bar=(
                 request.form.get("show_log_points_in_top_bar") == "true"
+            ),
+            show_time_based_tasks_in_top_bar=(
+                request.form.get("show_time_based_tasks_in_top_bar") == "true"
             ),
             show_point_balances_in_top_bar=(
                 request.form.get("show_point_balances_in_top_bar") == "true"

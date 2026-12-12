@@ -2,7 +2,7 @@
 
 Project plan. A self-hosted to-do list and points tracker. Completing tasks earns points, and common tasks can be logged in one tap. Points feed rechargeable dashboards. Two independent instances run: a Docker instance at home and a script instance at work (Windows). Multiple users per instance, no login, IP allow list for access control.
 
-Status: **Draft v0.56, named CODEX (Configurable Organizer for Daily Execution)**
+Status: **Draft v0.57, named CODEX (Configurable Organizer for Daily Execution)**
 
 **Approval gate:** the CSV column structure (5.8) is approved. The folder structure (Section 14) is approved.
 
@@ -376,7 +376,7 @@ Users can add, remove, and rename columns and options. Column types: text, numbe
 - Completing or rejecting an occurrence does not change the schedule. The next occurrence is created at its scheduled time even if earlier occurrences remain open.
 - Schedule times use the server/instance local timezone. If the application was offline across multiple occurrences, it creates one task for the latest missed time and resumes at the next future occurrence.
 - Recurring schedules can be stopped from a generated task's actions menu. Scheduled visibility works with All Tasks and saved filtered Lists and is separate from the sanity-check break reminder (5.6).
-- Add a dedicated **Time-Based Tasks** page beside **Log Points** in the profile dropdown where users can view, add, edit, and remove one-time and recurring schedules and their scheduled tasks. Keep it out of the top bar by default. Removing a recurring schedule stops future occurrences but preserves tasks it already generated.
+- Add a dedicated **Time-Based Tasks** page beside **Log Points** in the profile dropdown where users can view, add, edit, and remove one-time and recurring schedules and their scheduled tasks. Keep it out of the top bar by default, with a per-profile Settings toggle to opt into a top-bar shortcut. Removing a recurring schedule stops future occurrences but preserves tasks it already generated.
 
 ---
 
@@ -418,7 +418,7 @@ A dedicated settings page in the web app organized with a large left navigation 
 - **Points & Tracker:** *Task Types*, *Matching & Completion* (undo window, matcher threshold, animation delay, sound toggles & previews), *Sanity Check*, and *Point Balances*.
 - **System:** *Access & Network* (host-only vs allow-list mode, IP/CIDR allow list), *Backups & Data* (backup, export, restore), and *Updates* (check for and safely install the latest GitHub update).
 - **Activity History** and **Log Points → Recent entries** also list one-time scheduled tasks, generated recurring occurrences, and recurring schedules so users can review and remove them alongside recent activity.
-- All pages are available from the profile dropdown. New pages go in the dropdown by default and do not appear in the top bar unless the project owner explicitly requests a top-bar shortcut. Existing pages can also provide per-profile top-bar shortcuts; Point Balances additionally respects its instance-wide hide setting.
+- All pages are available from the profile dropdown. New pages go in the dropdown by default and do not appear in the top bar unless the project owner explicitly requests a top-bar shortcut. Existing pages can also provide per-profile top-bar shortcuts; Time-Based Tasks defaults off and Point Balances additionally respects its instance-wide hide setting.
 - Center the Settings content column within the available space to the right of the fixed category sidebar, while retaining its readable maximum width.
 - Per-list and per-dashboard settings are reachable from each view's `⋮` button, its own settings page, each matching Assets card, and **Settings → Lists and Dashboards**. Changes remain drafts until one **Save and Return**; **Discard and Return** returns without saving. Deletion is a separate in-app-confirmed action.
 - Themes, custom fonts, density, background images, and per-section reset remain deferred to Phase 11.
