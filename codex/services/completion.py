@@ -72,6 +72,98 @@ def _outcome_row(
     }
 
 
+def list_task_outcomes(data_dir: str | Path) -> list[dict[str, str]]:
+    rows = read_csv_rows(Path(data_dir) / "task-outcomes.csv", TASK_OUTCOMES_COLUMNS)
+    latest: dict[str, tuple[int, dict[str, str]]] = {}
+    for index, row in enumerate(rows):
+        latest[row["entry_id"]] = (index, row)
+    return sorted(
+        (row for _, row in latest.values() if row["action"] != "delete"),
+        key=lambda entry: latest[entry["entry_id"]][0],
+        reverse=True,
+    )
+
+
+def _current_outcome(data_dir: str | Path, entry_id: str) -> dict[str, str]:
+    rows = read_csv_rows(Path(data_dir) / "task-outcomes.csv", TASK_OUTCOMES_COLUMNS)
+    latest = next((row for row in reversed(rows) if row["entry_id"] == entry_id), None)
+    if latest is None or latest["action"] == "delete":
+        raise CompletionError(f"No active task outcome exists with ID {entry_id!r}")
+    return latest
+
+
+def _append_outcome_revision(
+    data_dir: str | Path,
+    entry: dict[str, str],
+    *,
+    action: str,
+) -> dict[str, str]:
+    row = {
+        **entry,
+        "row_id": str(uuid4()),
+        "timestamp_et": eastern_timestamp(),
+        "action": action,
+    }
+    append_csv_row(
+        Path(data_dir) / "task-outcomes.csv",
+        TASK_OUTCOMES_COLUMNS,
+        row,
+    )
+    return row
+
+
+def edit_task_outcome(
+    data_dir: str | Path,
+    entry_id: str,
+    *,
+    user_id: str,
+    task_name: str,
+    outcome: str,
+    points: Any,
+) -> dict[str, str]:
+    entry = _current_outcome(data_dir, entry_id)
+    if entry["user_id"] != user_id:
+        raise CompletionError("Cannot edit another user's task outcome")
+    name = task_name.strip() if isinstance(task_name, str) else ""
+    if not name:
+        raise CompletionError("Task name must not be empty")
+    normalized_outcome = outcome.strip().lower() if isinstance(outcome, str) else ""
+    if normalized_outcome not in {"completed", "rejected"}:
+        raise CompletionError("Outcome must be completed or rejected")
+    if isinstance(points, bool):
+        raise CompletionError("Points must be a non-negative number")
+    try:
+        amount = float(points)
+    except (TypeError, ValueError) as error:
+        raise CompletionError("Points must be a non-negative number") from error
+    if not math.isfinite(amount) or amount < 0:
+        raise CompletionError("Points must be a non-negative number")
+
+    updated = {
+        **entry,
+        "task_name": name,
+        "outcome": normalized_outcome,
+        "points": (
+            "0"
+            if normalized_outcome == "rejected"
+            else f"{amount:.2f}".rstrip("0").rstrip(".")
+        ),
+    }
+    return _append_outcome_revision(data_dir, updated, action="edit")
+
+
+def delete_task_outcome(
+    data_dir: str | Path,
+    entry_id: str,
+    *,
+    user_id: str,
+) -> dict[str, str]:
+    entry = _current_outcome(data_dir, entry_id)
+    if entry["user_id"] != user_id:
+        raise CompletionError("Cannot delete another user's task outcome")
+    return _append_outcome_revision(data_dir, entry, action="delete")
+
+
 def set_task_status(
     data_dir: str | Path,
     user_id: str,

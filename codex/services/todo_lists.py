@@ -1,6 +1,7 @@
 """Storage-backed to-do lists and tasks."""
 
 from collections.abc import Callable
+from copy import deepcopy
 import math
 from pathlib import Path
 import re
@@ -76,6 +77,10 @@ class TodoListNotFoundError(TodoListError):
 
 class TaskNotFoundError(TodoListError):
     """Raised when the requested task does not exist."""
+
+
+class TaskUndoNotFoundError(TodoListError):
+    """Raised when no matching task change can be undone."""
 
 
 def _require_project(data_dir: str | Path, user_id: str, project_id: str) -> None:
@@ -551,7 +556,7 @@ def _ensure_task_model(data_dir: Path, user_id: str) -> None:
                 raise TodoListError(f"Missing canonical task store in {profile_dir}")
             tasks_document = read_json(tasks_path)
             _validate_tasks_document(tasks_document, tasks_path)
-            if tasks_document["schema_version"] < 5:
+            if tasks_document["schema_version"] < 6:
                 def migrate_tasks(document: dict[str, Any]) -> dict[str, Any]:
                     if document["schema_version"] == 1:
                         for task in document["tasks"]:
@@ -563,7 +568,8 @@ def _ensure_task_model(data_dir: Path, user_id: str) -> None:
                     for task in document["tasks"]:
                         task.setdefault("assigned_user_id", "")
                     document.setdefault("recurring_schedules", [])
-                    document["schema_version"] = 5
+                    document.setdefault("task_undo", None)
+                    document["schema_version"] = 6
                     _validate_tasks_document(document, tasks_path)
                     return document
 
@@ -619,7 +625,7 @@ def _ensure_task_model(data_dir: Path, user_id: str) -> None:
                 pending[task_id] = action
 
         tasks_document = {
-            "schema_version": 5,
+            "schema_version": 6,
             "tasks": list(tasks_by_id.values()),
             "pending_completions": pending,
             "blinders_undo_task_ids": list(
@@ -628,6 +634,7 @@ def _ensure_task_model(data_dir: Path, user_id: str) -> None:
             "recurring_schedules": list(
                 tasks_document.get("recurring_schedules", [])
             ),
+            "task_undo": None,
         }
         _validate_tasks_document(tasks_document, tasks_path)
         atomic_write_json(tasks_path, tasks_document)
@@ -653,7 +660,7 @@ def _ensure_task_model(data_dir: Path, user_id: str) -> None:
 
 def _validate_tasks_document(document: dict[str, Any], path: Path) -> None:
     version = document.get("schema_version")
-    if type(version) is not int or version not in {1, 2, 3, 4, 5}:
+    if type(version) is not int or version not in {1, 2, 3, 4, 5, 6}:
         raise TodoListError(f"Invalid canonical task store in {path}")
     tasks = document.get("tasks")
     pending = document.get("pending_completions", {})
@@ -725,20 +732,62 @@ def _validate_tasks_document(document: dict[str, Any], path: Path) -> None:
             raise TodoListError(f"Invalid recurring task month day in {path}")
         schedule_ids.add(schedule["id"])
     for task_id, action in pending.items():
-        if (
-            task_id not in task_ids
-            or not isinstance(action, dict)
-            or not _is_uuid4(action.get("entry_id"))
-            or not is_valid_task_status_key(action.get("previous_status"))
-            or action.get("outcome", "completed") not in {"completed", "rejected"}
-            or type(action.get("expires_at")) not in (int, float)
-            or not math.isfinite(action["expires_at"])
-            or not isinstance(action.get("variant_id", ""), str)
-            or type(action.get("points", 0)) not in (int, float)
-            or not math.isfinite(action.get("points", 0))
-            or action.get("points", 0) < 0
-        ):
+        if task_id not in task_ids or not _is_valid_pending_action(action):
             raise TodoListError(f"Invalid pending task action in {path}")
+    task_undo = document.get("task_undo")
+    if version >= 6 and task_undo is not None:
+        if (
+            not isinstance(task_undo, dict)
+            or not _is_uuid4(task_undo.get("action_id"))
+            or task_undo.get("action") not in {"created", "edited", "deleted"}
+            or not _is_uuid4(task_undo.get("task_id"))
+            or type(task_undo.get("index")) is not int
+            or task_undo["index"] < 0
+        ):
+            raise TodoListError(f"Invalid task undo snapshot in {path}")
+        task_id = task_undo["task_id"]
+        before = task_undo.get("before")
+        after = task_undo.get("after")
+        if (
+            (before is not None and not _is_task_snapshot(before, task_id, path))
+            or (after is not None and not _is_task_snapshot(after, task_id, path))
+            or (before is None and after is None)
+            or (task_undo["action"] == "created" and (before is not None or after is None))
+            or (task_undo["action"] == "edited" and (before is None or after is None))
+            or (task_undo["action"] == "deleted" and (before is None or after is not None))
+        ):
+            raise TodoListError(f"Invalid task undo snapshot in {path}")
+        for key in ("before_pending", "after_pending"):
+            pending_snapshot = task_undo.get(key)
+            if pending_snapshot is not None and not _is_valid_pending_action(
+                pending_snapshot
+            ):
+                raise TodoListError(f"Invalid task undo snapshot in {path}")
+
+
+def _is_valid_pending_action(action: Any) -> bool:
+    return (
+        isinstance(action, dict)
+        and _is_uuid4(action.get("entry_id"))
+        and is_valid_task_status_key(action.get("previous_status"))
+        and action.get("outcome", "completed") in {"completed", "rejected"}
+        and type(action.get("expires_at")) in (int, float)
+        and math.isfinite(action["expires_at"])
+        and isinstance(action.get("variant_id", ""), str)
+        and type(action.get("points", 0)) in (int, float)
+        and math.isfinite(action.get("points", 0))
+        and action.get("points", 0) >= 0
+    )
+
+
+def _is_task_snapshot(snapshot: Any, task_id: str, path: Path) -> bool:
+    if not isinstance(snapshot, dict) or snapshot.get("id") != task_id:
+        return False
+    try:
+        _validate_task(snapshot, set(), path)
+    except TodoListError:
+        return False
+    return _is_uuid4(snapshot.get("project_id"))
 
 
 def _validate_task(task: dict[str, Any], task_ids: set[str], path: Path) -> None:
@@ -811,8 +860,20 @@ def update_tasks_document(
 
     def apply(document: dict[str, Any]) -> dict[str, Any]:
         document.setdefault("pending_completions", {})
+        document.setdefault("task_undo", None)
         _validate_tasks_document(document, path)
+        previous_tasks = deepcopy(document["tasks"])
+        previous_pending = deepcopy(document["pending_completions"])
+        previous_undo = deepcopy(document["task_undo"])
         updated = updater(document)
+        if (
+            updated.get("task_undo") == previous_undo
+            and (
+                updated.get("tasks") != previous_tasks
+                or updated.get("pending_completions") != previous_pending
+            )
+        ):
+            updated["task_undo"] = None
         _validate_tasks_document(updated, path)
         return updated
 
@@ -1223,6 +1284,7 @@ def add_task(
     project_id: str | None = None,
     assigned_user_id: str | None = None,
     available_at: float | None = None,
+    undo_action_id: str | None = None,
 ) -> dict[str, Any]:
     """Add a task to All Tasks, applying a saved view's filter and defaults when selected."""
     task = _build_task(
@@ -1249,11 +1311,26 @@ def add_task(
             raise TodoListError("Scheduled time must be a finite timestamp")
         task["available_at"] = float(available_at)
         _validate_task(task, set(), Path("scheduled task"))
-    update_tasks_document(
-        data_dir,
-        user_id,
-        lambda document: _append_global_task(document, task),
-    )
+    if undo_action_id is not None and not _is_uuid4(undo_action_id):
+        raise TodoListError("Undo action ID must be a UUID")
+
+    def apply(document: dict[str, Any]) -> dict[str, Any]:
+        task_index = len(document["tasks"])
+        _append_global_task(document, task)
+        if undo_action_id is not None:
+            document["task_undo"] = {
+                "action_id": undo_action_id,
+                "action": "created",
+                "task_id": task["id"],
+                "before": None,
+                "after": deepcopy(task),
+                "before_pending": None,
+                "after_pending": None,
+                "index": task_index,
+            }
+        return document
+
+    update_tasks_document(data_dir, user_id, apply)
     return dict(task)
 
 
@@ -1372,6 +1449,8 @@ def update_task(
     user_id: str,
     list_id: str,
     task_id: str,
+    *,
+    undo_action_id: str | None = None,
     **changes: Any,
 ) -> dict[str, Any]:
     """Update approved task fields without changing its stable ID."""
@@ -1380,6 +1459,8 @@ def update_task(
         raise TodoListError(f"Unsupported task fields: {', '.join(sorted(unknown_fields))}")
 
     normalized = _normalize_task_changes(changes)
+    if undo_action_id is not None and not _is_uuid4(undo_action_id):
+        raise TodoListError("Undo action ID must be a UUID")
     if "project_id" in normalized:
         _require_project(data_dir, user_id, normalized["project_id"])
     if "assigned_user_id" in normalized:
@@ -1393,6 +1474,11 @@ def update_task(
 
     def apply(document: dict[str, Any]) -> dict[str, Any]:
         task = _find_task(document, task_id)
+        task_index = document["tasks"].index(task)
+        before = deepcopy(task)
+        before_pending = deepcopy(
+            document.setdefault("pending_completions", {}).get(task_id)
+        )
         target_project_id = normalized.get("project_id", task["project_id"])
         if "status" in normalized and normalized["status"] != task["status"]:
             normalized["status"] = _require_task_status_for_project(
@@ -1414,6 +1500,19 @@ def update_task(
         task.update(normalized)
         if "status" in normalized and normalized["status"] != "completed":
             document.setdefault("pending_completions", {}).pop(task_id, None)
+        if undo_action_id is not None:
+            document["task_undo"] = {
+                "action_id": undo_action_id,
+                "action": "edited",
+                "task_id": task_id,
+                "before": before,
+                "after": deepcopy(task),
+                "before_pending": before_pending,
+                "after_pending": deepcopy(
+                    document.setdefault("pending_completions", {}).get(task_id)
+                ),
+                "index": task_index,
+            }
         updated.update(task)
         return document
 
@@ -1426,22 +1525,102 @@ def remove_task(
     user_id: str,
     list_id: str,
     task_id: str,
+    *,
+    undo_action_id: str | None = None,
 ) -> dict[str, Any]:
     """Remove and return a task from the canonical collection."""
     removed: dict[str, Any] = {}
+    if undo_action_id is not None and not _is_uuid4(undo_action_id):
+        raise TodoListError("Undo action ID must be a UUID")
 
     if list_id != ALL_TASKS_ID:
         get_list(data_dir, user_id, list_id)
 
     def apply(document: dict[str, Any]) -> dict[str, Any]:
         task = _find_task(document, task_id)
+        task_index = document["tasks"].index(task)
+        before = deepcopy(task)
+        before_pending = deepcopy(
+            document.setdefault("pending_completions", {}).get(task_id)
+        )
         document["tasks"].remove(task)
         document.setdefault("pending_completions", {}).pop(task_id, None)
+        if undo_action_id is not None:
+            document["task_undo"] = {
+                "action_id": undo_action_id,
+                "action": "deleted",
+                "task_id": task_id,
+                "before": before,
+                "after": None,
+                "before_pending": before_pending,
+                "after_pending": None,
+                "index": task_index,
+            }
         removed.update(task)
         return document
 
     update_tasks_document(data_dir, user_id, apply)
     return removed
+
+
+def undo_task_change(
+    data_dir: str | Path,
+    user_id: str,
+    action_id: str,
+) -> dict[str, Any]:
+    """Undo the latest task creation, edit, or deletion if its state is unchanged."""
+    if not _is_uuid4(action_id):
+        raise TaskUndoNotFoundError("No matching task change is available to undo")
+    result: dict[str, Any] = {}
+
+    def apply(document: dict[str, Any]) -> dict[str, Any]:
+        undo = document.get("task_undo")
+        if not isinstance(undo, dict) or undo.get("action_id") != action_id:
+            raise TaskUndoNotFoundError(
+                "This task change is no longer available to undo"
+            )
+        task_id = undo["task_id"]
+        current = next(
+            (task for task in document["tasks"] if task["id"] == task_id),
+            None,
+        )
+        current_pending = document.setdefault("pending_completions", {}).get(task_id)
+        if current != undo["after"] or current_pending != undo["after_pending"]:
+            raise TodoListError(
+                "This task has changed since the action and can no longer be undone"
+            )
+
+        if undo["action"] == "created":
+            document["tasks"].remove(current)
+            document["pending_completions"].pop(task_id, None)
+            result.update({"action": "created", "task": deepcopy(current)})
+        elif undo["action"] == "edited":
+            index = document["tasks"].index(current)
+            document["tasks"][index] = deepcopy(undo["before"])
+            if undo["before_pending"] is None:
+                document["pending_completions"].pop(task_id, None)
+            else:
+                document["pending_completions"][task_id] = deepcopy(
+                    undo["before_pending"]
+                )
+            result.update({"action": "edited", "task": deepcopy(undo["before"])})
+        else:
+            restored_task = deepcopy(undo["before"])
+            document["tasks"].insert(
+                min(undo["index"], len(document["tasks"])),
+                restored_task,
+            )
+            if undo["before_pending"] is not None:
+                document["pending_completions"][task_id] = deepcopy(
+                    undo["before_pending"]
+                )
+            result.update({"action": "deleted", "task": restored_task})
+
+        document["task_undo"] = None
+        return document
+
+    update_tasks_document(data_dir, user_id, apply)
+    return result
 
 
 def reassign_project_tasks(

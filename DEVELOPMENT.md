@@ -51,6 +51,7 @@ Do not ask about these. Make a sensible choice and keep moving. If it is notable
 - **Keep the layout documented.** `plan.md` section 14 is the canonical approved folder/file map. Update it when the approved structure changes.
 - **Same code everywhere:** it must run on macOS (development), Linux (home Docker), and Windows (work script). The work instance cannot use Docker, so everything must also run as a plain Python script. Prefer dependencies that install with plain `pip`.
 - **Confirmation UI:** use accessible in-app dialogs for confirmations. Never use browser-native `alert()`, `confirm()`, or `prompt()`; embedded and kiosk browsers may suppress them.
+- **Navigation default:** add new pages to the profile dropdown only. Do not put new pages in the top bar unless the project owner explicitly requests a top-bar shortcut.
 - **Work in plan phase order** unless otherwise directed by the project owner. Do not start a phase while the previous one has unfinished items, unless the work is independent.
 - **Test as you go:** add tests for formulas, matching, file locking, migrations, and bootstrap. Run them with project-owner approval before calling a feature done.
 - **Restart the webapp after every change:** at the end of each change/chunk (whenever application code, templates, or static files are modified), reboot the local web server (`python3 run.py`, stopping any previously running `run.py` instance) after getting project-owner approval, so the running app stays current.
@@ -69,7 +70,7 @@ Do not ask about these. Make a sensible choice and keep moving. If it is notable
 
 Update this section every time work starts, changes, or stops. Only items actually being worked on belong here.
 
-**Current focus:** *None.*
+**Current focus:** None — the six requested additions are implemented.
 
 | Feature | Plan section | Phase | Started | What is done | Next step | Blocked on |
 |---|---|---|---|---|---|---|
@@ -109,7 +110,8 @@ Status values: **Not started**, **In progress**, **Waiting on approval**, **Done
 | 5 | Completion sound | 8 | Done | Default tone plays when the server-owned completion window expires; configurable WAV and preview remain part of Settings |
 | 5 | Matcher, mapping and un-mapping | 5.5 | Done | Token/fuzzy suggestions, one-action map/unmap, list/task enable switches, selected-variant point logging, and auto-mapped new tasks inheriting their task type's assigned Project |
 | 6 | Blinders checkbox, tab, Clear Blinders and Undo | 7.4 | Done | Added the task checkbox and tab; tasks are grouped by Project because Lists are saved filters. Clear and exact-set Undo are persisted in task-store schema v3 |
-| 7 | Multiple lists, custom columns, per-list rules | 7.5, 7.1 | In progress | Canonical All Tasks and saved filtered Lists support up to 20 filter rules with configurable AND/OR matching; existing single-filter Lists remain compatible. Custom columns and richer per-list rules remain |
+| 7 | Canonical master task collection and filtered List views | 7.5, 7.1 | Done | Existing migration consolidates legacy per-List task copies into each profile's canonical `tasks.json`; All Tasks and saved Lists read the same tasks through dynamic filters, and task CRUD is shared |
+| 7 | Multiple lists, custom columns, per-list rules | 7.5, 7.1 | In progress | Lists support up to 20 AND/OR filter rules; custom columns and richer per-list rules remain |
 | 7 | Compact inline task-row layout | 5.5, 7.1, 7.4, 9 | Done | Keeps Blinders and Criticality beside the task name, moves Project and Assignee into aligned right-side metadata columns, truncates long task names with an ellipsis, and keeps the `132px` mapping dropdown directly left of status controls |
 | 7 | Blinders instance, list, and project disable setting | 7.4, 9 | Done | Added `blinders` (`enabled`, `disabled_list_ids`, `disabled_project_ids`) in `settings.json`, Settings controls, per-view `⋮` toggle, nav/route guards, and tests |
 | 7 | User Assignment & Task Criticality | 7.1, 7.4, 9.1 | Done | Added `task_assignment` (`assigned_user_id`, tasks schema v4) and `task_criticality` (exposing `urgency`), both off by default (`enabled: false`) with all/some/none Settings & per-view toggles matching Blinders. Saved Lists can filter to tasks assigned to one selected user profile |
@@ -117,6 +119,9 @@ Status values: **Not started**, **In progress**, **Waiting on approval**, **Done
 | 7 | Configurable Task Status | 7.1, 7.4, 9.1 | Done | Added scoped availability, ordered/color-coded intermediate statuses, per-Project overrides, legacy display for removed states, and fixed Completed/Rejected terminal behavior; 119 tests pass |
 | 7 | Shared Projects and Assets workspace | 4, 5.4, 7, 9 | Done | Instance-wide project catalog with owner-controlled sharing; legacy projects migrate as Everyone-shared. Assets manages sharing. Lists and dashboard Tasks widget aggregate tasks from selected profiles while preserving per-profile task ownership. |
 | 7 | One-time and recurring task reminders | 7.7 | Done | Existing hidden-until-due and recurring schedules accept natural-language dates, times, relative phrases, weekdays, and supported recurrence phrases with a live preview. An explicit one-time schedule with no date/time now creates the task immediately; recurring schedules still require a start time. Recognized text is removed, uncertain/multiple matches stay unchanged, and date-only phrases use 8:00 AM local time. |
+| 7 | Selectable weekdays for recurring reminders | 7.7 | Done | Existing Schedule task popover has independent Monday–Sunday checkboxes; any non-empty combination is normalized and saved on one weekly schedule, with validation for none selected |
+| 7 | Time-Based Tasks management page | 7.7, 9 | Done | Added dropdown navigation, one-time schedule CRUD, recurring schedule edit/removal, generated-task visibility, and preservation of existing occurrences on schedule removal |
+| 7 | Undo task creation, edits, and deletion | 7.2, 7.5 | Done | Schema v6 keeps an exact one-step snapshot for task creation, field/status edits, or deletion; stale snapshots are invalidated, deletion restores pending rejection state, and completion retains its timed Undo |
 | 8 | Linked (query) lists | 7.6 | Not started | |
 | 9 | Dashboard engine, grid, filters, time range | 6 | In progress | Dashboard data includes Project and optional User filters, configurable grouping, drag ordering, per-day series, a Tasks widget, and independently timed/repeatable widget instances |
 | 9 | Starter widgets | 6.3 | In progress | Pie chart renders with bottom legend; chart grouping options cover Project, Task Type, User, and Priority; each widget instance has independent calendar or all-time filtering |
@@ -125,6 +130,9 @@ Status values: **Not started**, **In progress**, **Waiting on approval**, **Done
 | 11 | Profile-menu shortcuts and optional top-bar links | 9.1 | Done | Assets, Log Points, Settings, and eligible Point Balances are profile-menu links; each has an optional per-profile top-bar shortcut, with Point Balances still respecting its instance-wide hide setting |
 | 10 | Sanity check | 5.6 | Not started | |
 | 11 | Settings page | 9.1 | Done | Far-left sidebar with sections/dividers; dedicated List/Dashboard settings pages use one Save and Return or Discard and Return action, with entry points from each view, Assets, and the settings hub. |
+| 11 | Activity History settings page | 5.8, 9.1 | Done | Active profiles can revise or delete their logged points and completed/rejected task outcomes from Settings; corrections append audit rows and rejected outcomes stay at zero points. |
+| 11 | Scheduled tasks in Activity History | 7.7, 9.1 | Done | Settings → Activity History and Log Points → Recent entries both review/remove one-time tasks, recurring occurrences, and schedules; deleting schedules preserves generated tasks |
+| 11 | Safe GitHub update script and Settings controls | 3.7, 5.9, 9.1 | Done | `python -m codex.update` checks, applies fast-forward-only updates from the pinned GitHub main branch, verifies the data backup first, and restores backups; Settings provides the controls and Docker host-rebuild guidance |
 | 11 | Setup wizard | 9.2 | Not started | |
 | 11 | Themes, fonts, background images | 9 | Not started | |
 | 12 | Mobile responsive polish | 10 | In progress | Fixed Task Types variant-field overlap and narrow-screen task-name wrapping; custom select menus are portaled to the document layer, clamped to the visible viewport, and flipped vertically when needed |
@@ -139,6 +147,9 @@ Record every approved big decision here, newest at the bottom.
 
 | Date | Decision | Approved by |
 |---|---|---|
+| 2026-12-12 | Removing a recurring schedule stops future occurrences but preserves tasks already generated by it; one-time scheduled tasks can be rescheduled or removed from the Time-Based Tasks page | Project owner |
+| 2026-12-12 | Safe updater behavior: use fast-forward-only updates from `thepr0phet/codex` main, refuse local changes/divergence, verify a full data backup before installing, and update Docker from the host checkout followed by an image rebuild | Project owner |
+| 2026-12-12 | Approved the next planned additions: safe GitHub updates with verified backup and migrations; selectable recurring weekdays; a Time-Based Tasks management page; continued canonical master-task/filter-List architecture; Undo for task create/edit/delete; and scheduled-task review/removal in Activity History | Project owner |
 | 2026-11-22 | Docker at home, plain script at work; one shared codebase | Project owner |
 | 2026-11-22 | Two CSV logs: task outcomes (completed and rejected) and points log (everything else) | Project owner |
 | 2026-11-22 | Folder structure in plan section 14 | Project owner |
@@ -208,6 +219,9 @@ Newest first. One short entry per work session: what was done, what was decided,
 
 | Date | Summary |
 |---|---|
+| 2026-12-12 | Completed the six requested additions: safe GitHub updates with verified backups; confirmed existing selectable weekday support; added Time-Based Tasks management in the profile dropdown only; confirmed canonical tasks and filtered Lists already work; added exact one-step Undo for task create/edit/delete and intermediate status changes; and added schedule review/removal to both Activity History and Log Points Recent entries. The full suite passes (185 tests). |
+| 2026-12-12 | Added the requested next-feature backlog to `plan.md` and this tracker: safe GitHub update/check with verified backup and migrations, selectable recurring weekdays, Time-Based Tasks management, canonical master-task/filter Lists, Undo for task create/edit/delete, and scheduled-task management in Activity History. |
+| 2026-12-11 | Added Settings → Activity History for active-profile points and task outcomes, with append-only edits/deletes and in-app deletion confirmation. Rejected outcomes remain at zero points. All 15 focused completion/settings tests pass; restarted the local app and verified `/assets` responds with HTTP 200. |
 | 2026-12-07 | Corrected a remaining off-screen dropdown case by portaling every custom select menu to the document layer while open, then clamping its measured position within the visible viewport. JavaScript syntax check and all 165 tests pass; restarted the app. |
 | 2026-12-07 | Made custom select menus clamp to the visible viewport, flip above their trigger when needed, and reposition on scrolling/resizing. JavaScript syntax check and all 165 tests pass; restarted the app and verified task lists, settings, Assets, and the script return HTTP 200. Browser automation was unavailable for a visual mobile check. |
 | 2026-12-07 | Moved Assets, Log Points, Settings, and enabled Point Balances into the profile menu, added per-profile top-bar shortcuts, tightened Point Balances checkbox alignment/size, and allowed cent-value item costs and adjustments. All 165 tests pass; restarted the app and verified the menu, navigation settings, and Point Balances pages return HTTP 200. |

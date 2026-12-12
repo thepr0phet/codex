@@ -17,11 +17,13 @@ from codex.services.todo_lists import (
     list_lists,
     list_tasks,
     remove_task,
+    undo_task_change,
     undo_clear_blinders,
     update_task,
 )
 from codex.services.users import create_user
 from codex.services.workspace import get_profile_settings, set_profile_visibility
+from codex.storage.json_store import read_json, write_json
 
 
 class TodoListServiceTestCase(unittest.TestCase):
@@ -146,6 +148,127 @@ class TodoListServiceTestCase(unittest.TestCase):
             updated,
         )
         self.assertEqual(list_tasks(self.data_dir, self.user["id"], todo_list["id"]), [])
+
+    def test_task_creation_edit_and_deletion_can_be_undone_exactly(self):
+        created_action = str(uuid.uuid4())
+        add_task(
+            self.data_dir,
+            self.user["id"],
+            "all",
+            "Call",
+            notes="before",
+            undo_action_id=created_action,
+        )
+        self.assertEqual(
+            undo_task_change(self.data_dir, self.user["id"], created_action)["action"],
+            "created",
+        )
+        self.assertEqual(list_tasks(self.data_dir, self.user["id"], "all"), [])
+
+        original = add_task(self.data_dir, self.user["id"], "all", "Call")
+        edited_action = str(uuid.uuid4())
+        update_task(
+            self.data_dir,
+            self.user["id"],
+            "all",
+            original["id"],
+            undo_action_id=edited_action,
+            task_name="Call back",
+            notes="updated",
+            tags="phone",
+        )
+        self.assertEqual(
+            undo_task_change(self.data_dir, self.user["id"], edited_action)["task"],
+            original,
+        )
+
+        deleted_action = str(uuid.uuid4())
+        remove_task(
+            self.data_dir,
+            self.user["id"],
+            "all",
+            original["id"],
+            undo_action_id=deleted_action,
+        )
+        self.assertEqual(
+            undo_task_change(self.data_dir, self.user["id"], deleted_action)["task"],
+            original,
+        )
+        self.assertEqual(
+            read_json(
+                self.data_dir / "users" / self.user["id"] / "tasks.json"
+            )["tasks"][0],
+            original,
+        )
+
+    def test_new_task_mutation_invalidates_previous_task_undo(self):
+        task = add_task(
+            self.data_dir,
+            self.user["id"],
+            "all",
+            "Call",
+            undo_action_id=str(uuid.uuid4()),
+        )
+        action_id = read_json(
+            self.data_dir / "users" / self.user["id"] / "tasks.json"
+        )["task_undo"]["action_id"]
+        update_task(
+            self.data_dir,
+            self.user["id"],
+            "all",
+            task["id"],
+            notes="changed separately",
+        )
+
+        with self.assertRaisesRegex(TodoListError, "no longer available"):
+            undo_task_change(self.data_dir, self.user["id"], action_id)
+        self.assertEqual(get_list(self.data_dir, self.user["id"], "all")["tasks"][0]["notes"], "changed separately")
+
+    def test_undoing_task_deletion_restores_pending_rejection(self):
+        from codex.services.completion import set_task_status
+
+        task = add_task(self.data_dir, self.user["id"], "all", "Call")
+        set_task_status(
+            self.data_dir,
+            self.user["id"],
+            "all",
+            task["id"],
+            "rejected",
+            now=1000,
+        )
+        task_store = self.data_dir / "users" / self.user["id"] / "tasks.json"
+        before = read_json(task_store)
+        action_id = str(uuid.uuid4())
+        remove_task(
+            self.data_dir,
+            self.user["id"],
+            "all",
+            task["id"],
+            undo_action_id=action_id,
+        )
+
+        undo_task_change(self.data_dir, self.user["id"], action_id)
+
+        restored = read_json(task_store)
+        self.assertEqual(restored["tasks"], before["tasks"])
+        self.assertEqual(
+            restored["pending_completions"],
+            before["pending_completions"],
+        )
+
+    def test_schema_five_task_store_migrates_to_task_undo_schema(self):
+        add_task(self.data_dir, self.user["id"], "all", "Call")
+        task_store = self.data_dir / "users" / self.user["id"] / "tasks.json"
+        document = read_json(task_store)
+        document["schema_version"] = 5
+        document.pop("task_undo", None)
+        write_json(task_store, document)
+
+        get_list(self.data_dir, self.user["id"], "all")
+
+        migrated = read_json(task_store)
+        self.assertEqual(migrated["schema_version"], 6)
+        self.assertIsNone(migrated["task_undo"])
 
     def test_blinders_clear_undo_restores_exact_previous_set(self):
         first = add_task(
@@ -346,7 +469,7 @@ class TodoListServiceTestCase(unittest.TestCase):
         )
         self.assertEqual(list_tasks(self.data_dir, self.user["id"], assigned_view["id"]), [])
 
-        # Legacy schema v3 task stores migrate to v5 with scheduled-task support.
+        # Legacy task stores migrate to v6 with scheduled-task and task-undo support.
         task_store = self.data_dir / "users" / self.user["id"] / "tasks.json"
         document = read_json(task_store)
         document["schema_version"] = 3
@@ -356,7 +479,7 @@ class TodoListServiceTestCase(unittest.TestCase):
 
         migrated = get_list(self.data_dir, self.user["id"], "all")["tasks"][0]
         self.assertEqual(migrated["assigned_user_id"], "")
-        self.assertEqual(read_json(task_store)["schema_version"], 5)
+        self.assertEqual(read_json(task_store)["schema_version"], 6)
 
     def test_concurrent_duplicate_list_creations_only_create_one(self):
         barrier = threading.Barrier(2)

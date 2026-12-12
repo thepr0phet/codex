@@ -7,7 +7,10 @@ from time import sleep
 
 from codex.services.completion import (
     CompletionError,
+    delete_task_outcome,
+    edit_task_outcome,
     finalize_expired_completions,
+    list_task_outcomes,
     run_completion_worker,
     set_task_status,
     undo_task_completion,
@@ -211,6 +214,52 @@ class CompletionServiceTestCase(unittest.TestCase):
         self.assertEqual(outcome["outcome"], "rejected")
         self.assertEqual(outcome["points"], "0")
         self.assertEqual(outcome["entry_id"], self.task["id"])
+
+    def test_task_outcomes_can_be_edited_and_deleted_append_only(self):
+        set_task_status(
+            self.data_dir,
+            self.user["id"],
+            self.todo_list["id"],
+            self.task["id"],
+            "completed",
+            now=100,
+        )
+        finalize_expired_completions(self.data_dir, now=103)
+        outcome_entry = list_task_outcomes(self.data_dir)[0]
+
+        edited = edit_task_outcome(
+            self.data_dir,
+            outcome_entry["entry_id"],
+            user_id=self.user["id"],
+            task_name="Read chapter",
+            outcome="rejected",
+            points=12,
+        )
+        self.assertEqual(edited["action"], "edit")
+        self.assertEqual(edited["points"], "0")
+        current = list_task_outcomes(self.data_dir)
+        self.assertEqual(len(current), 1)
+        self.assertEqual(current[0]["task_name"], "Read chapter")
+        self.assertEqual(current[0]["outcome"], "rejected")
+
+        with self.assertRaisesRegex(CompletionError, "another user's"):
+            delete_task_outcome(
+                self.data_dir,
+                outcome_entry["entry_id"],
+                user_id="another-user",
+            )
+
+        deleted = delete_task_outcome(
+            self.data_dir,
+            outcome_entry["entry_id"],
+            user_id=self.user["id"],
+        )
+        self.assertEqual(deleted["action"], "delete")
+        self.assertEqual(list_task_outcomes(self.data_dir), [])
+        self.assertEqual(
+            [row["action"] for row in self.outcomes()],
+            ["add", "edit", "delete"],
+        )
 
     def test_simultaneous_completion_requests_share_one_pending_entry(self):
         barrier = Barrier(2)

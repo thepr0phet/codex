@@ -16,6 +16,7 @@ from codex.services.presets import (
     list_presets,
 )
 from codex.services.projects import list_projects
+from codex.services.task_schedules import list_time_based_activity
 from codex.services.workspace import get_active_user_id, get_instance_settings
 
 
@@ -40,11 +41,20 @@ def _render_points(error: str | None = None, status: int = 200):
         for row in list_points_entries(_data())
         if row["user_id"] == user_id
     ] if user_id else []
+    activity_schedules = (
+        list_time_based_activity(_data(), user_id)
+        if user_id
+        else {"scheduled_tasks": [], "generated_tasks": [], "recurring_schedules": []}
+    )
     return render_template(
         "points.html",
         presets=presets,
         preset_groups=group_presets_by_project(presets, projects),
         entries=entries,
+        user_id=user_id,
+        activity_scheduled_tasks=activity_schedules["scheduled_tasks"],
+        activity_generated_tasks=activity_schedules["generated_tasks"],
+        activity_recurring_schedules=activity_schedules["recurring_schedules"],
         log_sound_enabled=instance_settings["log_sound_enabled"],
         log_animation_delay_ms=instance_settings["log_animation_delay_ms"],
         error=error,

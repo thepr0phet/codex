@@ -13,11 +13,16 @@ from codex.services.projects import (
 from codex.services.task_schedules import (
     TaskScheduleError,
     create_recurring_task_schedule,
+    list_time_based_tasks,
     next_scheduled_time,
     normalize_recurrence_pattern,
     parse_schedule_at,
     process_due_recurring_tasks,
+    remove_one_time_scheduled_task,
+    remove_recurring_task_schedule,
     stop_recurring_task_schedule,
+    update_one_time_scheduled_task,
+    update_recurring_task_schedule,
 )
 from codex.services.todo_lists import add_task, get_list, TodoListError
 from codex.services.users import create_user
@@ -143,6 +148,87 @@ class TaskScheduleTestCase(unittest.TestCase):
                 start_at=datetime.now().timestamp(),
                 weekdays=[],
             )
+
+    def test_one_time_schedule_can_be_edited_and_removed(self):
+        first_time = (datetime.now() + timedelta(days=1)).timestamp()
+        task = add_task(
+            self.data_dir,
+            self.user["id"],
+            "all",
+            "Read",
+            available_at=first_time,
+        )
+        updated_time = first_time + 86400
+
+        updated = update_one_time_scheduled_task(
+            self.data_dir,
+            self.user["id"],
+            task["id"],
+            task_name="Read report",
+            available_at=updated_time,
+        )
+
+        self.assertEqual(updated["task_name"], "Read report")
+        self.assertEqual(updated["available_at"], updated_time)
+        self.assertEqual(
+            list_time_based_tasks(self.data_dir, self.user["id"])["scheduled_tasks"],
+            [updated],
+        )
+
+        remove_one_time_scheduled_task(self.data_dir, self.user["id"], task["id"])
+        self.assertEqual(
+            list_time_based_tasks(self.data_dir, self.user["id"])["scheduled_tasks"],
+            [],
+        )
+
+    def test_recurring_schedule_edits_and_removal_preserve_generated_tasks(self):
+        now = datetime.now().replace(second=0, microsecond=0)
+        first_run = (now - timedelta(days=2)).timestamp()
+        pattern = normalize_recurrence_pattern(
+            "daily",
+            start_at=first_run,
+        )
+        schedule = create_recurring_task_schedule(
+            self.data_dir,
+            self.user["id"],
+            "all",
+            "Water plants",
+            start_at=first_run,
+            pattern=pattern,
+            project_id=self.project_id,
+        )
+        self.assertEqual(process_due_recurring_tasks(self.data_dir, now=now.timestamp()), 1)
+
+        next_run = (now + timedelta(days=3)).timestamp()
+        updated = update_recurring_task_schedule(
+            self.data_dir,
+            self.user["id"],
+            schedule["id"],
+            task_name="Water garden",
+            next_run_at=next_run,
+            pattern=normalize_recurrence_pattern(
+                "weekly",
+                start_at=next_run,
+                weekdays=[0, 3],
+            ),
+        )
+
+        self.assertEqual(updated["task_template"]["task_name"], "Water garden")
+        self.assertEqual(updated["next_run_at"], next_run)
+        self.assertEqual(updated["pattern"]["weekdays"], [0, 3])
+        remove_recurring_task_schedule(
+            self.data_dir,
+            self.user["id"],
+            schedule["id"],
+        )
+
+        remaining = list_time_based_tasks(self.data_dir, self.user["id"])
+        self.assertEqual(remaining["recurring_schedules"], [])
+        self.assertEqual(len(remaining["generated_tasks"]), 1)
+        self.assertEqual(
+            remaining["generated_tasks"][0]["task_name"],
+            "Water plants",
+        )
 
     def test_project_deletion_reassigns_recurring_task_templates(self):
         project = create_project(self.data_dir, self.user["id"], "Work")

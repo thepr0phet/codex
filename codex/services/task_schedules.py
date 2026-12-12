@@ -10,7 +10,9 @@ from typing import Any
 from uuid import uuid4
 
 from codex.services.todo_lists import (
+    TaskNotFoundError,
     TodoListError,
+    _normalize_task_changes,
     _build_task,
     _read_tasks_document,
     update_tasks_document,
@@ -42,6 +44,77 @@ def find_recurring_schedule_owner(data_dir: str | Path, schedule_id: str) -> str
     raise TaskScheduleError(
         f"No active recurring task schedule exists with ID {schedule_id!r}"
     )
+
+
+def list_time_based_tasks(
+    data_dir: str | Path,
+    user_id: str,
+) -> dict[str, list[dict[str, Any]]]:
+    """Return one-time scheduled tasks and recurring schedules for one profile."""
+    document = _read_tasks_document(Path(data_dir), user_id)
+    scheduled_tasks = [
+        dict(task)
+        for task in document["tasks"]
+        if "available_at" in task and "recurring_schedule_id" not in task
+    ]
+    scheduled_tasks.sort(
+        key=lambda task: (task["available_at"], task["task_name"].casefold())
+    )
+    generated_tasks = [
+        dict(task)
+        for task in document["tasks"]
+        if "recurring_schedule_id" in task
+    ]
+    generated_tasks.sort(
+        key=lambda task: (task.get("available_at", 0), task["task_name"].casefold())
+    )
+    schedules = [dict(schedule) for schedule in document.get("recurring_schedules", [])]
+    schedules.sort(key=lambda schedule: (schedule["next_run_at"], schedule["id"]))
+    return {
+        "scheduled_tasks": scheduled_tasks,
+        "generated_tasks": generated_tasks,
+        "recurring_schedules": schedules,
+    }
+
+
+def list_time_based_activity(
+    data_dir: str | Path,
+    user_id: str,
+) -> dict[str, list[dict[str, Any]]]:
+    """Return scheduled task data with local-time labels for activity views."""
+    activity = list_time_based_tasks(data_dir, user_id)
+    for task in (
+        *activity["scheduled_tasks"],
+        *activity["generated_tasks"],
+    ):
+        task["scheduled_label"] = datetime.fromtimestamp(
+            task.get("available_at", 0)
+        ).strftime("%a, %b %d, %Y at %I:%M %p")
+    weekday_names = (
+        "Monday",
+        "Tuesday",
+        "Wednesday",
+        "Thursday",
+        "Friday",
+        "Saturday",
+        "Sunday",
+    )
+    for schedule in activity["recurring_schedules"]:
+        pattern = schedule["pattern"]
+        if pattern["kind"] == "interval":
+            schedule["repeat_label"] = f"Every {pattern['interval_days']} days"
+        elif pattern["kind"] == "daily":
+            schedule["repeat_label"] = "Every day"
+        elif pattern["kind"] == "weekly":
+            schedule["repeat_label"] = "Every " + ", ".join(
+                weekday_names[day] for day in pattern["weekdays"]
+            )
+        else:
+            schedule["repeat_label"] = f"Monthly on day {pattern['day_of_month']}"
+        schedule["next_run_label"] = datetime.fromtimestamp(
+            schedule["next_run_at"]
+        ).strftime("%a, %b %d, %Y at %I:%M %p")
+    return activity
 
 
 def parse_schedule_at(value: str) -> float:
@@ -219,18 +292,137 @@ def stop_recurring_task_schedule(
         raise TodoListError(f"No active recurring task schedule exists with ID {schedule_id!r}")
 
 
+def update_one_time_scheduled_task(
+    data_dir: str | Path,
+    user_id: str,
+    task_id: str,
+    *,
+    task_name: str,
+    available_at: float,
+) -> dict[str, Any]:
+    """Edit a one-time task's title and scheduled appearance time."""
+    if type(available_at) not in (int, float) or not math.isfinite(available_at):
+        raise TaskScheduleError("Choose a valid schedule time")
+    changes = _normalize_task_changes({"task_name": task_name})
+    updated: dict[str, Any] = {}
+
+    def apply(document: dict[str, Any]) -> dict[str, Any]:
+        task = next((item for item in document["tasks"] if item["id"] == task_id), None)
+        if task is None:
+            raise TaskNotFoundError(f"No task exists with ID {task_id!r}")
+        if "available_at" not in task or "recurring_schedule_id" in task:
+            raise TaskScheduleError("This is not a one-time scheduled task")
+        if task["status"] in {"completed", "rejected"}:
+            raise TaskScheduleError("Completed or rejected tasks cannot be rescheduled")
+        task.update(changes)
+        task["available_at"] = float(available_at)
+        updated.update(task)
+        return document
+
+    update_tasks_document(data_dir, user_id, apply)
+    return updated
+
+
+def remove_one_time_scheduled_task(
+    data_dir: str | Path,
+    user_id: str,
+    task_id: str,
+) -> dict[str, Any]:
+    """Remove a one-time scheduled task without affecting recurring tasks."""
+    removed: dict[str, Any] = {}
+
+    def apply(document: dict[str, Any]) -> dict[str, Any]:
+        task = next((item for item in document["tasks"] if item["id"] == task_id), None)
+        if task is None:
+            raise TaskNotFoundError(f"No task exists with ID {task_id!r}")
+        if "available_at" not in task or "recurring_schedule_id" in task:
+            raise TaskScheduleError("This is not a one-time scheduled task")
+        document["tasks"].remove(task)
+        document.setdefault("pending_completions", {}).pop(task_id, None)
+        removed.update(task)
+        return document
+
+    update_tasks_document(data_dir, user_id, apply)
+    return removed
+
+
+def update_recurring_task_schedule(
+    data_dir: str | Path,
+    user_id: str,
+    schedule_id: str,
+    *,
+    task_name: str,
+    next_run_at: float,
+    pattern: dict[str, Any],
+) -> dict[str, Any]:
+    """Edit a recurring schedule while preserving its generated task history."""
+    if type(next_run_at) not in (int, float) or not math.isfinite(next_run_at):
+        raise TaskScheduleError("Choose a valid next occurrence time")
+    normalized_pattern = normalize_recurrence_pattern(
+        str(pattern.get("kind", "")),
+        start_at=float(next_run_at),
+        interval_days=pattern.get("interval_days", 1),
+        weekdays=pattern.get("weekdays"),
+        day_of_month=pattern.get("day_of_month", 1),
+    )
+    normalized_name = _normalize_task_changes({"task_name": task_name})["task_name"]
+    updated: dict[str, Any] = {}
+
+    def apply(document: dict[str, Any]) -> dict[str, Any]:
+        schedule = next(
+            (item for item in document.get("recurring_schedules", []) if item["id"] == schedule_id),
+            None,
+        )
+        if schedule is None:
+            raise TaskScheduleError(
+                f"No recurring task schedule exists with ID {schedule_id!r}"
+            )
+        schedule["task_template"]["task_name"] = normalized_name
+        schedule["next_run_at"] = float(next_run_at)
+        schedule["pattern"] = normalized_pattern
+        updated.update(schedule)
+        return document
+
+    update_tasks_document(data_dir, user_id, apply)
+    return updated
+
+
+def remove_recurring_task_schedule(
+    data_dir: str | Path,
+    user_id: str,
+    schedule_id: str,
+) -> dict[str, Any]:
+    """Remove a recurring schedule while keeping already-generated tasks."""
+    removed: dict[str, Any] = {}
+
+    def apply(document: dict[str, Any]) -> dict[str, Any]:
+        schedules = document.get("recurring_schedules", [])
+        schedule = next((item for item in schedules if item["id"] == schedule_id), None)
+        if schedule is None:
+            raise TaskScheduleError(
+                f"No recurring task schedule exists with ID {schedule_id!r}"
+            )
+        schedules.remove(schedule)
+        removed.update(schedule)
+        return document
+
+    update_tasks_document(data_dir, user_id, apply)
+    return removed
+
+
 def process_due_recurring_tasks(
     data_dir: str | Path,
     *,
     now: float | None = None,
 ) -> int:
     """Create one task per due schedule, collapsing offline misses to the latest."""
+    root = Path(data_dir)
     current_time = now if now is not None else datetime.now().timestamp()
     created = 0
-    for user in list_users(data_dir):
+    for user in list_users(root):
         user_id = user["id"]
         try:
-            stored = _read_tasks_document(data_dir, user_id)
+            stored = _read_tasks_document(root, user_id)
             if not any(
                 schedule["active"] and schedule["next_run_at"] <= current_time
                 for schedule in stored.get("recurring_schedules", [])
@@ -269,7 +461,7 @@ def process_due_recurring_tasks(
                     user_created += 1
                 return document
 
-            update_tasks_document(data_dir, user_id, apply)
+            update_tasks_document(root, user_id, apply)
             created += user_created
         except (TodoListError, TaskScheduleError):
             _LOGGER.exception(

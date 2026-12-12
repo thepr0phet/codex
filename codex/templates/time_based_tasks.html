@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Time-Based Tasks - CODEX</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css', v=config['STATIC_ASSET_VERSION']) }}">
+</head>
+<body>
+    {% include "navigation.html" %}
+
+    <main class="settings-main time-based-page">
+        <div class="settings-heading">
+            <p class="eyebrow">Task scheduling</p>
+            <h1>Time-Based Tasks</h1>
+        </div>
+        {% if error %}
+        <p class="notice error" role="alert">{{ error }}</p>
+        {% endif %}
+        {% if success %}
+        <p class="notice success" role="status">{{ success }}</p>
+        {% endif %}
+
+        {% if not active_user_id %}
+        <section class="settings-card">
+            <p class="empty-state">Create a user profile before managing time-based tasks.</p>
+        </section>
+        {% else %}
+        <section class="settings-card">
+            <h2>Add a time-based task</h2>
+            <p>Scheduled times use this instance's local timezone. Removing a recurring schedule keeps tasks it has already generated.</p>
+            <form action="/time-based-tasks/add" method="post" class="stacked-form time-based-form">
+                <label>
+                    Task name
+                    <input type="text" name="task_name" required maxlength="200">
+                </label>
+                <label>
+                    Project
+                    <select name="project_id">
+                        {% for project in projects %}
+                        <option value="{{ project.id }}" {% if project.id == default_project_id %}selected{% endif %}>{{ project.name }}</option>
+                        {% endfor %}
+                    </select>
+                </label>
+                <label>
+                    Schedule type
+                    <select name="schedule_action">
+                        <option value="once">One time</option>
+                        <option value="recurring">Recurring</option>
+                    </select>
+                </label>
+                <label>
+                    First appearance / next occurrence
+                    <input type="datetime-local" name="schedule_at" required>
+                </label>
+                <label>
+                    Repeat pattern
+                    <select name="recurrence_kind">
+                        <option value="interval">Every N days</option>
+                        <option value="daily">Every day</option>
+                        <option value="weekly">Selected weekdays</option>
+                        <option value="monthly">Monthly on a date</option>
+                    </select>
+                </label>
+                <label>
+                    Interval in days (for Every N days)
+                    <input type="number" name="interval_days" min="1" max="365" value="1">
+                </label>
+                <fieldset class="task-weekday-fields">
+                    <legend>Repeat on (for selected weekdays)</legend>
+                    {% for weekday, label in [(0, "Monday"), (1, "Tuesday"), (2, "Wednesday"), (3, "Thursday"), (4, "Friday"), (5, "Saturday"), (6, "Sunday")] %}
+                    <label><input type="checkbox" name="weekdays" value="{{ weekday }}"> {{ label }}</label>
+                    {% endfor %}
+                </fieldset>
+                <label>
+                    Day of month (for monthly)
+                    <input type="number" name="day_of_month" min="1" max="31" value="1">
+                </label>
+                <button type="submit" class="primary-button">Add scheduled task</button>
+            </form>
+        </section>
+
+        <section class="settings-card time-based-list" aria-labelledby="one-time-tasks-heading">
+            <h2 id="one-time-tasks-heading">One-time scheduled tasks</h2>
+            {% if scheduled_tasks %}
+            {% for task in scheduled_tasks %}
+            <article class="settings-item-panel time-based-item">
+                <div class="time-based-item-heading">
+                    <div>
+                        <h3>{{ task.task_name }}</h3>
+                        <p>{{ "Upcoming" if task.is_upcoming else "Available" }} · {{ task.schedule_label }}</p>
+                    </div>
+                    <span>{{ task.status|replace("_", " ")|title }}</span>
+                </div>
+                <details>
+                    <summary>Edit scheduled task</summary>
+                    <div class="settings-item-panel-body">
+                        <form action="/time-based-tasks/one-time/{{ task.id }}/edit" method="post" class="stacked-form time-based-form">
+                            <label>Task name<input type="text" name="task_name" value="{{ task.task_name }}" required maxlength="200"></label>
+                            <label>Scheduled appearance<input type="datetime-local" name="schedule_at" value="{{ task.schedule_input }}" required></label>
+                            <button type="submit" class="secondary-button">Save changes</button>
+                        </form>
+                    </div>
+                </details>
+                <form action="/time-based-tasks/one-time/{{ task.id }}/delete" method="post">
+                    <button
+                        type="button"
+                        class="text-button danger-button"
+                        data-confirm-message="Remove this one-time scheduled task?"
+                        data-confirm-title="Remove scheduled task?"
+                        data-confirm-label="Remove task">
+                        Remove task
+                    </button>
+                </form>
+            </article>
+            {% endfor %}
+            {% else %}
+            <p class="empty-state">No one-time scheduled tasks.</p>
+            {% endif %}
+        </section>
+
+        <section class="settings-card time-based-list" aria-labelledby="recurring-schedules-heading">
+            <h2 id="recurring-schedules-heading">Recurring schedules</h2>
+            {% if recurring_schedules %}
+            {% for schedule in recurring_schedules %}
+            <article class="settings-item-panel time-based-item">
+                <div class="time-based-item-heading">
+                    <div>
+                        <h3>{{ schedule.task_template.task_name }}</h3>
+                        <p>{{ schedule.pattern_description }} · Next: {{ schedule.next_run_label }}</p>
+                    </div>
+                    <span>{{ "Active" if schedule.active else "Stopped" }}</span>
+                </div>
+                {% if schedule.active %}
+                <details>
+                    <summary>Edit recurring schedule</summary>
+                    <div class="settings-item-panel-body">
+                        <form action="/time-based-tasks/recurring/{{ schedule.id }}/edit" method="post" class="stacked-form time-based-form">
+                            <label>Task name<input type="text" name="task_name" value="{{ schedule.task_template.task_name }}" required maxlength="200"></label>
+                            <label>Next occurrence<input type="datetime-local" name="next_run_at" value="{{ schedule.next_run_input }}" required></label>
+                            <label>Repeat pattern
+                                <select name="recurrence_kind">
+                                    <option value="interval" {% if schedule.pattern.kind == "interval" %}selected{% endif %}>Every N days</option>
+                                    <option value="daily" {% if schedule.pattern.kind == "daily" %}selected{% endif %}>Every day</option>
+                                    <option value="weekly" {% if schedule.pattern.kind == "weekly" %}selected{% endif %}>Selected weekdays</option>
+                                    <option value="monthly" {% if schedule.pattern.kind == "monthly" %}selected{% endif %}>Monthly on a date</option>
+                                </select>
+                            </label>
+                            <label>Interval in days
+                                <input type="number" name="interval_days" min="1" max="365" value="{{ schedule.pattern.get('interval_days', 1) }}">
+                            </label>
+                            <fieldset class="task-weekday-fields">
+                                <legend>Repeat on</legend>
+                                {% for weekday, label in [(0, "Monday"), (1, "Tuesday"), (2, "Wednesday"), (3, "Thursday"), (4, "Friday"), (5, "Saturday"), (6, "Sunday")] %}
+                                <label><input type="checkbox" name="weekdays" value="{{ weekday }}" {% if weekday in schedule.pattern.get("weekdays", []) %}checked{% endif %}> {{ label }}</label>
+                                {% endfor %}
+                            </fieldset>
+                            <label>Day of month
+                                <input type="number" name="day_of_month" min="1" max="31" value="{{ schedule.pattern.get('day_of_month', 1) }}">
+                            </label>
+                            <button type="submit" class="secondary-button">Save schedule</button>
+                        </form>
+                    </div>
+                </details>
+                {% endif %}
+                <form action="/time-based-tasks/recurring/{{ schedule.id }}/delete" method="post">
+                    <button
+                        type="button"
+                        class="text-button danger-button"
+                        data-confirm-message="Remove this schedule? Future tasks will not be generated. Existing tasks created by it will remain."
+                        data-confirm-title="Remove recurring schedule?"
+                        data-confirm-label="Remove schedule">
+                        Remove schedule
+                    </button>
+                </form>
+            </article>
+            {% endfor %}
+            {% else %}
+            <p class="empty-state">No recurring schedules.</p>
+            {% endif %}
+        </section>
+
+        <section class="settings-card time-based-list" aria-labelledby="generated-tasks-heading">
+            <h2 id="generated-tasks-heading">Tasks created by recurring schedules</h2>
+            {% if generated_tasks %}
+            <div class="entries-list">
+                {% for task in generated_tasks %}
+                <article class="entry-card">
+                    <div class="entry-heading">
+                        <div>
+                            <h3>{{ task.task_name }}</h3>
+                            <p>{{ task.scheduled_at_label }} · {{ task.status|replace("_", " ")|title }}</p>
+                        </div>
+                        {% if task.recurring_schedule_active %}<strong>Schedule active</strong>{% endif %}
+                    </div>
+                    <a href="/lists/all">Open in All Tasks</a>
+                </article>
+                {% endfor %}
+            </div>
+            {% else %}
+            <p class="empty-state">No tasks have been generated by recurring schedules.</p>
+            {% endif %}
+        </section>
+        {% endif %}
+    </main>
+</body>
+</html>

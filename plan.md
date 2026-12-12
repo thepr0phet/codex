@@ -2,7 +2,7 @@
 
 Project plan. A self-hosted to-do list and points tracker. Completing tasks earns points, and common tasks can be logged in one tap. Points feed rechargeable dashboards. Two independent instances run: a Docker instance at home and a script instance at work (Windows). Multiple users per instance, no login, IP allow list for access control.
 
-Status: **Draft v0.51, named CODEX (Configurable Organizer for Daily Execution)**
+Status: **Draft v0.56, named CODEX (Configurable Organizer for Daily Execution)**
 
 **Approval gate:** the CSV column structure (5.8) is approved. The folder structure (Section 14) is approved.
 
@@ -98,6 +98,17 @@ This behaves the same on a fresh Mac checkout from GitHub, the Docker volume, an
 - Config and log files (everything in `data/`, plus any stray `.json` config or `.csv` log) are excluded by the `.gitignore` shipped with the project. Because the app creates these files on startup (3.5), a fresh clone runs with no data files present.
 - Test fixtures may be committed from `tests/fixtures/` and must contain no real data.
 - Virtual environments, caches, OS junk files (such as `.DS_Store`), and local `.env` files are also excluded.
+
+### 3.7 Safe updates
+
+- Provide a cross-platform update script that can be run directly and triggered from **Settings**. Settings also lets the user check whether a newer GitHub release/update is available without installing it.
+- Before changing code, the updater must create and verify a restorable backup of all instance data and configuration. If backup creation or verification fails, stop before applying the update and report the error.
+- Updates preserve instance data and local configuration; they update application code only. Never overwrite, reset, or silently discard user files or local changes.
+- On a script installation, check and update the configured CODEX GitHub `main` branch using fast-forward-only Git operations. Refuse installation when the checkout has local changes or has diverged from GitHub.
+- Docker images are updated from the host checkout and rebuilt/restarted by the user; an ephemeral container must not update its own code.
+- The standalone command supports checking, applying, and restoring a saved ZIP backup. The Settings page offers update check/install for script checkouts and clear host-rebuild instructions for Docker.
+- Data-format changes, including future structural additions such as subtasks, use the schema-versioned migration system (5.9). Migrations must be ordered, validated, safe to retry, and preserve existing values; an update must not start serving against partially migrated or invalid data. Back up before migration and provide a clear recovery path if an update or migration fails.
+- Report the detected/current version, backup location, update result, and any recovery action needed in the script and Settings.
 
 ---
 
@@ -206,6 +217,7 @@ Rules for both files:
 - Every row has a unique **ID**.
 - Rows reference users by **user ID**.
 - Users can edit or delete a mistaken entry, and there is a quick "undo" immediately after logging. How edits and deletes are applied to an append-only CSV is decided as part of the structure approval below.
+- Both **Settings → Activity History** and **Log Points → Recent entries** also show one-time scheduled tasks, generated recurring occurrences, and recurring schedules with removal controls. Removing a recurring schedule preserves its generated tasks; removing one occurrence does not stop the schedule.
 - Dashboards and the sanity check read from both files.
 
 **Approved CSV structure:**
@@ -316,6 +328,7 @@ Users can add, remove, and rename columns and options. Column types: text, numbe
 - **On Hold:** bottom section.
 - **Completed:** stays visible for **3 seconds** with an **Undo** button (see 5.7). After 3 seconds it plays the completion animation and sound, then is removed. Completed mapped tasks log points at that moment, not before, so Undo cancels cleanly.
 - **Rejected:** removed from the list immediately. No points. Recorded in the task outcomes log.
+- In every task List, provide an **Undo** action after creating, editing (including status changes), or deleting a task. Undoing restores the exact prior task data and visibility, including restoring a rejected task; task changes affect the single canonical task, not copies in individual Lists. This does not change the existing 3-second pending-completion flow.
 
 ### 7.3 Sorting
 
@@ -335,6 +348,7 @@ Users can add, remove, and rename columns and options. Column types: text, numbe
 
 ### 7.5 Multiple lists
 
+- Maintain one canonical master task collection (All Tasks). Every other List is a saved filter/view of those same tasks, never a separate task collection or copy; creating, editing, or deleting a task through any List updates that canonical task. Continue and complete this architecture consistently across all task operations.
 - Unlimited saved Lists filter the canonical All Tasks collection by project, tags, task fields, statuses, or custom attributes. A saved List can filter `assigned_user_id` by equality to one selected user profile, showing only tasks assigned to that user.
 - Each saved List supports up to 20 filter rules and can require all rules to match (AND) or any rule to match (OR). Removing every rule leaves the List unfiltered.
 - All Tasks and saved Lists can select the active profile, specific profiles, or all profiles as task sources. Combined views preserve task ownership, and changes apply to the profile that owns each task.
@@ -356,12 +370,13 @@ Users can add, remove, and rename columns and options. Column types: text, numbe
 
 - From All Tasks or any saved List, the task creation bar can add a task immediately, schedule it to appear once, or create a recurring task schedule. If no time is supplied, the task is added to the list immediately, including when **Schedule once** is selected with its date/time left blank. A recognized natural-language date/time still schedules the task even when the date/time control is blank.
 - One-time tasks are saved immediately in the canonical task collection with a future availability time and stay hidden from task views until that time.
-- Recurring schedules create a new task at each occurrence. They support every N days, daily, selected weekdays, and monthly on a selected date; shorter months use their final day. Each occurrence is a distinct task.
+- Recurring schedules create a new task at each occurrence. They support every N days, daily, selected weekdays, and monthly on a selected date; shorter months use their final day. Each occurrence is a distinct task. For weekly schedules, users can independently select and deselect each day of the week, including any combination of days, without creating duplicate tasks or schedules for each day.
 - Task names support Todoist-like natural date/time matching for unambiguous one-time and supported recurring phrases. A live preview shows the resolved server-local schedule; matched text is removed from the saved title. Date-only phrases use 8:00 AM local time. Ambiguous or multiple matches are left unchanged.
 - Natural matching includes relative phrases such as “tomorrow” and “in 5 days”, common explicit dates and times, weekdays, and daily/weekly/monthly recurrence patterns. It is an original implementation, not a copy of Todoist's proprietary parser.
 - Completing or rejecting an occurrence does not change the schedule. The next occurrence is created at its scheduled time even if earlier occurrences remain open.
 - Schedule times use the server/instance local timezone. If the application was offline across multiple occurrences, it creates one task for the latest missed time and resumes at the next future occurrence.
 - Recurring schedules can be stopped from a generated task's actions menu. Scheduled visibility works with All Tasks and saved filtered Lists and is separate from the sanity-check break reminder (5.6).
+- Add a dedicated **Time-Based Tasks** page beside **Log Points** in the profile dropdown where users can view, add, edit, and remove one-time and recurring schedules and their scheduled tasks. Keep it out of the top bar by default. Removing a recurring schedule stops future occurrences but preserves tasks it already generated.
 
 ---
 
@@ -385,11 +400,11 @@ Stored in `settings.json`.
 - Background image (upload or URL), with opacity and blur
 - Per-list overrides
 - The top bar stays visible while scrolling; the current page is indicated by a text-color change only.
-- The top bar contains CODEX, the user's visible dashboards and Lists, a flexible divider, Assets, Log Points, Settings, and the profile control. When Point Balances is enabled, its link may be hidden according to its Point Balances setting.
+- The top bar contains CODEX, the user's visible dashboards and Lists, a flexible divider, Assets, Log Points, Time-Based Tasks, Settings, and the profile control. When Point Balances is enabled, its link may be hidden according to its Point Balances setting.
 - Per-user navigation settings can optionally show a divider fixed at the horizontal center of the top bar between Dashboards and Lists and save a drag-and-drop ordering of visible Dashboards and Lists.
 - In the split layout, Lists are left-aligned on the right half with a visible inset after the centered divider; navigation groups must not touch the divider.
 - Assets combines Projects, Users, Dashboards, and Lists, in that order. The root route opens Assets; Overview is removed.
-- The Log Points navigation link is immediately left of Settings.
+- The Log Points and Time-Based Tasks pages are adjacent in navigation and immediately left of Settings.
 - Feedback: log and complete sound toggles (`log_sound_enabled`, `complete_sound_enabled`), animation delay (`log_animation_delay_ms`, default 750 ms / 0.75 s), undo window (`undo_window_seconds`, default 3 s), and auto-matcher minimum score (`matcher_min_score`, default 0.4). (Custom WAV uploads and bullet-mode log animation are deferred to Phase 11.)
 - Sanity check: enabled (default off), threshold (default 60 points), name (default "sanity check") — configurable in Settings; the break banner and live point tracking are deferred to Phase 10.
 - Blinders availability: instance-wide enabled/disabled toggle and per-list/per-project disablement (`blinders` in `settings.json`); when disabled instance-wide, Blinders is hidden from the top bar.
@@ -401,8 +416,9 @@ A dedicated settings page in the web app organized with a large left navigation 
 
 - **Workspace:** *General & Profiles* (users create/switch/rename, IP-to-user mappings, setup flag, instance info, and a per-user default landing page), *Lists and Dashboards* (links to dedicated settings pages for every existing List, All Tasks, and Dashboard, plus per-profile top-bar shortcuts), *Blinders*, *User Assignment* (off by default), *Task Criticality* (off by default; includes instance default levels and per-project overrides), and *Task Status* (availability at instance/List/Project scope plus configurable ordered, colored intermediate levels and per-Project overrides).
 - **Points & Tracker:** *Task Types*, *Matching & Completion* (undo window, matcher threshold, animation delay, sound toggles & previews), *Sanity Check*, and *Point Balances*.
-- **System:** *Access & Network* (host-only vs allow-list mode, IP/CIDR allow list) and *Backups & Data* (backup, export, restore).
-- Assets, Log Points, Settings, and (when enabled for the profile) Point Balances are available in the profile menu. Each page link can also be enabled or hidden in that profile's top bar; Point Balances additionally respects its instance-wide hide setting.
+- **System:** *Access & Network* (host-only vs allow-list mode, IP/CIDR allow list), *Backups & Data* (backup, export, restore), and *Updates* (check for and safely install the latest GitHub update).
+- **Activity History** and **Log Points → Recent entries** also list one-time scheduled tasks, generated recurring occurrences, and recurring schedules so users can review and remove them alongside recent activity.
+- All pages are available from the profile dropdown. New pages go in the dropdown by default and do not appear in the top bar unless the project owner explicitly requests a top-bar shortcut. Existing pages can also provide per-profile top-bar shortcuts; Point Balances additionally respects its instance-wide hide setting.
 - Center the Settings content column within the available space to the right of the fixed category sidebar, while retaining its readable maximum width.
 - Per-list and per-dashboard settings are reachable from each view's `⋮` button, its own settings page, each matching Assets card, and **Settings → Lists and Dashboards**. Changes remain drafts until one **Save and Return**; **Discard and Return** returns without saving. Deletion is a separate in-app-confirmed action.
 - Themes, custom fonts, density, background images, and per-section reset remain deferred to Phase 11.
@@ -454,6 +470,15 @@ The visual design of the wizard and the settings page is worked out with the imp
 12. **Mobile:** responsive layout polish, dedicated-browser-app setup notes.
 13. **Docker:** Dockerfile, compose file, host networking.
 14. **Polish.**
+
+### Next planned additions
+
+1. A safe GitHub update script, runnable directly or from Settings, with update checks, a verified pre-update data/configuration backup, and versioned, recoverable migrations.
+2. Selectable individual weekdays for recurring task reminders.
+3. A Time-Based Tasks page beside Log Points for viewing, adding, editing, and removing scheduled tasks.
+4. Continue completing the canonical master-task-collection architecture: every List is a filter over the same tasks, not a separate copy.
+5. Per-List Undo for task creation, edits, and deletion, restoring the exact prior state.
+6. Include scheduled tasks and schedules in Activity History wherever recent activity can be reviewed or removed.
 
 ---
 
@@ -507,6 +532,7 @@ codex/
 │   │
 │   ├── services/               # logic, no web code
 │   │   ├── points.py           # formula, variants
+│   │   ├── updates.py          # verified-backup, fast-forward Git updates
 │   │   ├── point_balances.py   # earned balances, purchases, and adjustments
 │   │   ├── presets.py          # shared preset registration and calculation
 │   │   ├── criticality.py      # configurable criticality level normalization and ranking
@@ -527,6 +553,7 @@ codex/
 │   │   ├── point_balances.py
 │   │   ├── dashboards.py
 │   │   └── settings.py         # settings page
+│   ├── update.py               # command-line update, check, and backup recovery
 │   │
 │   ├── dashboards/
 │   │   ├── engine.py           # grid, filters, time range
@@ -551,6 +578,7 @@ codex/
 │   │   ├── dashboards.html     # dashboard directory and visibility
 │   │   ├── points.html         # points logging and history
 │   │   ├── point_balances.html # balances and spending
+│   │   ├── time_based_tasks.html # scheduled tasks and recurring schedules
 │   │   └── settings.html       # preset registration and settings
 │   └── static/
 │       ├── css/

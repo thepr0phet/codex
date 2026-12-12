@@ -1095,7 +1095,8 @@ body {
 
 .log-details input,
 .log-details select,
-.entry-edit input {
+.entry-edit input,
+.entry-edit select {
     min-height: 42px;
     width: 100%;
     border: 1px solid #bac5d0;
@@ -1195,6 +1196,14 @@ body {
 
 .entry-delete {
     margin-top: 6px;
+}
+
+.activity-history-section > h2 {
+    margin: 24px 0 12px;
+}
+
+.activity-entry-card {
+    min-width: 0;
 }
 
 .page-heading {
@@ -3166,6 +3175,43 @@ body {
     font-size: 0.9rem;
 }
 
+.time-based-page {
+    display: grid;
+    align-content: start;
+    gap: 16px;
+    margin: 0 auto;
+}
+
+.time-based-item {
+    display: grid;
+    gap: 12px;
+    border: 1px solid #d9e0e7;
+    border-radius: 10px;
+    padding: 14px;
+}
+
+.time-based-item-heading {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 14px;
+}
+
+.time-based-item-heading h3,
+.time-based-item-heading p {
+    margin: 0;
+}
+
+.time-based-item-heading p {
+    margin-top: 4px;
+    color: #697789;
+    font-size: 0.9rem;
+}
+
+.time-based-form {
+    max-width: 640px;
+}
+
 .settings-card-danger {
     border-color: #ebc2c2;
 }
@@ -3256,6 +3302,19 @@ body {
     border: 1px solid #aad7b4;
     background: #effaf1;
     color: #235d2d;
+}
+
+.task-undo-notice {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.task-undo-notice form {
+    flex: 0 0 auto;
+    margin: 0;
 }
 
 .confirmation-overlay {

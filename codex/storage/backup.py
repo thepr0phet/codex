@@ -81,10 +81,29 @@ def create_backup(data_dir: str | Path) -> Path:
     destination = backup_dir / archive_filename("codex-backup")
     try:
         create_archive(root, destination)
+        verify_archive(destination)
     except Exception:
         destination.unlink(missing_ok=True)
         raise
     return destination
+
+
+def verify_archive(archive_path: str | Path) -> None:
+    """Verify an archive's integrity and that its data can be restored."""
+    with tempfile.TemporaryDirectory(prefix="codex-backup-verify-") as staging_dir:
+        staging = Path(staging_dir)
+        try:
+            with zipfile.ZipFile(archive_path, mode="r") as archive:
+                damaged_member = archive.testzip()
+                if damaged_member is not None:
+                    raise BackupError(
+                        f"Backup contains a damaged file: {damaged_member}"
+                    )
+                members = _validate_archive(archive)
+                _extract_archive(archive, members, staging)
+        except (OSError, zipfile.BadZipFile, zipfile.LargeZipFile) as error:
+            raise BackupError(f"Could not verify ZIP archive: {error}") from error
+        _validate_staged_data(staging)
 
 
 def _validate_archive(archive: zipfile.ZipFile) -> list[zipfile.ZipInfo]:

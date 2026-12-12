@@ -1,6 +1,7 @@
 """Settings and preset routes."""
 
 import tempfile
+from pathlib import Path
 from typing import Any
 
 from flask import (
@@ -14,9 +15,21 @@ from flask import (
 )
 
 from codex.access import bind_host_for_settings, load_access_settings
+from codex.services.completion import (
+    CompletionError,
+    delete_task_outcome,
+    edit_task_outcome,
+    list_task_outcomes,
+)
 from codex.services.criticality import CRITICALITY_COLORS, CriticalityError
 from codex.services.task_status import STATUS_COLORS, TaskStatusError
 from codex.services.dashboards import list_dashboards
+from codex.services.task_schedules import (
+    TaskScheduleError,
+    list_time_based_activity,
+    remove_one_time_scheduled_task,
+    remove_recurring_task_schedule,
+)
 from codex.services.presets import (
     PresetError,
     PresetNotFoundError,
@@ -32,6 +45,12 @@ from codex.services.point_balances import (
     list_point_balance_projects,
     update_point_balance_settings,
 )
+from codex.services.points import (
+    PointsError,
+    delete_points_entry,
+    edit_points_entry,
+    list_points_entries,
+)
 from codex.services.projects import (
     ProjectError,
     get_default_project_id,
@@ -43,7 +62,14 @@ from codex.services.projects import (
     update_project_criticality_levels,
     update_project_task_status_levels,
 )
-from codex.services.todo_lists import ALL_TASKS_ID, get_list, list_lists
+from codex.services.todo_lists import (
+    ALL_TASKS_ID,
+    TodoListError,
+    get_list,
+    list_lists,
+    remove_task,
+)
+from codex.services.updates import UpdateError, apply_update, check_for_updates
 from codex.services.users import UserNotFoundError, list_users
 from codex.services.workspace import (
     InstanceSettingsError,
@@ -81,11 +107,13 @@ SETTINGS_SECTIONS = {
     "task-criticality",
     "task-status",
     "presets",
+    "activity",
     "matching",
     "sanity-check",
     "point-balances",
     "access",
     "backups",
+    "updates",
 }
 
 _SCOPED_FEATURE_SECTIONS: dict[str, dict[str, str]] = {
@@ -306,6 +334,11 @@ def _settings_context(data_dir: str, *, active_section: str = "general") -> dict
     user_dashboards = list_dashboards(data_dir, user_id) if user_id else []
     users = list_users(data_dir)
     users_by_id = {user["id"]: user["display_name"] for user in users}
+    activity_schedules = (
+        list_time_based_activity(data_dir, user_id)
+        if active_section == "activity" and user_id
+        else {"scheduled_tasks": [], "generated_tasks": [], "recurring_schedules": []}
+    )
     list_items = _list_settings_items(
         data_dir,
         user_id,
@@ -404,6 +437,25 @@ def _settings_context(data_dir: str, *, active_section: str = "general") -> dict
         "user_lists": user_lists,
         "user_projects": user_projects,
         "current_user_id": user_id,
+        "activity_points_entries": (
+            [
+                row for row in list_points_entries(data_dir)
+                if row["user_id"] == user_id
+            ]
+            if active_section == "activity" and user_id is not None
+            else []
+        ),
+        "activity_task_outcomes": (
+            [
+                row for row in list_task_outcomes(data_dir)
+                if row["user_id"] == user_id
+            ]
+            if active_section == "activity" and user_id is not None
+            else []
+        ),
+        "activity_scheduled_tasks": activity_schedules["scheduled_tasks"],
+        "activity_generated_tasks": activity_schedules["generated_tasks"],
+        "activity_recurring_schedules": activity_schedules["recurring_schedules"],
         "projects": user_projects,
         "list_settings_items": list_items,
         "dashboard_settings_items": dashboard_items,
@@ -417,6 +469,7 @@ def _settings_context(data_dir: str, *, active_section: str = "general") -> dict
         "show_settings_in_top_bar": visibility["show_settings_in_top_bar"],
         "has_active_user": user_id is not None,
         "data_dir_path": str(data_dir),
+        "update_supported": (Path(current_app.root_path).parent / ".git").exists(),
         "bind_host": current_app.config.get("BIND_HOST", "127.0.0.1"),
         "presets_schema_version": read_json(f"{data_dir}/presets.json").get(
             "schema_version", 5
@@ -474,6 +527,9 @@ def settings_page():
     elif saved == "point-balances":
         section = "point-balances"
         success = "Point Balance settings saved."
+    elif saved == "activity":
+        section = "activity"
+        success = "Activity history updated."
     elif saved == "matching":
         section = "matching"
         success = "Matching, completion, and feedback settings saved."
@@ -531,6 +587,126 @@ def save_navigation_settings():
             section="lists-dashboards",
         )
     return redirect("/settings?section=lists-dashboards&saved=navigation")
+
+
+def _active_activity_user(data_dir: str) -> str:
+    user_id = get_active_user_id(data_dir, request.remote_addr)
+    if user_id is None:
+        abort(400, "Create a user before managing activity history")
+    return user_id
+
+
+def _activity_return_redirect():
+    if request.form.get("return_to") == "/points":
+        return redirect("/points")
+    return redirect("/settings?section=activity&saved=activity")
+
+
+@settings_bp.post("/settings/activity/points/<entry_id>/edit")
+def edit_activity_points(entry_id: str):
+    data_dir = request.environ["DATA_DIR"]
+    try:
+        edit_points_entry(
+            data_dir,
+            entry_id,
+            user_id=_active_activity_user(data_dir),
+            task_name=request.form.get("task_name", ""),
+            points=request.form.get("points", ""),
+            time_spent_minutes=request.form.get("time_spent_minutes", ""),
+        )
+    except PointsError as error:
+        return _render_settings_error(data_dir, str(error), section="activity")
+    return _activity_return_redirect()
+
+
+@settings_bp.post("/settings/activity/points/<entry_id>/delete")
+def delete_activity_points(entry_id: str):
+    data_dir = request.environ["DATA_DIR"]
+    try:
+        delete_points_entry(
+            data_dir,
+            entry_id,
+            user_id=_active_activity_user(data_dir),
+        )
+    except PointsError as error:
+        return _render_settings_error(data_dir, str(error), section="activity")
+    return _activity_return_redirect()
+
+
+@settings_bp.post("/settings/activity/outcomes/<entry_id>/edit")
+def edit_activity_outcome(entry_id: str):
+    data_dir = request.environ["DATA_DIR"]
+    try:
+        edit_task_outcome(
+            data_dir,
+            entry_id,
+            user_id=_active_activity_user(data_dir),
+            task_name=request.form.get("task_name", ""),
+            outcome=request.form.get("outcome", ""),
+            points=request.form.get("points", ""),
+        )
+    except CompletionError as error:
+        return _render_settings_error(data_dir, str(error), section="activity")
+    return _activity_return_redirect()
+
+
+@settings_bp.post("/settings/activity/outcomes/<entry_id>/delete")
+def delete_activity_outcome(entry_id: str):
+    data_dir = request.environ["DATA_DIR"]
+    try:
+        delete_task_outcome(
+            data_dir,
+            entry_id,
+            user_id=_active_activity_user(data_dir),
+        )
+    except CompletionError as error:
+        return _render_settings_error(data_dir, str(error), section="activity")
+    return redirect("/settings?section=activity&saved=activity")
+
+
+@settings_bp.post("/settings/activity/scheduled-tasks/<task_id>/delete")
+def delete_activity_scheduled_task(task_id: str):
+    data_dir = request.environ["DATA_DIR"]
+    try:
+        remove_one_time_scheduled_task(
+            data_dir,
+            _active_activity_user(data_dir),
+            task_id,
+        )
+    except (TaskScheduleError, TodoListError) as error:
+        return _render_settings_error(data_dir, str(error), section="activity")
+    return _activity_return_redirect()
+
+
+@settings_bp.post("/settings/activity/generated-tasks/<task_id>/delete")
+def delete_activity_generated_task(task_id: str):
+    data_dir = request.environ["DATA_DIR"]
+    try:
+        user_id = _active_activity_user(data_dir)
+        generated_ids = {
+            task["id"]
+            for task in list_time_based_activity(data_dir, user_id)["generated_tasks"]
+        }
+        if task_id not in generated_ids:
+            abort(404, "No recurring task occurrence exists with that ID")
+        remove_task(data_dir, user_id, ALL_TASKS_ID, task_id)
+    except (TaskScheduleError, TodoListError) as error:
+        return _render_settings_error(data_dir, str(error), section="activity")
+    return _activity_return_redirect()
+
+
+@settings_bp.post("/settings/activity/schedules/<schedule_id>/delete")
+def delete_activity_schedule(schedule_id: str):
+    data_dir = request.environ["DATA_DIR"]
+    try:
+        remove_recurring_task_schedule(
+            data_dir,
+            _active_activity_user(data_dir),
+            schedule_id,
+        )
+    except (TaskScheduleError, TodoListError) as error:
+        return _render_settings_error(data_dir, str(error), section="activity")
+    return _activity_return_redirect()
 
 
 @settings_bp.post("/settings/general/setup")
@@ -854,6 +1030,60 @@ def restore_instance():
         not access_settings["setup_complete"] or not users["users"]
     )
     return redirect("/settings?section=backups&restore=complete")
+
+
+def _render_update_result(
+    data_dir: str,
+    *,
+    success: str | None = None,
+    error: str | None = None,
+    update_status: Any = None,
+):
+    return render_template(
+        "settings.html",
+        **_settings_context(data_dir, active_section="updates"),
+        success=success,
+        error=error,
+        update_status=update_status,
+    )
+
+
+@settings_bp.post("/settings/updates/check")
+def check_updates_route():
+    data_dir = request.environ["DATA_DIR"]
+    repo_dir = Path(current_app.root_path).parent
+    try:
+        status = check_for_updates(repo_dir)
+    except UpdateError as error:
+        return _render_update_result(data_dir, error=str(error)), 400
+
+    if status.update_available:
+        message = f"Update {status.latest_commit[:12]} is available."
+        if not status.working_tree_clean:
+            message += " Local code changes must be resolved before installing."
+    else:
+        message = f"CODEX is up to date at {status.current_commit[:12]}."
+    return _render_update_result(data_dir, success=message, update_status=status)
+
+
+@settings_bp.post("/settings/updates/apply")
+def apply_updates_route():
+    data_dir = request.environ["DATA_DIR"]
+    repo_dir = Path(current_app.root_path).parent
+    try:
+        result = apply_update(repo_dir, data_dir)
+    except UpdateError as error:
+        return _render_update_result(data_dir, error=str(error)), 400
+
+    if result is None:
+        return _render_update_result(data_dir, success="CODEX is already up to date.")
+    return _render_update_result(
+        data_dir,
+        success=(
+            f"Updated to {result.commit[:12]}. Verified data backup: "
+            f"{result.backup_path}. Restart the script-mode app to load the update."
+        ),
+    )
 
 
 def _form_variants(*, include_ids: bool = False):

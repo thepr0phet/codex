@@ -4,8 +4,10 @@ import tempfile
 import unittest
 import zipfile
 from pathlib import Path
+from unittest.mock import patch
 
 from codex import create_app
+from codex.services.updates import UpdateCheck, UpdateResult
 
 
 class AppTestCase(unittest.TestCase):
@@ -136,6 +138,7 @@ class AppTestCase(unittest.TestCase):
         self.assertIn(b"Task Types", response.data)
         self.assertNotIn(b"Task Types &amp; Folders", response.data)
         self.assertIn(b"Access &amp; Network", response.data)
+        self.assertIn(b"Updates", response.data)
 
         presets_response = self.client.get("/settings?section=presets")
         self.assertEqual(presets_response.status_code, 200)
@@ -151,6 +154,274 @@ class AppTestCase(unittest.TestCase):
         self.assertEqual(backups_response.status_code, 200)
         self.assertIn(b"Download export", backups_response.data)
         self.assertIn(b"Restore and replace data", backups_response.data)
+
+    def test_settings_can_check_for_github_updates(self):
+        current = "a" * 40
+        latest = "b" * 40
+        with patch(
+            "codex.routes.settings.check_for_updates",
+            return_value=UpdateCheck(current, latest, True, True),
+        ) as check_updates:
+            response = self.client.post("/settings/updates/check")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"Update bbbbbbbbbbbb is available.", response.data)
+        self.assertIn(b"Back up and install update", response.data)
+        check_updates.assert_called_once()
+
+    def test_settings_update_reports_verified_backup_and_restart(self):
+        backup_path = Path(self.data_directory.name) / "backups" / "verified.zip"
+        with patch(
+            "codex.routes.settings.apply_update",
+            return_value=UpdateResult("b" * 40, backup_path),
+        ) as apply_updates:
+            response = self.client.post("/settings/updates/apply")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"Verified data backup", response.data)
+        self.assertIn(b"Restart the script-mode app", response.data)
+        apply_updates.assert_called_once()
+
+    def test_activity_history_edits_and_deletes_both_log_types(self):
+        from datetime import datetime, timedelta
+
+        from codex.services.completion import (
+            finalize_expired_completions,
+            list_task_outcomes,
+            set_task_status,
+        )
+        from codex.services.points import list_points_entries, log_points_entry
+        from codex.services.todo_lists import add_task, create_list
+        from codex.services.task_schedules import (
+            create_recurring_task_schedule,
+            list_time_based_tasks,
+            normalize_recurrence_pattern,
+            process_due_recurring_tasks,
+        )
+        from codex.services.users import create_user
+
+        data_dir = self.app.config["DATA_DIR"]
+        user = create_user(data_dir, "Activity User")
+        points_entry = log_points_entry(
+            data_dir,
+            user_id=user["id"],
+            task_name="Read",
+            points=2,
+            source="manual",
+        )
+        todo_list = create_list(data_dir, user["id"], "Tasks")
+        task = add_task(data_dir, user["id"], todo_list["id"], "Review")
+        set_task_status(
+            data_dir,
+            user["id"],
+            todo_list["id"],
+            task["id"],
+            "completed",
+            now=100,
+        )
+        finalize_expired_completions(data_dir, now=103)
+        outcome_entry = list_task_outcomes(data_dir)[0]
+        schedule_start = (datetime.now() + timedelta(days=2)).timestamp()
+        scheduled_task = add_task(
+            data_dir,
+            user["id"],
+            "all",
+            "Water plants",
+            available_at=schedule_start,
+        )
+        recurring_schedule = create_recurring_task_schedule(
+            data_dir,
+            user["id"],
+            "all",
+            "Review pantry",
+            start_at=schedule_start,
+            pattern=normalize_recurrence_pattern(
+                "daily",
+                start_at=schedule_start,
+            ),
+        )
+        self.assertEqual(
+            process_due_recurring_tasks(data_dir, now=schedule_start),
+            1,
+        )
+        schedule_data = list_time_based_tasks(data_dir, user["id"])
+        generated_task = schedule_data["generated_tasks"][0]
+
+        page = self.client.get("/settings?section=activity")
+        self.assertEqual(page.status_code, 200)
+        self.assertIn(b"Activity History", page.data)
+        self.assertIn(b"Read", page.data)
+        self.assertIn(b"Review", page.data)
+        self.assertIn(b'data-confirm-message="Delete this task outcome?', page.data)
+        self.assertIn(b"Scheduled tasks and recurring schedules", page.data)
+        self.assertIn(b"Water plants", page.data)
+        self.assertIn(b"Review pantry", page.data)
+        points_page = self.client.get("/points")
+        self.assertIn(b"Scheduled tasks and recurring schedules", points_page.data)
+        self.assertIn(b"Water plants", points_page.data)
+
+        points_edit = self.client.post(
+            f"/settings/activity/points/{points_entry['entry_id']}/edit",
+            data={"task_name": "Read book", "points": "5", "time_spent_minutes": "10"},
+        )
+        self.assertEqual(points_edit.status_code, 302)
+        self.assertEqual(list_points_entries(data_dir)[0]["task_name"], "Read book")
+
+        outcome_edit = self.client.post(
+            f"/settings/activity/outcomes/{outcome_entry['entry_id']}/edit",
+            data={"task_name": "Review report", "outcome": "completed", "points": "8"},
+        )
+        self.assertEqual(outcome_edit.status_code, 302)
+        self.assertEqual(list_task_outcomes(data_dir)[0]["points"], "8")
+
+        self.assertEqual(
+            self.client.post(
+                f"/settings/activity/points/{points_entry['entry_id']}/delete"
+            ).status_code,
+            302,
+        )
+        self.assertEqual(
+            self.client.post(
+                f"/settings/activity/outcomes/{outcome_entry['entry_id']}/delete"
+            ).status_code,
+            302,
+        )
+        scheduled_task_delete = self.client.post(
+            f"/settings/activity/scheduled-tasks/{scheduled_task['id']}/delete",
+            data={"return_to": "/points"},
+        )
+        self.assertEqual(scheduled_task_delete.status_code, 302)
+        self.assertEqual(scheduled_task_delete.headers["Location"], "/points")
+        self.assertEqual(
+            self.client.post(
+                f"/settings/activity/schedules/{recurring_schedule['id']}/delete"
+            ).status_code,
+            302,
+        )
+        self.assertEqual(
+            list_time_based_tasks(data_dir, user["id"])["generated_tasks"][0]["id"],
+            generated_task["id"],
+        )
+        self.assertEqual(
+            self.client.post(
+                f"/settings/activity/generated-tasks/{generated_task['id']}/delete"
+            ).status_code,
+            302,
+        )
+        self.assertEqual(list_points_entries(data_dir), [])
+        self.assertEqual(list_task_outcomes(data_dir), [])
+        self.assertEqual(list_time_based_tasks(data_dir, user["id"])["scheduled_tasks"], [])
+        self.assertEqual(list_time_based_tasks(data_dir, user["id"])["generated_tasks"], [])
+        self.assertEqual(list_time_based_tasks(data_dir, user["id"])["recurring_schedules"], [])
+
+    def test_time_based_tasks_page_manages_one_time_and_recurring_schedules(self):
+        from datetime import datetime, timedelta
+
+        from codex.services.projects import get_default_project_id
+        from codex.services.task_schedules import list_time_based_tasks
+        from codex.services.users import create_user
+
+        data_dir = self.app.config["DATA_DIR"]
+        user = create_user(data_dir, "Schedule Manager")
+        project_id = get_default_project_id(data_dir, user["id"])
+        page = self.client.get("/time-based-tasks")
+        self.assertEqual(page.status_code, 200)
+        self.assertIn(b"Time-Based Tasks", page.data)
+        self.assertIn(b'href="/time-based-tasks"', page.data)
+
+        first_time = (datetime.now() + timedelta(days=1)).replace(
+            second=0, microsecond=0
+        )
+        response = self.client.post(
+            "/time-based-tasks/add",
+            data={
+                "task_name": "Prepare report",
+                "project_id": project_id,
+                "schedule_action": "once",
+                "schedule_at": first_time.strftime("%Y-%m-%dT%H:%M"),
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(
+            list_time_based_tasks(data_dir, user["id"])["scheduled_tasks"][0][
+                "task_name"
+            ],
+            "Prepare report",
+        )
+        task = list_time_based_tasks(data_dir, user["id"])["scheduled_tasks"][0]
+
+        revised_time = first_time + timedelta(days=2)
+        response = self.client.post(
+            f"/time-based-tasks/one-time/{task['id']}/edit",
+            data={
+                "task_name": "Prepare annual report",
+                "schedule_at": revised_time.strftime("%Y-%m-%dT%H:%M"),
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(
+            list_time_based_tasks(data_dir, user["id"])["scheduled_tasks"][0][
+                "task_name"
+            ],
+            "Prepare annual report",
+        )
+        self.assertEqual(
+            self.client.post(
+                f"/time-based-tasks/one-time/{task['id']}/delete"
+            ).status_code,
+            302,
+        )
+        self.assertEqual(
+            list_time_based_tasks(data_dir, user["id"])["scheduled_tasks"],
+            [],
+        )
+
+        first_run = first_time + timedelta(days=2)
+        response = self.client.post(
+            "/time-based-tasks/add",
+            data={
+                "task_name": "Water plants",
+                "project_id": project_id,
+                "schedule_action": "recurring",
+                "schedule_at": first_run.strftime("%Y-%m-%dT%H:%M"),
+                "recurrence_kind": "weekly",
+                "weekdays": ["1", "4"],
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        schedule = list_time_based_tasks(data_dir, user["id"])[
+            "recurring_schedules"
+        ][0]
+        self.assertEqual(schedule["pattern"]["weekdays"], [1, 4])
+        next_run = first_run + timedelta(days=1)
+        response = self.client.post(
+            f"/time-based-tasks/recurring/{schedule['id']}/edit",
+            data={
+                "task_name": "Water garden",
+                "next_run_at": next_run.strftime("%Y-%m-%dT%H:%M"),
+                "recurrence_kind": "weekly",
+                "weekdays": ["0", "6"],
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        updated_schedule = list_time_based_tasks(data_dir, user["id"])[
+            "recurring_schedules"
+        ][0]
+        self.assertEqual(
+            updated_schedule["task_template"]["task_name"],
+            "Water garden",
+        )
+        self.assertEqual(updated_schedule["pattern"]["weekdays"], [0, 6])
+        self.assertEqual(
+            self.client.post(
+                f"/time-based-tasks/recurring/{schedule['id']}/delete"
+            ).status_code,
+            302,
+        )
+        self.assertEqual(
+            list_time_based_tasks(data_dir, user["id"])["recurring_schedules"],
+            [],
+        )
 
     def test_assets_page_combines_projects_dashboards_and_lists(self):
         response = self.client.get("/assets")
@@ -428,6 +699,8 @@ class AppTestCase(unittest.TestCase):
         self.assertFalse(stopped_store["recurring_schedules"][0]["active"])
 
     def test_one_time_schedule_without_a_time_adds_task_immediately(self):
+        from urllib.parse import urlsplit
+
         from codex.services.projects import get_default_project_id
         from codex.services.todo_lists import get_list
         from codex.services.users import create_user
@@ -447,7 +720,7 @@ class AppTestCase(unittest.TestCase):
         )
 
         self.assertEqual(response.status_code, 302)
-        self.assertEqual(response.headers["Location"], "/lists/all")
+        self.assertEqual(urlsplit(response.headers["Location"]).path, "/lists/all")
         task = get_list(data_dir, user["id"], "all")["tasks"][0]
         self.assertEqual(task["task_name"], "Start report")
         self.assertNotIn("available_at", task)
@@ -540,6 +813,118 @@ class AppTestCase(unittest.TestCase):
         seconds_until_scheduled = store["tasks"][0]["available_at"] - before_submit
         self.assertGreaterEqual(seconds_until_scheduled, 9 * 60)
         self.assertLessEqual(seconds_until_scheduled, 11 * 60)
+
+    def test_task_creation_edit_and_deletion_can_be_undone_from_a_list(self):
+        from urllib.parse import parse_qs, urlsplit
+
+        from codex.services.todo_lists import create_list, get_list
+        from codex.services.users import create_user
+
+        data_dir = self.app.config["DATA_DIR"]
+        user = create_user(data_dir, "Test User")
+        todo_list = create_list(data_dir, user["id"], "House")
+
+        def action_id(response):
+            return parse_qs(urlsplit(response.headers["Location"]).query)["task_undo"][0]
+
+        created = self.client.post(
+            f"/lists/{todo_list['id']}/tasks",
+            data={"task_name": "Wash dishes"},
+        )
+        self.assertEqual(created.status_code, 302)
+        created_page = self.client.get(created.headers["Location"]).get_data(
+            as_text=True
+        )
+        self.assertIn("Task created.", created_page)
+        self.assertIn("task-undo-notice", created_page)
+        task = get_list(data_dir, user["id"], todo_list["id"])["tasks"][0]
+        create_undo = self.client.post(
+            f"/lists/{todo_list['id']}/tasks/undo",
+            data={"undo_action_id": action_id(created)},
+        )
+        self.assertEqual(create_undo.status_code, 302)
+        self.assertEqual(get_list(data_dir, user["id"], todo_list["id"])["tasks"], [])
+
+        self.client.post(
+            f"/lists/{todo_list['id']}/tasks",
+            data={"task_name": "Wash dishes"},
+        )
+        task = get_list(data_dir, user["id"], todo_list["id"])["tasks"][0]
+        edit = self.client.post(
+            f"/lists/{todo_list['id']}/tasks/{task['id']}/details",
+            data={"notes": "Use the blue soap"},
+        )
+        self.assertEqual(edit.status_code, 302)
+        edit_undo = self.client.post(
+            f"/lists/{todo_list['id']}/tasks/undo",
+            data={"undo_action_id": action_id(edit)},
+        )
+        self.assertEqual(edit_undo.status_code, 302)
+        self.assertEqual(
+            get_list(data_dir, user["id"], todo_list["id"])["tasks"][0],
+            task,
+        )
+
+        page = self.client.get(f"/lists/{todo_list['id']}").get_data(as_text=True)
+        self.assertIn('data-confirm-title="Delete task?"', page)
+        deleted = self.client.post(
+            f"/lists/{todo_list['id']}/tasks/{task['id']}/delete",
+        )
+        self.assertEqual(deleted.status_code, 302)
+        self.assertEqual(get_list(data_dir, user["id"], todo_list["id"])["tasks"], [])
+        delete_undo = self.client.post(
+            f"/lists/{todo_list['id']}/tasks/undo",
+            data={"undo_action_id": action_id(deleted)},
+        )
+        self.assertEqual(delete_undo.status_code, 302)
+        self.assertEqual(
+            get_list(data_dir, user["id"], todo_list["id"])["tasks"][0],
+            task,
+        )
+
+    def test_intermediate_task_status_change_can_be_undone(self):
+        from codex.services.todo_lists import create_list, get_list
+        from codex.services.users import create_user
+
+        data_dir = self.app.config["DATA_DIR"]
+        user = create_user(data_dir, "Test User")
+        todo_list = create_list(data_dir, user["id"], "House")
+        self.client.post(
+            f"/lists/{todo_list['id']}/tasks",
+            data={"task_name": "Wash dishes"},
+        )
+        task = get_list(data_dir, user["id"], todo_list["id"])["tasks"][0]
+
+        changed = self.client.post(
+            f"/lists/{todo_list['id']}/tasks/{task['id']}/status",
+            data={"status": "in_progress"},
+            headers={"X-Requested-With": "XMLHttpRequest"},
+        )
+        self.assertEqual(changed.status_code, 200)
+        action_id = changed.json["task_undo_action_id"]
+        self.assertEqual(
+            get_list(data_dir, user["id"], todo_list["id"])["tasks"][0]["status"],
+            "in_progress",
+        )
+        undone = self.client.post(
+            f"/lists/{todo_list['id']}/tasks/undo",
+            data={"undo_action_id": action_id},
+        )
+
+        self.assertEqual(undone.status_code, 302)
+        self.assertEqual(
+            get_list(data_dir, user["id"], todo_list["id"])["tasks"][0]["status"],
+            "na",
+        )
+
+    def test_time_based_tasks_stays_in_profile_dropdown_not_top_bar(self):
+        from codex.services.users import create_user
+
+        create_user(self.app.config["DATA_DIR"], "Test User")
+        page = self.client.get("/time-based-tasks").get_data(as_text=True)
+
+        self.assertNotIn("time-based-tasks-nav", page)
+        self.assertIn('class="profile-menu-link" href="/time-based-tasks"', page)
 
     def test_list_task_routes_support_completion_undo_and_rejection(self):
         from codex.services.completion import finalize_expired_completions
@@ -702,7 +1087,7 @@ class AppTestCase(unittest.TestCase):
             f"/lists/all/tasks/{second['id']}/blinders",
             data={"blinders": "true"},
         )
-        self.assertEqual(toggle.headers["Location"], "/lists/all")
+        self.assertTrue(toggle.headers["Location"].startswith("/lists/all?task_action=edited&task_undo="))
 
         clear = self.client.post("/blinders/clear")
         self.assertEqual(clear.headers["Location"], "/blinders")
@@ -725,7 +1110,11 @@ class AppTestCase(unittest.TestCase):
             f"/lists/all/tasks/{first['id']}/blinders",
             data={"return_to_blinders": "true"},
         )
-        self.assertEqual(uncheck.headers["Location"], "/blinders")
+        self.assertTrue(
+            uncheck.headers["Location"].startswith(
+                "/blinders?task_action=edited&task_undo="
+            )
+        )
         updated_tasks = {
             task["id"]: task
             for task in get_list(self.app.config["DATA_DIR"], user["id"], "all")[
@@ -917,6 +1306,8 @@ class AppTestCase(unittest.TestCase):
         self.assertNotIn('data-task-status="completed"', dropdown_page)
 
     def test_all_tasks_creation_is_canonical_and_lists_apply_their_filter(self):
+        from urllib.parse import urlsplit
+
         from codex.services.todo_lists import create_list, get_list
         from codex.services.users import create_user
 
@@ -936,7 +1327,7 @@ class AppTestCase(unittest.TestCase):
             data={"task_name": "Wash dishes", "list_id": todo_list["id"]},
         )
         self.assertEqual(response.status_code, 302)
-        self.assertEqual(response.headers["Location"], "/lists/all")
+        self.assertEqual(urlsplit(response.headers["Location"]).path, "/lists/all")
         self.assertEqual(
             get_list(
                 self.app.config["DATA_DIR"],
@@ -959,7 +1350,10 @@ class AppTestCase(unittest.TestCase):
             data={"task_name": "Clean kitchen"},
         )
         self.assertEqual(list_response.status_code, 302)
-        self.assertEqual(list_response.headers["Location"], f"/lists/{todo_list['id']}")
+        self.assertEqual(
+            urlsplit(list_response.headers["Location"]).path,
+            f"/lists/{todo_list['id']}",
+        )
         self.assertEqual(
             get_list(
                 self.app.config["DATA_DIR"],

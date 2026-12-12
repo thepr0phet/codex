@@ -1,0 +1,90 @@
+<h2>Scheduled tasks and recurring schedules</h2>
+<p>Review or remove time-based tasks here, or <a href="/time-based-tasks">edit their schedules</a>.</p>
+
+<h3>One-time scheduled tasks</h3>
+{% if activity_scheduled_tasks %}
+<div class="entries-list">
+    {% for task in activity_scheduled_tasks %}
+    <article class="entry-card activity-entry-card" data-task-id="{{ task.id }}">
+        <div class="entry-heading">
+            <div>
+                <h4>{{ task.task_name }}</h4>
+                <p>Appears {{ task.scheduled_label }} · {{ task.status|replace("_", " ")|capitalize }}</p>
+            </div>
+        </div>
+        <form action="/settings/activity/scheduled-tasks/{{ task.id }}/delete" method="post" class="entry-delete">
+            {% if activity_return_to %}<input type="hidden" name="return_to" value="{{ activity_return_to }}">{% endif %}
+            <button
+                type="button"
+                class="text-button"
+                data-confirm-message="Remove this one-time scheduled task?"
+                data-confirm-title="Remove scheduled task?"
+                data-confirm-label="Remove task">
+                Remove
+            </button>
+        </form>
+    </article>
+    {% endfor %}
+</div>
+{% else %}
+<p class="empty-state">No one-time scheduled tasks for this profile.</p>
+{% endif %}
+
+<h3>Recurring task occurrences</h3>
+{% if activity_generated_tasks %}
+<div class="entries-list">
+    {% for task in activity_generated_tasks %}
+    <article class="entry-card activity-entry-card" data-task-id="{{ task.id }}">
+        <div class="entry-heading">
+            <div>
+                <h4>{{ task.task_name }}</h4>
+                <p>Scheduled {{ task.scheduled_label }} · {{ task.status|replace("_", " ")|capitalize }}</p>
+            </div>
+        </div>
+        <form action="/settings/activity/generated-tasks/{{ task.id }}/delete" method="post" class="entry-delete">
+            {% if activity_return_to %}<input type="hidden" name="return_to" value="{{ activity_return_to }}">{% endif %}
+            <button
+                type="button"
+                class="text-button"
+                data-confirm-message="Remove this recurring task occurrence? Its recurring schedule will remain active."
+                data-confirm-title="Remove scheduled occurrence?"
+                data-confirm-label="Remove occurrence">
+                Remove
+            </button>
+        </form>
+    </article>
+    {% endfor %}
+</div>
+{% else %}
+<p class="empty-state">No active recurring task occurrences for this profile.</p>
+{% endif %}
+
+<h3>Recurring schedules</h3>
+{% if activity_recurring_schedules %}
+<div class="entries-list">
+    {% for schedule in activity_recurring_schedules %}
+    <article class="entry-card activity-entry-card" data-schedule-id="{{ schedule.id }}">
+        <div class="entry-heading">
+            <div>
+                <h4>{{ schedule.task_template.task_name }}</h4>
+                <p>{{ schedule.repeat_label }} · Next {{ schedule.next_run_label }}</p>
+                <p>{{ "Active" if schedule.active else "Stopped" }}</p>
+            </div>
+        </div>
+        <form action="/settings/activity/schedules/{{ schedule.id }}/delete" method="post" class="entry-delete">
+            {% if activity_return_to %}<input type="hidden" name="return_to" value="{{ activity_return_to }}">{% endif %}
+            <button
+                type="button"
+                class="text-button"
+                data-confirm-message="Remove this recurring schedule? Tasks it already generated will remain."
+                data-confirm-title="Remove recurring schedule?"
+                data-confirm-label="Remove schedule">
+                Remove
+            </button>
+        </form>
+    </article>
+    {% endfor %}
+</div>
+{% else %}
+<p class="empty-state">No recurring schedules for this profile.</p>
+{% endif %}

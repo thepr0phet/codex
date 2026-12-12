@@ -145,6 +145,10 @@
                 {% else %}
                 <p class="empty-state">No points logged yet.</p>
                 {% endif %}
+                {% if user_id %}
+                {% set activity_return_to = "/points" %}
+                {% include "_activity_schedules.html" %}
+                {% endif %}
             </details>
         </section>
     </main>

@@ -3,6 +3,7 @@
 from datetime import datetime
 from typing import Any
 from urllib.parse import urlsplit
+from uuid import uuid4
 
 from flask import Blueprint, abort, jsonify, redirect, render_template, request
 
@@ -27,6 +28,7 @@ from codex.services.projects import (
 from codex.services.todo_lists import (
     ALL_TASKS_ID,
     TaskNotFoundError,
+    TaskUndoNotFoundError,
     TodoListError,
     TodoListNotFoundError,
     _normalize_attributes,
@@ -42,17 +44,24 @@ from codex.services.todo_lists import (
     list_tasks,
     list_tasks_across_users,
     rename_list,
+    remove_task,
     update_list_document,
     update_task,
+    undo_task_change,
     undo_clear_blinders,
 )
 from codex.services.task_schedules import (
     TaskScheduleError,
     create_recurring_task_schedule,
     find_recurring_schedule_owner,
+    list_time_based_tasks,
     normalize_recurrence_pattern,
     parse_schedule_at,
     stop_recurring_task_schedule,
+    remove_one_time_scheduled_task,
+    remove_recurring_task_schedule,
+    update_one_time_scheduled_task,
+    update_recurring_task_schedule,
 )
 from codex.services.natural_schedule import parse_natural_task_schedule
 from codex.services.users import list_users
@@ -625,7 +634,7 @@ def _create_task_for_list(
     interval_days: str = "1",
     weekdays: list[str] | None = None,
     day_of_month: str = "1",
-) -> str:
+) -> tuple[str, str | None]:
     natural_schedule = parse_natural_task_schedule(task_name)
     if natural_schedule:
         task_name = natural_schedule["task_name"]
@@ -666,22 +675,40 @@ def _create_task_for_list(
         "preset_id": suggested_preset["id"] if suggested_preset else "",
     }
     if not schedule_action:
-        add_task(data_dir, user_id, list_id, task_name, **task_options)
-        return ""
+        undo_action_id = str(uuid4())
+        add_task(
+            data_dir,
+            user_id,
+            list_id,
+            task_name,
+            undo_action_id=undo_action_id,
+            **task_options,
+        )
+        return "", undo_action_id
     if schedule_action == "once" and not schedule_at:
-        add_task(data_dir, user_id, list_id, task_name, **task_options)
-        return ""
+        undo_action_id = str(uuid4())
+        add_task(
+            data_dir,
+            user_id,
+            list_id,
+            task_name,
+            undo_action_id=undo_action_id,
+            **task_options,
+        )
+        return "", undo_action_id
     scheduled_at = parse_schedule_at(schedule_at)
     if schedule_action == "once":
+        undo_action_id = str(uuid4())
         add_task(
             data_dir,
             user_id,
             list_id,
             task_name,
             available_at=scheduled_at,
+            undo_action_id=undo_action_id,
             **task_options,
         )
-        return "once"
+        return "once", undo_action_id
     if schedule_action != "recurring":
         raise TaskScheduleError("Choose whether this task should appear once or repeat")
     pattern = normalize_recurrence_pattern(
@@ -700,7 +727,7 @@ def _create_task_for_list(
         pattern=pattern,
         **task_options,
     )
-    return "recurring"
+    return "recurring", None
 
 
 def _natural_schedule_preview(match: dict[str, Any]) -> str:
@@ -740,11 +767,226 @@ def preview_task_schedule():
     return jsonify({"matched": True, "message": _natural_schedule_preview(match)})
 
 
-def _scheduled_task_redirect(location: str, action: str) -> str:
-    if action not in {"once", "recurring"}:
+def _task_action_redirect(
+    location: str,
+    schedule_action: str,
+    undo_action_id: str | None,
+) -> str:
+    query: list[str] = []
+    if schedule_action in {"once", "recurring"}:
+        query.append(f"scheduled={schedule_action}")
+    if undo_action_id:
+        query.extend(
+            [
+                "task_action=created",
+                f"task_undo={undo_action_id}",
+            ]
+        )
+    if not query:
         return location
     separator = "&" if "?" in location else "?"
-    return f"{location}{separator}scheduled={action}"
+    return f"{location}{separator}{'&'.join(query)}"
+
+
+def _task_undo_redirect(location: str, action_id: str, action: str) -> str:
+    separator = "&" if "?" in location else "?"
+    return f"{location}{separator}task_action={action}&task_undo={action_id}"
+
+
+def _render_time_based_tasks(error: str | None = None, status: int = 200):
+    data_dir, user_id = _context()
+    success_messages = {
+        "one-time-added": "One-time task scheduled.",
+        "one-time-updated": "Scheduled task updated.",
+        "one-time-deleted": "Scheduled task removed.",
+        "recurring-added": "Recurring task schedule added.",
+        "recurring-updated": "Recurring task schedule updated.",
+        "recurring-deleted": (
+            "Recurring schedule removed. Previously generated tasks were kept."
+        ),
+    }
+    schedule_data = (
+        list_time_based_tasks(data_dir, user_id)
+        if user_id is not None
+        else {
+            "scheduled_tasks": [],
+            "generated_tasks": [],
+            "recurring_schedules": [],
+        }
+    )
+    scheduled_tasks = [
+        {
+            **task,
+            "schedule_label": datetime.fromtimestamp(task["available_at"]).strftime(
+                "%Y-%m-%d %H:%M"
+            ),
+            "schedule_input": datetime.fromtimestamp(task["available_at"]).strftime(
+                "%Y-%m-%dT%H:%M"
+            ),
+            "is_upcoming": task["available_at"] > datetime.now().timestamp(),
+        }
+        for task in schedule_data["scheduled_tasks"]
+    ]
+    active_schedule_ids = {
+        schedule["id"]
+        for schedule in schedule_data["recurring_schedules"]
+        if schedule["active"]
+    }
+    generated_tasks = [
+        {
+            **task,
+            "recurring_schedule_active": (
+                task["recurring_schedule_id"] in active_schedule_ids
+            ),
+            "scheduled_at_label": (
+                datetime.fromtimestamp(task["available_at"]).strftime("%Y-%m-%d %H:%M")
+                if "available_at" in task
+                else "Scheduled time unavailable"
+            ),
+        }
+        for task in schedule_data["generated_tasks"]
+    ]
+    recurring_schedules = [
+        {
+            **schedule,
+            "next_run_label": datetime.fromtimestamp(schedule["next_run_at"]).strftime(
+                "%Y-%m-%d %H:%M"
+            ),
+            "next_run_input": datetime.fromtimestamp(schedule["next_run_at"]).strftime(
+                "%Y-%m-%dT%H:%M"
+            ),
+            "pattern_description": _recurrence_description(schedule["pattern"]),
+        }
+        for schedule in schedule_data["recurring_schedules"]
+    ]
+    return render_template(
+        "time_based_tasks.html",
+        active_user_id=user_id,
+        projects=list_projects(data_dir, user_id) if user_id else [],
+        default_project_id=get_default_project_id(data_dir, user_id) if user_id else "",
+        scheduled_tasks=scheduled_tasks,
+        generated_tasks=generated_tasks,
+        recurring_schedules=recurring_schedules,
+        error=error,
+        success=success_messages.get(request.args.get("success")),
+    ), status
+
+
+def _recurrence_description(pattern: dict[str, Any]) -> str:
+    kind = pattern["kind"]
+    if kind == "interval":
+        return f"Every {pattern['interval_days']} day(s) at {pattern['time']}"
+    if kind == "daily":
+        return f"Every day at {pattern['time']}"
+    if kind == "weekly":
+        day_names = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
+        selected = ", ".join(day_names[day] for day in pattern["weekdays"])
+        return f"Weekly on {selected} at {pattern['time']}"
+    return f"Monthly on day {pattern['day_of_month']} at {pattern['time']}"
+
+
+@lists_bp.get("/time-based-tasks")
+def time_based_tasks_page():
+    return _render_time_based_tasks()
+
+
+@lists_bp.post("/time-based-tasks/add")
+def add_time_based_task():
+    data_dir, user_id = _context()
+    if user_id is None:
+        abort(400, "Create a user before adding a time-based task")
+    try:
+        action = request.form.get("schedule_action", "")
+        if action not in {"once", "recurring"}:
+            raise TaskScheduleError("Choose whether the task should occur once or repeat")
+        _create_task_for_list(
+            data_dir,
+            user_id,
+            ALL_TASKS_ID,
+            request.form.get("task_name", ""),
+            project_id=request.form.get("project_id", ""),
+            schedule_action=action,
+            schedule_at=request.form.get("schedule_at", ""),
+            recurrence_kind=request.form.get("recurrence_kind", "interval"),
+            interval_days=request.form.get("interval_days", "1"),
+            weekdays=request.form.getlist("weekdays"),
+            day_of_month=request.form.get("day_of_month", "1"),
+        )
+    except (TodoListError, TaskScheduleError) as error:
+        return _render_time_based_tasks(str(error), 400)
+    return redirect(
+        "/time-based-tasks?success="
+        + ("recurring-added" if action == "recurring" else "one-time-added")
+    )
+
+
+@lists_bp.post("/time-based-tasks/one-time/<task_id>/edit")
+def edit_one_time_task(task_id: str):
+    data_dir, user_id = _context()
+    if user_id is None:
+        abort(400, "No active user")
+    try:
+        update_one_time_scheduled_task(
+            data_dir,
+            user_id,
+            task_id,
+            task_name=request.form.get("task_name", ""),
+            available_at=parse_schedule_at(request.form.get("schedule_at", "")),
+        )
+    except (TaskNotFoundError, TodoListError, TaskScheduleError) as error:
+        return _render_time_based_tasks(str(error), 400)
+    return redirect("/time-based-tasks?success=one-time-updated")
+
+
+@lists_bp.post("/time-based-tasks/one-time/<task_id>/delete")
+def delete_one_time_task(task_id: str):
+    data_dir, user_id = _context()
+    if user_id is None:
+        abort(400, "No active user")
+    try:
+        remove_one_time_scheduled_task(data_dir, user_id, task_id)
+    except (TaskNotFoundError, TodoListError, TaskScheduleError) as error:
+        return _render_time_based_tasks(str(error), 400)
+    return redirect("/time-based-tasks?success=one-time-deleted")
+
+
+@lists_bp.post("/time-based-tasks/recurring/<schedule_id>/edit")
+def edit_recurring_task(schedule_id: str):
+    data_dir, user_id = _context()
+    if user_id is None:
+        abort(400, "No active user")
+    try:
+        next_run_at = parse_schedule_at(request.form.get("next_run_at", ""))
+        pattern = normalize_recurrence_pattern(
+            request.form.get("recurrence_kind", ""),
+            start_at=next_run_at,
+            interval_days=request.form.get("interval_days", "1"),
+            weekdays=request.form.getlist("weekdays"),
+            day_of_month=request.form.get("day_of_month", "1"),
+        )
+        update_recurring_task_schedule(
+            data_dir,
+            user_id,
+            schedule_id,
+            task_name=request.form.get("task_name", ""),
+            next_run_at=next_run_at,
+            pattern=pattern,
+        )
+    except (TodoListError, TaskScheduleError) as error:
+        return _render_time_based_tasks(str(error), 400)
+    return redirect("/time-based-tasks?success=recurring-updated")
+
+
+@lists_bp.post("/time-based-tasks/recurring/<schedule_id>/delete")
+def delete_recurring_task(schedule_id: str):
+    data_dir, user_id = _context()
+    if user_id is None:
+        abort(400, "No active user")
+    try:
+        remove_recurring_task_schedule(data_dir, user_id, schedule_id)
+    except (TodoListError, TaskScheduleError) as error:
+        return _render_time_based_tasks(str(error), 400)
+    return redirect("/time-based-tasks?success=recurring-deleted")
 
 
 @lists_bp.post("/lists/all/tasks")
@@ -753,7 +995,7 @@ def create_task_from_all_tasks():
     if user_id is None:
         abort(400, "Create a user before adding a task")
     try:
-        scheduled_action = _create_task_for_list(
+        scheduled_action, undo_action_id = _create_task_for_list(
             data_dir,
             user_id,
             ALL_TASKS_ID,
@@ -790,7 +1032,7 @@ def create_task_from_all_tasks():
         else "/lists/all"
     )
     return redirect(
-        _scheduled_task_redirect(location, scheduled_action)
+        _task_action_redirect(location, scheduled_action, undo_action_id)
     )
 
 
@@ -800,7 +1042,7 @@ def create_task_route(list_id: str):
     if user_id is None:
         abort(400, "Create a user before adding a task")
     try:
-        scheduled_action = _create_task_for_list(
+        scheduled_action, undo_action_id = _create_task_for_list(
             data_dir,
             user_id,
             list_id,
@@ -834,7 +1076,7 @@ def create_task_route(list_id: str):
     else:
         location = f"/lists/{list_id}"
     return redirect(
-        _scheduled_task_redirect(location, scheduled_action)
+        _task_action_redirect(location, scheduled_action, undo_action_id)
     )
 
 
@@ -882,16 +1124,35 @@ def update_task_status_route(list_id: str, task_id: str):
             filter_project_id=request.form.get("return_project_id", "").strip(),
         ):
             abort(400, "Task Status is disabled for this list or Project")
-        undo_window_seconds = get_instance_settings(data_dir)["undo_window_seconds"]
-        result = set_task_status(
-            data_dir,
-            task_owner_id,
-            ALL_TASKS_ID,
-            task_id,
-            request.form.get("status_button") or request.form.get("status", ""),
-            variant_id=request.form.get("variant_id", ""),
-            undo_window_seconds=undo_window_seconds,
-        )
+        requested_status = (
+            request.form.get("status_button") or request.form.get("status", "")
+        ).strip().lower()
+        if requested_status not in {"completed", "rejected"}:
+            undo_action_id = (
+                str(uuid4()) if requested_status != task.get("status") else None
+            )
+            result = update_task(
+                data_dir,
+                task_owner_id,
+                ALL_TASKS_ID,
+                task_id,
+                undo_action_id=undo_action_id,
+                status=requested_status,
+            )
+            result["pending_completion"] = None
+            result["pending_action"] = None
+            result["task_undo_action_id"] = undo_action_id
+        else:
+            undo_window_seconds = get_instance_settings(data_dir)["undo_window_seconds"]
+            result = set_task_status(
+                data_dir,
+                task_owner_id,
+                ALL_TASKS_ID,
+                task_id,
+                requested_status,
+                variant_id=request.form.get("variant_id", ""),
+                undo_window_seconds=undo_window_seconds,
+            )
     except (TodoListNotFoundError, TaskNotFoundError) as error:
         abort(404, str(error))
     except (CompletionError, TodoListError) as error:
@@ -901,6 +1162,7 @@ def update_task_status_route(list_id: str, task_id: str):
             pending_action=result.get("pending_action"),
             pending_completion=result.get("pending_completion"),
             status=result["status"],
+            task_undo_action_id=result.get("task_undo_action_id"),
         )
     if list_id == ALL_TASKS_ID:
         return redirect(
@@ -929,6 +1191,7 @@ def _update_task_scoped_feature(
         abort(400, f"{disabled_label} is disabled")
     return_project_id = request.form.get("return_project_id", "").strip()
     return_to_blinders = request.form.get("return_to_blinders") == "true"
+    undo_action_id = str(uuid4())
     try:
         task_owner_id, task = _task_from_shared_view(
             data_dir,
@@ -951,21 +1214,21 @@ def _update_task_scoped_feature(
             task_owner_id,
             ALL_TASKS_ID,
             task_id,
+            undo_action_id=undo_action_id,
             **changes,
         )
     except (TodoListNotFoundError, TaskNotFoundError) as error:
         abort(404, str(error))
     except TodoListError as error:
         abort(400, str(error))
-    if list_id == ALL_TASKS_ID:
-        return redirect(
-            _all_tasks_return_location(
-                data_dir,
-                user_id,
-                return_project_id,
-            )
-        )
-    return redirect(f"/lists/{list_id}")
+    location = (
+        _all_tasks_return_location(data_dir, user_id, return_project_id)
+        if list_id == ALL_TASKS_ID
+        else f"/lists/{list_id}"
+    )
+    if return_to_blinders:
+        location = "/blinders"
+    return redirect(_task_undo_redirect(location, undo_action_id, "edited"))
 
 
 @lists_bp.post("/lists/<list_id>/tasks/<task_id>/blinders")
@@ -1377,6 +1640,7 @@ def update_task_mapping_route(list_id: str, task_id: str):
         ):
             abort(400, "Selected preset does not exist")
         changes = {"preset_id": preset_id}
+    undo_action_id = str(uuid4())
     try:
         task_owner_id, _ = _task_from_shared_view(
             data_dir,
@@ -1389,21 +1653,25 @@ def update_task_mapping_route(list_id: str, task_id: str):
             task_owner_id,
             ALL_TASKS_ID,
             task_id,
+            undo_action_id=undo_action_id,
             **changes,
         )
     except (TodoListNotFoundError, TaskNotFoundError) as error:
         abort(404, str(error))
     except TodoListError as error:
         abort(400, str(error))
-    if list_id == ALL_TASKS_ID:
-        return redirect(
-            _all_tasks_return_location(
-                data_dir,
-                user_id,
-                request.form.get("return_project_id", "").strip(),
-            )
+    location = (
+        _all_tasks_return_location(
+            data_dir,
+            user_id,
+            request.form.get("return_project_id", "").strip(),
         )
-    return redirect(f"/lists/{list_id}")
+        if list_id == ALL_TASKS_ID
+        else f"/lists/{list_id}"
+    )
+    if request.form.get("return_to_blinders") == "true":
+        location = "/blinders"
+    return redirect(_task_undo_redirect(location, undo_action_id, "edited"))
 
 
 @lists_bp.post("/lists/<list_id>/tasks/<task_id>/details")
@@ -1435,6 +1703,7 @@ def update_task_details_route(list_id: str, task_id: str):
         changes["project_id"] = request.form.get("project_id", "")
     if not changes:
         abort(400, "No task details were provided")
+    undo_action_id = str(uuid4())
     try:
         task_owner_id, _ = _task_from_shared_view(
             data_dir,
@@ -1447,21 +1716,103 @@ def update_task_details_route(list_id: str, task_id: str):
             task_owner_id,
             ALL_TASKS_ID,
             task_id,
+            undo_action_id=undo_action_id,
             **changes,
         )
     except (TodoListNotFoundError, TaskNotFoundError) as error:
         abort(404, str(error))
     except TodoListError as error:
         abort(400, str(error))
-    if request.form.get("from_all_tasks") == "true":
-        return redirect(
-            _all_tasks_return_location(
-                data_dir,
-                user_id,
-                request.form.get("return_project_id", "").strip(),
-            )
+    location = (
+        _all_tasks_return_location(
+            data_dir,
+            user_id,
+            request.form.get("return_project_id", "").strip(),
         )
-    return redirect(f"/lists/{list_id}")
+        if request.form.get("from_all_tasks") == "true"
+        else f"/lists/{list_id}"
+    )
+    if request.form.get("return_to_blinders") == "true":
+        location = "/blinders"
+    return redirect(_task_undo_redirect(location, undo_action_id, "edited"))
+
+
+@lists_bp.post("/lists/<list_id>/tasks/<task_id>/delete")
+def delete_task_route(list_id: str, task_id: str):
+    data_dir, user_id = _context()
+    if user_id is None:
+        abort(400, "No active user")
+    undo_action_id = str(uuid4())
+    return_project_id = request.form.get("return_project_id", "").strip()
+    try:
+        task_owner_id, _ = _task_from_shared_view(
+            data_dir,
+            user_id,
+            list_id,
+            task_id,
+        )
+        remove_task(
+            data_dir,
+            task_owner_id,
+            ALL_TASKS_ID,
+            task_id,
+            undo_action_id=undo_action_id,
+        )
+    except (TodoListNotFoundError, TaskNotFoundError) as error:
+        abort(404, str(error))
+    except TodoListError as error:
+        abort(400, str(error))
+    location = (
+        _all_tasks_return_location(data_dir, user_id, return_project_id)
+        if list_id == ALL_TASKS_ID
+        else f"/lists/{list_id}"
+    )
+    if request.form.get("return_to_blinders") == "true":
+        location = "/blinders"
+    return redirect(_task_undo_redirect(location, undo_action_id, "deleted"))
+
+
+@lists_bp.post("/lists/<list_id>/tasks/undo")
+def undo_task_change_route(list_id: str):
+    data_dir, user_id = _context()
+    if user_id is None:
+        abort(400, "No active user")
+    action_id = request.form.get("undo_action_id", "")
+    try:
+        view = get_list_across_users(data_dir, user_id, list_id)
+    except TodoListNotFoundError as error:
+        abort(404, str(error))
+    except TodoListError as error:
+        abort(400, str(error))
+
+    selected_user_ids = set(view.get("task_user_ids", [user_id]))
+    filter_task_users = view.get("task_user_filter_enabled", True)
+    candidate_user_ids = [
+        profile["id"]
+        for profile in list_users(data_dir)
+        if not filter_task_users or profile["id"] in selected_user_ids
+    ]
+    undo_result = None
+    for task_owner_id in candidate_user_ids:
+        try:
+            undo_result = undo_task_change(data_dir, task_owner_id, action_id)
+            break
+        except TaskUndoNotFoundError:
+            continue
+        except TodoListError as error:
+            abort(400, str(error))
+    if undo_result is None:
+        abort(404, "No matching task change is available to undo")
+
+    return_project_id = request.form.get("return_project_id", "").strip()
+    location = (
+        _all_tasks_return_location(data_dir, user_id, return_project_id)
+        if list_id == ALL_TASKS_ID
+        else f"/lists/{list_id}"
+    )
+    if request.form.get("return_to_blinders") == "true":
+        location = "/blinders"
+    return redirect(location)
 
 
 @lists_bp.post("/lists/<list_id>/tasks/<task_id>/undo")

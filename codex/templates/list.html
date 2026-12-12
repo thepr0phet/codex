@@ -44,7 +44,33 @@
                 {% endif %}
             </div>
         </div>
-        {% if request.args.get("scheduled") == "once" %}
+        {% if request.args.get("task_undo") and request.args.get("task_action") in ["created", "edited", "deleted"] %}
+        <div class="notice success task-undo-notice" role="status">
+            <span>
+                {% if request.args.get("task_action") == "created" %}
+                {% if request.args.get("scheduled") == "once" %}
+                Task scheduled. It will appear in its task views at the selected time.
+                {% else %}
+                Task created.
+                {% endif %}
+                {% elif request.args.get("task_action") == "edited" %}
+                Task updated.
+                {% else %}
+                Task deleted.
+                {% endif %}
+            </span>
+            <form action="/lists/{{ list_id }}/tasks/undo" method="post">
+                <input type="hidden" name="undo_action_id" value="{{ request.args.get('task_undo') }}">
+                {% if is_project_view %}
+                <input type="hidden" name="return_project_id" value="{{ selected_project_id }}">
+                {% endif %}
+                {% if is_blinders_view %}
+                <input type="hidden" name="return_to_blinders" value="true">
+                {% endif %}
+                <button type="submit" class="secondary-button">Undo</button>
+            </form>
+        </div>
+        {% elif request.args.get("scheduled") == "once" %}
         <p class="notice success" role="status">Task scheduled. It will appear in its task views at the selected time.</p>
         {% elif request.args.get("scheduled") == "recurring" %}
         <p class="notice success" role="status">Recurring task schedule saved.</p>
@@ -387,6 +413,22 @@
                                 {{ "Disable task mapping" if task.mapping_enabled is not sameas false else "Enable task mapping" }}
                             </button>
                         </form>
+                        <form action="/lists/{{ task.list_id or list_id }}/tasks/{{ task.id }}/delete" method="post">
+                            {% if is_project_view %}
+                            <input type="hidden" name="return_project_id" value="{{ selected_project_id }}">
+                            {% endif %}
+                            {% if is_blinders_view %}
+                            <input type="hidden" name="return_to_blinders" value="true">
+                            {% endif %}
+                            <button
+                                type="button"
+                                class="text-button danger-button"
+                                data-confirm-message="Delete this task? You can undo this from the list."
+                                data-confirm-title="Delete task?"
+                                data-confirm-label="Delete task">
+                                Delete task
+                            </button>
+                        </form>
                     </div>
                 </details>
                 {% if task.notes_enabled or task.link_enabled %}
@@ -679,6 +721,7 @@
         }
 
         function showTaskRequestNotice(message) {
+            if (document.querySelector(".task-undo-notice")) return;
             let notice = document.querySelector("main.page-shell > .notice.success");
             if (!notice) {
                 notice = document.createElement("p");
@@ -687,6 +730,56 @@
                 document.querySelector(".page-heading").insertAdjacentElement("afterend", notice);
             }
             notice.textContent = message;
+        }
+
+        function showTaskUndoNotice(actionId, statusForm) {
+            document.querySelector(".task-undo-notice")?.remove();
+            const undoUrl = new URL(statusForm.action, window.location.origin);
+            undoUrl.pathname = undoUrl.pathname.replace(
+                /\/tasks\/[^/]+\/status$/,
+                "/tasks/undo"
+            );
+            const notice = document.createElement("div");
+            notice.className = "notice success task-undo-notice";
+            notice.setAttribute("role", "status");
+            const message = document.createElement("span");
+            message.textContent = "Task status updated.";
+            const form = document.createElement("form");
+            form.method = "post";
+            form.action = undoUrl.pathname + undoUrl.search;
+            const hidden = document.createElement("input");
+            hidden.type = "hidden";
+            hidden.name = "undo_action_id";
+            hidden.value = actionId;
+            form.append(hidden);
+            ["return_project_id", "return_to_blinders"].forEach((name) => {
+                const value = new FormData(statusForm).get(name);
+                if (typeof value !== "string" || !value) return;
+                const input = document.createElement("input");
+                input.type = "hidden";
+                input.name = name;
+                input.value = value;
+                form.append(input);
+            });
+            const button = document.createElement("button");
+            button.type = "submit";
+            button.className = "secondary-button";
+            button.textContent = "Undo";
+            form.append(button);
+            notice.append(message, form);
+            document.querySelector("main.page-shell").prepend(notice);
+            const pageUrl = new URL(window.location.href);
+            pageUrl.searchParams.set("task_action", "edited");
+            pageUrl.searchParams.set("task_undo", actionId);
+            window.history.replaceState(null, "", pageUrl);
+        }
+
+        function clearTaskUndoNotice() {
+            document.querySelector(".task-undo-notice")?.remove();
+            const pageUrl = new URL(window.location.href);
+            pageUrl.searchParams.delete("task_action");
+            pageUrl.searchParams.delete("task_undo");
+            window.history.replaceState(null, "", pageUrl);
         }
 
         function restoreTaskStatus(form) {
@@ -973,9 +1066,14 @@
                     const errorBody = await response.text();
                     throw new Error(errorBody || `Task status request failed (${response.status}).`);
                 }
-                await response.json();
+                const result = await response.json();
                 await audioReady;
                 await refreshTaskListInPlace();
+                if (result.task_undo_action_id) {
+                    showTaskUndoNotice(result.task_undo_action_id, form);
+                } else if (result.pending_action) {
+                    clearTaskUndoNotice();
+                }
             } catch (error) {
                 restoreTaskStatus(form);
                 showTaskRequestError(error.message || "Could not save this task status.");

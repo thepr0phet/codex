@@ -429,9 +429,11 @@ class ProjectTestCase(unittest.TestCase):
 
         self.assertEqual(migrated["id"], task["id"])
         self.assertEqual(migrated["project_id"], get_default_project_id(self.data_dir, self.user["id"]))
-        self.assertEqual(read_json(task_store)["schema_version"], 5)
+        self.assertEqual(read_json(task_store)["schema_version"], 6)
 
     def test_assets_and_project_task_routes_support_project_creation_and_assignment(self):
+        from urllib.parse import parse_qs, urlsplit
+
         app = create_app({"DATA_DIR": str(self.data_dir)})
         client = app.test_client()
         response = client.post("/projects", data={"name": "Work"})
@@ -451,10 +453,12 @@ class ProjectTestCase(unittest.TestCase):
                 "return_project_id": project["id"],
             },
         )
-        self.assertEqual(
-            task_response.headers["Location"],
-            f"/lists/all?project_id={project['id']}",
-        )
+        task_location = urlsplit(task_response.headers["Location"])
+        task_query = parse_qs(task_location.query)
+        self.assertEqual(task_location.path, "/lists/all")
+        self.assertEqual(task_query["project_id"], [project["id"]])
+        self.assertEqual(task_query["task_action"], ["created"])
+        self.assertIn("task_undo", task_query)
 
         page = client.get(task_response.headers["Location"]).get_data(as_text=True)
         self.assertIn("Prepare report", page)

@@ -31,6 +31,7 @@
             <div class="settings-sidebar-group">
                 <p class="settings-sidebar-label">Points &amp; Tracker</p>
                 <a class="settings-sidebar-link" href="/settings?section=presets" {% if active_section == "presets" %}aria-current="page"{% endif %}>Task Types</a>
+                <a class="settings-sidebar-link" href="/settings?section=activity" {% if active_section == "activity" %}aria-current="page"{% endif %}>Activity History</a>
                 <a class="settings-sidebar-link" href="/settings?section=matching" {% if active_section == "matching" %}aria-current="page"{% endif %}>Matching &amp; Completion</a>
                 <a class="settings-sidebar-link" href="/settings?section=sanity-check" {% if active_section == "sanity-check" %}aria-current="page"{% endif %}>Sanity Check</a>
                 <a class="settings-sidebar-link" href="/settings?section=point-balances" {% if active_section == "point-balances" %}aria-current="page"{% endif %}>Point Balances</a>
@@ -42,6 +43,7 @@
                 <p class="settings-sidebar-label">System</p>
                 <a class="settings-sidebar-link" href="/settings?section=access" {% if active_section == "access" %}aria-current="page"{% endif %}>Access &amp; Network</a>
                 <a class="settings-sidebar-link" href="/settings?section=backups" {% if active_section == "backups" %}aria-current="page"{% endif %}>Backups &amp; Data</a>
+                <a class="settings-sidebar-link" href="/settings?section=updates" {% if active_section == "updates" %}aria-current="page"{% endif %}>Updates</a>
             </div>
         </aside>
 
@@ -688,6 +690,106 @@
                 </section>
             </section>
 
+            {% elif active_section == "activity" %}
+            <div class="settings-heading">
+                <p class="eyebrow">Points &amp; Tracker</p>
+                <h1>Activity History</h1>
+            </div>
+
+            {% if not has_active_user %}
+            <section class="settings-card">
+                <p class="empty-state">Create or select a user profile in General &amp; Profiles to manage its activity.</p>
+            </section>
+            {% else %}
+            <section class="settings-card activity-history-section">
+                <p>Edit or remove a mistaken entry. Changes are recorded in the activity logs, and dashboards use the latest version.</p>
+                <h2>Logged points</h2>
+                {% if activity_points_entries %}
+                <div class="entries-list">
+                    {% for entry in activity_points_entries %}
+                    <article class="entry-card activity-entry-card" data-entry-id="{{ entry.entry_id }}">
+                        <div class="entry-heading">
+                            <div>
+                                <h3>{{ entry.task_name }}</h3>
+                                <p>{{ entry.timestamp_et }}{% if entry.time_spent_minutes %} · {{ entry.time_spent_minutes }} min{% endif %}</p>
+                            </div>
+                            <strong>{{ entry.points }} pts</strong>
+                        </div>
+                        {% if entry.variant %}<p class="entry-variant">{{ entry.variant }}</p>{% endif %}
+                        <details class="entry-edit">
+                            <summary>Edit entry</summary>
+                            <form action="/settings/activity/points/{{ entry.entry_id }}/edit" method="post">
+                                <label>Task name<input name="task_name" value="{{ entry.task_name }}" required maxlength="200"></label>
+                                <label>Points<input type="number" name="points" min="0" step="0.25" value="{{ entry.points }}" required></label>
+                                <label>Minutes<input type="number" name="time_spent_minutes" min="0" step="0.25" value="{{ entry.time_spent_minutes }}"></label>
+                                <button type="submit" class="secondary-button">Save changes</button>
+                            </form>
+                        </details>
+                        <form action="/settings/activity/points/{{ entry.entry_id }}/delete" method="post" class="entry-delete">
+                            <button
+                                type="button"
+                                class="text-button"
+                                data-confirm-message="Delete this points entry? This will remove it from dashboard totals."
+                                data-confirm-title="Delete this activity?"
+                                data-confirm-label="Delete entry">
+                                Delete
+                            </button>
+                        </form>
+                    </article>
+                    {% endfor %}
+                </div>
+                {% else %}
+                <p class="empty-state">No logged points for this profile.</p>
+                {% endif %}
+
+                <h2>Completed and rejected tasks</h2>
+                {% if activity_task_outcomes %}
+                <div class="entries-list">
+                    {% for entry in activity_task_outcomes %}
+                    <article class="entry-card activity-entry-card" data-entry-id="{{ entry.entry_id }}">
+                        <div class="entry-heading">
+                            <div>
+                                <h3>{{ entry.task_name }}</h3>
+                                <p>{{ entry.timestamp_et }} · {{ entry.outcome|capitalize }}</p>
+                            </div>
+                            <strong>{{ entry.points }} pts</strong>
+                        </div>
+                        <details class="entry-edit">
+                            <summary>Edit entry</summary>
+                            <form action="/settings/activity/outcomes/{{ entry.entry_id }}/edit" method="post">
+                                <label>Task name<input name="task_name" value="{{ entry.task_name }}" required maxlength="200"></label>
+                                <label>Outcome
+                                    <select name="outcome">
+                                        <option value="completed" {% if entry.outcome == "completed" %}selected{% endif %}>Completed</option>
+                                        <option value="rejected" {% if entry.outcome == "rejected" %}selected{% endif %}>Rejected</option>
+                                    </select>
+                                </label>
+                                <label>Points<input type="number" name="points" min="0" step="0.25" value="{{ entry.points }}" required></label>
+                                <button type="submit" class="secondary-button">Save changes</button>
+                            </form>
+                        </details>
+                        <form action="/settings/activity/outcomes/{{ entry.entry_id }}/delete" method="post" class="entry-delete">
+                            <button
+                                type="button"
+                                class="text-button"
+                                data-confirm-message="Delete this task outcome? This will remove it from dashboard totals."
+                                data-confirm-title="Delete this activity?"
+                                data-confirm-label="Delete entry">
+                                Delete
+                            </button>
+                        </form>
+                    </article>
+                    {% endfor %}
+                </div>
+                {% else %}
+                <p class="empty-state">No completed or rejected tasks for this profile.</p>
+                {% endif %}
+
+                {% set activity_return_to = "" %}
+                {% include "_activity_schedules.html" %}
+            </section>
+            {% endif %}
+
             {% elif active_section == "matching" %}
             <div class="settings-heading">
                 <p class="eyebrow">Points &amp; Tracker</p>
@@ -935,6 +1037,37 @@
                         Restore and replace data
                     </button>
                 </form>
+            </section>
+
+            {% elif active_section == "updates" %}
+            <div class="settings-heading">
+                <p class="eyebrow">System</p>
+                <h1>Updates</h1>
+            </div>
+
+            <section class="settings-card">
+                <h3>GitHub updates</h3>
+                {% if update_supported %}
+                <p>Checks the CODEX GitHub main branch. Installing is allowed only from a clean checkout and creates and verifies a data backup first. Restart the script-mode app after installing.</p>
+                <div class="backup-actions">
+                    <form action="/settings/updates/check" method="post">
+                        <button type="submit" class="secondary-button">Check for updates</button>
+                    </form>
+                    <form action="/settings/updates/apply" method="post">
+                        <button
+                            type="submit"
+                            class="primary-button"
+                            data-confirm-message="This updates CODEX code after creating and verifying a backup of instance data. Continue?"
+                            data-confirm-title="Install CODEX update?"
+                            data-confirm-label="Back up and update">
+                            Back up and install update
+                        </button>
+                    </form>
+                </div>
+                {% else %}
+                <p>This Docker image does not contain the source Git checkout, so it cannot update itself. On the host checkout, run <code>python -m codex.update --check</code>, then <code>python -m codex.update --apply</code>; after a successful update, rebuild and restart with <code>docker compose up -d --build</code>.</p>
+                {% endif %}
+                <p>Command-line recovery: restore a saved ZIP with <code>python -m codex.update --restore-backup PATH_TO_BACKUP.zip</code>.</p>
             </section>
             {% endif %}
         </main>

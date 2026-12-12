@@ -12,6 +12,7 @@ from codex.storage.backup import (
     create_archive,
     create_backup,
     restore_archive,
+    verify_archive,
 )
 
 
@@ -36,6 +37,14 @@ class BackupTestCase(unittest.TestCase):
         self.assertIn("users/" + list_users(self.data_dir)[0]["id"] + "/settings.json", names)
         self.assertFalse(any(name.startswith("backups/") for name in names))
         self.assertFalse(any(name.endswith((".lock", ".tmp")) for name in names))
+
+    def test_backup_verification_checks_restoreability_and_corruption(self):
+        backup = create_backup(self.data_dir)
+
+        verify_archive(backup)
+        backup.write_bytes(b"not a zip archive")
+        with self.assertRaises(BackupError):
+            verify_archive(backup)
 
     def test_restore_replaces_data_and_keeps_a_safety_backup(self):
         source_dir = Path(self.temporary_directory.name) / "source"
