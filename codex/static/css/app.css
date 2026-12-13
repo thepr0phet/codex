@@ -3674,6 +3674,9 @@ body {
     display: grid;
     gap: 6px;
 }
+.theme-control-grid [hidden] {
+    display: none;
+}
 .theme-color-grid input[type="color"] {
     width: 100%;
     min-height: 44px;

@@ -84,8 +84,16 @@ THEME_PRESETS: dict[str, dict[str, str]] = {
 THEME_FONT_STACKS: dict[str, str] = {
     "system": 'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
     "humanist": 'Candara, "Trebuchet MS", "Segoe UI", sans-serif',
+    "rounded": 'Avenir, "Century Gothic", "Trebuchet MS", sans-serif',
     "serif": 'Georgia, "Times New Roman", serif',
     "mono": '"SFMono-Regular", Consolas, "Liberation Mono", monospace',
+}
+
+THEME_PRESET_FONTS = {
+    "coastal": "humanist",
+    "forest": "rounded",
+    "sunset": "serif",
+    "midnight": "mono",
 }
 
 THEME_BUTTON_STYLES = {"rounded", "square", "pill"}

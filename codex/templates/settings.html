@@ -175,11 +175,11 @@
                         <label>
                             Preset
                             <select name="theme_preset" required>
-                                <option value="legacy" {% if theme_settings.preset == "legacy" %}selected{% endif %}>Legacy</option>
-                                <option value="coastal" {% if theme_settings.preset == "coastal" %}selected{% endif %}>Coastal</option>
-                                <option value="forest" {% if theme_settings.preset == "forest" %}selected{% endif %}>Forest</option>
-                                <option value="sunset" {% if theme_settings.preset == "sunset" %}selected{% endif %}>Sunset</option>
-                                <option value="midnight" {% if theme_settings.preset == "midnight" %}selected{% endif %}>Midnight</option>
+                                <option value="legacy" data-palette='{{ theme_presets.legacy|tojson }}' data-font="system" {% if theme_settings.preset == "legacy" %}selected{% endif %}>Legacy</option>
+                                <option value="coastal" data-palette='{{ theme_presets.coastal|tojson }}' data-font="{{ theme_preset_fonts.coastal }}" {% if theme_settings.preset == "coastal" %}selected{% endif %}>Coastal</option>
+                                <option value="forest" data-palette='{{ theme_presets.forest|tojson }}' data-font="{{ theme_preset_fonts.forest }}" {% if theme_settings.preset == "forest" %}selected{% endif %}>Forest</option>
+                                <option value="sunset" data-palette='{{ theme_presets.sunset|tojson }}' data-font="{{ theme_preset_fonts.sunset }}" {% if theme_settings.preset == "sunset" %}selected{% endif %}>Sunset</option>
+                                <option value="midnight" data-palette='{{ theme_presets.midnight|tojson }}' data-font="{{ theme_preset_fonts.midnight }}" {% if theme_settings.preset == "midnight" %}selected{% endif %}>Midnight</option>
                                 <option value="custom" {% if theme_settings.preset == "custom" %}selected{% endif %}>Custom</option>
                             </select>
                         </label>
@@ -200,15 +200,17 @@
                         </fieldset>
 
                         <div class="theme-control-grid">
-                            <label>
+                            <label data-custom-font-control {% if theme_settings.preset != "custom" %}hidden{% endif %}>
                                 Locally installed font stack
-                                <select name="theme_font">
+                                <select name="theme_font" {% if theme_settings.preset != "custom" %}disabled{% endif %}>
                                     <option value="system" {% if theme_settings.font == "system" %}selected{% endif %}>System sans-serif</option>
                                     <option value="humanist" {% if theme_settings.font == "humanist" %}selected{% endif %}>Humanist sans-serif</option>
+                                    <option value="rounded" {% if theme_settings.font == "rounded" %}selected{% endif %}>Rounded sans-serif</option>
                                     <option value="serif" {% if theme_settings.font == "serif" %}selected{% endif %}>Serif</option>
                                     <option value="mono" {% if theme_settings.font == "mono" %}selected{% endif %}>Monospace</option>
                                 </select>
                             </label>
+                            <p class="form-help" data-preset-font-help {% if theme_settings.preset == "custom" %}hidden{% endif %}>The selected preset determines its font stack.</p>
                             <label>
                                 Button style
                                 <select name="theme_button_style">
@@ -241,15 +243,40 @@
                         const themePresetSelect = document.querySelector('[name="theme_preset"]');
                         const themeBorderStyleSelect = document.querySelector('[name="theme_border_style"]');
                         const noBorderOption = themeBorderStyleSelect.querySelector('option[value="none"]');
+                        const themeSettingsForm = document.querySelector("#theme-settings form");
+                        const customFontControl = document.querySelector("[data-custom-font-control]");
+                        const customFontSelect = customFontControl.querySelector('[name="theme_font"]');
+                        const presetFontHelp = document.querySelector("[data-preset-font-help]");
+                        let previousThemePreset = themePresetSelect.value;
                         const updateNoBorderOption = () => {
                             const customThemeSelected = themePresetSelect.value === "custom";
+                            customFontControl.hidden = !customThemeSelected;
+                            customFontSelect.disabled = !customThemeSelected;
+                            presetFontHelp.hidden = customThemeSelected;
                             noBorderOption.hidden = !customThemeSelected;
                             noBorderOption.disabled = !customThemeSelected;
                             if (!customThemeSelected && themeBorderStyleSelect.value === "none") {
                                 themeBorderStyleSelect.value = "solid";
                             }
                         };
-                        themePresetSelect.addEventListener("change", updateNoBorderOption);
+                        themePresetSelect.addEventListener("change", () => {
+                            const selectedPreset = themePresetSelect.value;
+                            if (selectedPreset === "custom" && previousThemePreset !== "custom") {
+                                const sourceOption = themePresetSelect.querySelector(
+                                    `option[value="${previousThemePreset}"]`
+                                );
+                                const palette = JSON.parse(sourceOption.dataset.palette);
+                                Object.entries(palette).forEach(([key, color]) => {
+                                    const colorControl = themeSettingsForm.querySelector(
+                                        `[name="custom_${key}"]`
+                                    );
+                                    if (colorControl) colorControl.value = color;
+                                });
+                                customFontSelect.value = sourceOption.dataset.font || "system";
+                            }
+                            previousThemePreset = selectedPreset;
+                            updateNoBorderOption();
+                        });
                         updateNoBorderOption();
                     </script>
                 </section>

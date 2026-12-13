@@ -21,6 +21,7 @@ from codex.services.workspace import (
     get_profile_settings,
     get_profile_theme,
     THEME_FONT_STACKS,
+    THEME_PRESET_FONTS,
     THEME_PRESETS,
 )
 from codex.services.dashboards import list_dashboards
@@ -164,16 +165,36 @@ def create_app(test_config: dict | None = None) -> Flask:
         card_border = f"{border_width} {border_style} {box_border_color}"
         theme_css = ""
         if theme["preset"] != "legacy":
+            font_name = THEME_PRESET_FONTS.get(theme["preset"], theme["font"])
+            is_midnight = theme["preset"] == "midnight"
+            primary_button_text = "#0b1220" if is_midnight else palette["nav_text"]
+            secondary_button_background = (
+                "#374151" if is_midnight else palette["surface"]
+            )
+            secondary_button_text = palette["text"]
+            secondary_button_border = "#6b7280" if is_midnight else palette["border"]
+            action_button_background = (
+                "#374151" if is_midnight else palette["surface"]
+            )
             theme_css = (
                 f"@import url('/static/css/themes.css?v={app.config['STATIC_ASSET_VERSION']}');"
                 ":root{"
                 f"color-scheme:{color_scheme};"
-                f"--codex-font:{THEME_FONT_STACKS[theme['font']]};"
+                f"--codex-font:{THEME_FONT_STACKS[font_name]};"
                 f"--codex-bg:{palette['background']};"
                 f"--codex-surface:{palette['surface']};"
                 f"--codex-text:{palette['text']};"
                 f"--codex-muted:{palette['muted']};"
                 f"--codex-primary:{palette['primary']};"
+                f"--codex-primary-button-text:{primary_button_text};"
+                f"--codex-secondary-button-bg:{secondary_button_background};"
+                f"--codex-secondary-button-text:{secondary_button_text};"
+                f"--codex-secondary-button-border:{secondary_button_border};"
+                f"--codex-action-button-bg:{action_button_background};"
+                f"--codex-action-button-text:{palette['text']};"
+                f"--codex-action-button-border:{secondary_button_border};"
+                "--codex-danger-button-bg:#b91c1c;"
+                "--codex-danger-button-text:#ffffff;"
                 f"--codex-accent:{palette['accent']};"
                 f"--codex-nav:{palette['nav']};"
                 f"--codex-nav-text:{palette['nav_text']};"

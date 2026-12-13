@@ -136,10 +136,15 @@ class AppTestCase(unittest.TestCase):
         page = self.client.get("/settings?section=themes").get_data(as_text=True)
         self.assertIn('id="theme-settings"', page)
         self.assertIn('name="theme_preset"', page)
-        self.assertIn('name="theme_font"', page)
         self.assertIn('name="theme_button_style"', page)
         self.assertIn('name="theme_border_style"', page)
         self.assertIn('name="custom_border"', page)
+        self.assertIn('data-palette=', page)
+        self.assertIn("palette = JSON.parse(sourceOption.dataset.palette)", page)
+        self.assertIn("colorControl.value = color", page)
+        self.assertIn("customFontControl.hidden = !customThemeSelected", page)
+        self.assertIn("customFontSelect.disabled = !customThemeSelected", page)
+        self.assertIn('data-font="humanist"', page)
         self.assertIn('value="none"', page)
         self.assertIn('value="none" hidden disabled', page)
         for preset in ("legacy", "coastal", "forest", "sunset", "midnight", "custom"):
@@ -158,18 +163,49 @@ class AppTestCase(unittest.TestCase):
                 "custom_nav": "#0b1220",
                 "custom_nav_text": "#f8fafc",
                 "custom_border": "#374151",
-                "theme_font": "mono",
+                "theme_font": "serif",
                 "theme_button_style": "pill",
                 "theme_border_style": "dashed",
                 "theme_border_strength": "strong",
             },
         )
         self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.location, "/settings?section=themes&saved=theme")
+        themed_settings_page = self.client.get(response.location).get_data(as_text=True)
+        self.assertIn("--codex-bg:#111827", themed_settings_page)
         rendered = self.client.get("/assets").get_data(as_text=True)
         self.assertIn("--codex-bg:#111827", rendered)
-        self.assertIn("--codex-font:", rendered)
+        self.assertIn('--codex-font:"SFMono-Regular", Consolas, "Liberation Mono", monospace', rendered)
+        self.assertIn("--codex-nav:#0b1220", rendered)
+        self.assertIn("--codex-primary-button-text:#0b1220", rendered)
+        self.assertIn("--codex-secondary-button-bg:#374151", rendered)
+        self.assertIn("--codex-secondary-button-text:#f3f4f6", rendered)
+        self.assertIn("--codex-action-button-bg:#374151", rendered)
+        self.assertIn("--codex-action-button-text:#f3f4f6", rendered)
+        self.assertIn("--codex-danger-button-bg:#b91c1c", rendered)
+        self.assertIn("--codex-danger-button-text:#ffffff", rendered)
+        self.assertIn("--codex-surface:#1f2937", rendered)
+        self.assertIn("--codex-text:#f3f4f6", rendered)
+        self.assertIn("--codex-muted:#aab4c3", rendered)
+        self.assertIn("@import url('/static/css/themes.css?v=", rendered)
         self.assertIn("--codex-card-border:", rendered)
         self.assertIn("3px dashed #374151", rendered)
+        theme_css_response = self.client.get("/static/css/themes.css")
+        theme_css = theme_css_response.get_data(as_text=True)
+        theme_css_response.close()
+        self.assertIn(".settings-sidebar {", theme_css)
+        self.assertIn("background: var(--codex-nav", theme_css)
+        self.assertIn("color: var(--codex-primary-button-text", theme_css)
+        self.assertIn("background: var(--codex-secondary-button-bg", theme_css)
+        self.assertIn("background: var(--codex-danger-button-bg", theme_css)
+        self.assertIn('input[type="text"]', theme_css)
+        self.assertIn("textarea::placeholder", theme_css)
+        self.assertIn("background: var(--codex-surface", theme_css)
+        self.assertIn("color: var(--codex-muted", theme_css)
+        app_css_response = self.client.get("/static/css/app.css")
+        app_css = app_css_response.get_data(as_text=True)
+        app_css_response.close()
+        self.assertIn(".theme-control-grid [hidden]", app_css)
 
         custom_response = self.client.post(
             "/settings/theme",
@@ -184,7 +220,7 @@ class AppTestCase(unittest.TestCase):
                 "custom_nav": "#0b1220",
                 "custom_nav_text": "#f8fafc",
                 "custom_border": "#456789",
-                "theme_font": "mono",
+                "theme_font": "serif",
                 "theme_button_style": "pill",
                 "theme_border_style": "solid",
                 "theme_border_strength": "medium",
@@ -192,8 +228,13 @@ class AppTestCase(unittest.TestCase):
         )
         self.assertEqual(custom_response.status_code, 302)
         custom_page = self.client.get("/assets").get_data(as_text=True)
+        self.assertIn('--codex-font:Georgia, "Times New Roman", serif', custom_page)
         self.assertIn("--codex-border-color:#456789", custom_page)
         self.assertIn("2px solid #456789", custom_page)
+        custom_settings = self.client.get("/settings?section=themes").get_data(as_text=True)
+        self.assertIn('name="theme_font"', custom_settings)
+        self.assertIn("Rounded sans-serif", custom_settings)
+        self.assertIn('name="custom_background" value="#111827"', custom_settings)
 
     def test_theme_border_none_uses_transparent_line_and_keeps_border_width(self):
         from codex.services.users import create_user

@@ -92,6 +92,7 @@ from codex.services.workspace import (
     THEME_BUTTON_STYLES,
     THEME_BORDER_STYLES,
     THEME_BORDER_STRENGTHS,
+    THEME_PRESET_FONTS,
 )
 from codex.storage.backup import (
     BackupError,
@@ -421,6 +422,7 @@ def _settings_context(data_dir: str, *, active_section: str = "general") -> dict
         "theme_settings": visibility["theme"],
         "theme_presets": THEME_PRESETS,
         "theme_font_stacks": THEME_FONT_STACKS,
+        "theme_preset_fonts": THEME_PRESET_FONTS,
         "theme_button_styles": sorted(THEME_BUTTON_STYLES),
         "theme_border_styles": sorted(THEME_BORDER_STYLES),
         "theme_border_strengths": sorted(THEME_BORDER_STRENGTHS),

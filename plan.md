@@ -2,7 +2,7 @@
 
 Project plan. A self-hosted to-do list and points tracker. Completing tasks earns points, and common tasks can be logged in one tap. Points feed rechargeable dashboards. Two independent instances run: a Docker instance at home and a script instance at work (Windows). Multiple users per instance, no login, IP allow list for access control.
 
-Status: **Draft v0.59, named CODEX (Configurable Organizer for Daily Execution)**
+Status: **Draft v0.60, named CODEX (Configurable Organizer for Daily Execution)**
 
 **Approval gate:** the CSV column structure (5.8) is approved. The folder structure (Section 14) is approved.
 
@@ -422,7 +422,7 @@ A dedicated settings page in the web app organized with a large left navigation 
 - All pages are available from the profile dropdown. New pages go in the dropdown by default and do not appear in the top bar unless the project owner explicitly requests a top-bar shortcut. Existing pages can also provide per-profile top-bar shortcuts; Time-Based Tasks defaults off and Point Balances additionally respects its instance-wide hide setting.
 - Center the Settings content column within the available space to the right of the fixed category sidebar, while retaining its readable maximum width.
 - Per-list and per-dashboard settings are reachable from each view's `⋮` button, its own settings page, each matching Assets card, and **Settings → Lists and Dashboards**. Changes remain drafts until one **Save and Return**; **Discard and Return** returns without saving. Deletion is a separate in-app-confirmed action.
-- Profile themes in Phase 11 use a dedicated **Settings → Themes** page with five preset choices (Legacy plus Coastal, Forest, Sunset, and Midnight), one editable custom theme per profile, locally installed font stacks, button styles, and box/card border controls. It is not a top-bar link. Background images and density controls are explicitly out of scope.
+- Profile themes in Phase 11 use a dedicated **Settings → Themes** page with five preset choices (Legacy plus Coastal, Forest, Sunset, and Midnight), one editable custom theme per profile, locally installed font stacks, button styles, and box/card border controls. Saving a theme immediately applies it to the Settings page and the rest of that profile's pages. It is not a top-bar link. Background images and density controls are explicitly out of scope.
 - It works well on a phone.
 
 ### 9.2 Setup wizard
