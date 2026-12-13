@@ -20,7 +20,7 @@
     color: var(--codex-primary, #2468d3);
 }
 body :is(button, input[type="button"], input[type="submit"], input[type="reset"], [role="button"], [class*="button"], .primary-button, .secondary-button, .text-button, .custom-select-trigger) {
-    border-radius: var(--codex-button-radius, 8px);
+    border-radius: var(--codex-button-radius, 8px) !important;
 }
 .primary-button {
     background: var(--codex-primary, #2468d3);

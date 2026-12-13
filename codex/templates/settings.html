@@ -211,14 +211,15 @@
                                 </select>
                             </label>
                             <p class="form-help" data-preset-font-help {% if theme_settings.preset == "custom" %}hidden{% endif %}>The selected preset determines its font stack.</p>
-                            <label>
+                            <label data-button-style-control {% if theme_settings.preset == "legacy" %}hidden{% endif %}>
                                 Button style
-                                <select name="theme_button_style">
+                                <select name="theme_button_style" {% if theme_settings.preset == "legacy" %}disabled{% endif %}>
                                     <option value="rounded" {% if theme_settings.button_style == "rounded" %}selected{% endif %}>Rounded</option>
                                     <option value="square" {% if theme_settings.button_style == "square" %}selected{% endif %}>Square</option>
                                     <option value="pill" {% if theme_settings.button_style == "pill" %}selected{% endif %}>Pill</option>
                                 </select>
                             </label>
+                            <p class="form-help" data-legacy-button-help {% if theme_settings.preset != "legacy" %}hidden{% endif %}>Legacy keeps the original button shapes. Select another theme to customize them.</p>
                             <label>
                                 Box and card border style
                                 <select name="theme_border_style">
@@ -247,12 +248,19 @@
                         const customFontControl = document.querySelector("[data-custom-font-control]");
                         const customFontSelect = customFontControl.querySelector('[name="theme_font"]');
                         const presetFontHelp = document.querySelector("[data-preset-font-help]");
+                        const buttonStyleControl = document.querySelector("[data-button-style-control]");
+                        const buttonStyleSelect = buttonStyleControl.querySelector('[name="theme_button_style"]');
+                        const legacyButtonHelp = document.querySelector("[data-legacy-button-help]");
                         let previousThemePreset = themePresetSelect.value;
                         const updateNoBorderOption = () => {
                             const customThemeSelected = themePresetSelect.value === "custom";
+                            const legacyThemeSelected = themePresetSelect.value === "legacy";
                             customFontControl.hidden = !customThemeSelected;
                             customFontSelect.disabled = !customThemeSelected;
                             presetFontHelp.hidden = customThemeSelected;
+                            buttonStyleControl.hidden = legacyThemeSelected;
+                            buttonStyleSelect.disabled = legacyThemeSelected;
+                            legacyButtonHelp.hidden = !legacyThemeSelected;
                             noBorderOption.hidden = !customThemeSelected;
                             noBorderOption.disabled = !customThemeSelected;
                             if (!customThemeSelected && themeBorderStyleSelect.value === "none") {

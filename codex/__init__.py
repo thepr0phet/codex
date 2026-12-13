@@ -146,7 +146,7 @@ def create_app(test_config: dict | None = None) -> Flask:
         )
         button_radius = {
             "rounded": "8px",
-            "square": "2px",
+            "square": "0px",
             "pill": "999px",
         }[theme["button_style"]]
         border_width = {
