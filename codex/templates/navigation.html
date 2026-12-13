@@ -1,3 +1,6 @@
+{% if theme_css %}
+<style id="codex-theme">{{ theme_css | safe }}</style>
+{% endif %}
 {% set navigation_split_enabled = navigation_divider_enabled and visible_dashboards and (not hidden_all_tasks or visible_lists) %}
 <nav class="top-nav{% if navigation_split_enabled %} top-nav-split{% endif %}" aria-label="Primary navigation">
     {% if navigation_split_enabled %}

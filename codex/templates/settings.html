@@ -19,6 +19,7 @@
             <div class="settings-sidebar-group">
                 <p class="settings-sidebar-label">Workspace</p>
                 <a class="settings-sidebar-link" href="/settings?section=general" {% if active_section == "general" %}aria-current="page"{% endif %}>General &amp; Profiles</a>
+                <a class="settings-sidebar-link" href="/settings?section=themes" {% if active_section == "themes" %}aria-current="page"{% endif %}>Themes</a>
                 <a class="settings-sidebar-link" href="/settings?section=lists-dashboards" {% if active_section == "lists-dashboards" %}aria-current="page"{% endif %}>Lists and Dashboards</a>
                 <a class="settings-sidebar-link" href="/settings?section=blinders" {% if active_section == "blinders" %}aria-current="page"{% endif %}>Blinders</a>
                 <a class="settings-sidebar-link" href="/settings?section=task-assignment" {% if active_section == "task-assignment" %}aria-current="page"{% endif %}>User Assignment</a>
@@ -154,6 +155,106 @@
                     </dl>
                 </section>
             </div>
+
+            {% elif active_section == "themes" %}
+            <div class="settings-heading">
+                <p class="eyebrow">Workspace</p>
+                <h1>Themes</h1>
+            </div>
+
+            {% if not has_active_user %}
+            <section class="settings-card">
+                <p class="empty-state">Create or select a user profile to configure a theme.</p>
+            </section>
+            {% else %}
+            <div class="view-settings-stack">
+                <section class="settings-card" id="theme-settings">
+                    <h3>Profile visual theme</h3>
+                    <p>Choose a preset or edit your profile's Custom theme. Changes apply globally without changing layout or navigation.</p>
+                    <form action="/settings/theme" method="post" class="stacked-form">
+                        <label>
+                            Preset
+                            <select name="theme_preset" required>
+                                <option value="legacy" {% if theme_settings.preset == "legacy" %}selected{% endif %}>Legacy</option>
+                                <option value="coastal" {% if theme_settings.preset == "coastal" %}selected{% endif %}>Coastal</option>
+                                <option value="forest" {% if theme_settings.preset == "forest" %}selected{% endif %}>Forest</option>
+                                <option value="sunset" {% if theme_settings.preset == "sunset" %}selected{% endif %}>Sunset</option>
+                                <option value="midnight" {% if theme_settings.preset == "midnight" %}selected{% endif %}>Midnight</option>
+                                <option value="custom" {% if theme_settings.preset == "custom" %}selected{% endif %}>Custom</option>
+                            </select>
+                        </label>
+
+                        <fieldset>
+                            <legend>Custom colors</legend>
+                            <div class="theme-color-grid">
+                                <label>Background <input type="color" name="custom_background" value="{{ theme_settings.custom.background }}" required></label>
+                                <label>Surface <input type="color" name="custom_surface" value="{{ theme_settings.custom.surface }}" required></label>
+                                <label>Text <input type="color" name="custom_text" value="{{ theme_settings.custom.text }}" required></label>
+                                <label>Muted <input type="color" name="custom_muted" value="{{ theme_settings.custom.muted }}" required></label>
+                                <label>Primary <input type="color" name="custom_primary" value="{{ theme_settings.custom.primary }}" required></label>
+                                <label>Accent <input type="color" name="custom_accent" value="{{ theme_settings.custom.accent }}" required></label>
+                                <label>Navigation <input type="color" name="custom_nav" value="{{ theme_settings.custom.nav }}" required></label>
+                                <label>Nav text <input type="color" name="custom_nav_text" value="{{ theme_settings.custom.nav_text }}" required></label>
+                                <label>Border <input type="color" name="custom_border" value="{{ theme_settings.custom.border }}" required></label>
+                            </div>
+                        </fieldset>
+
+                        <div class="theme-control-grid">
+                            <label>
+                                Locally installed font stack
+                                <select name="theme_font">
+                                    <option value="system" {% if theme_settings.font == "system" %}selected{% endif %}>System sans-serif</option>
+                                    <option value="humanist" {% if theme_settings.font == "humanist" %}selected{% endif %}>Humanist sans-serif</option>
+                                    <option value="serif" {% if theme_settings.font == "serif" %}selected{% endif %}>Serif</option>
+                                    <option value="mono" {% if theme_settings.font == "mono" %}selected{% endif %}>Monospace</option>
+                                </select>
+                            </label>
+                            <label>
+                                Button style
+                                <select name="theme_button_style">
+                                    <option value="rounded" {% if theme_settings.button_style == "rounded" %}selected{% endif %}>Rounded</option>
+                                    <option value="square" {% if theme_settings.button_style == "square" %}selected{% endif %}>Square</option>
+                                    <option value="pill" {% if theme_settings.button_style == "pill" %}selected{% endif %}>Pill</option>
+                                </select>
+                            </label>
+                            <label>
+                                Box and card border style
+                                <select name="theme_border_style">
+                                    <option value="solid" {% if theme_settings.border_style == "solid" %}selected{% endif %}>Solid</option>
+                                    <option value="dashed" {% if theme_settings.border_style == "dashed" %}selected{% endif %}>Dashed</option>
+                                    <option value="dotted" {% if theme_settings.border_style == "dotted" %}selected{% endif %}>Dotted</option>
+                                    <option value="none" {% if theme_settings.preset != "custom" %}hidden disabled{% endif %} {% if theme_settings.border_style == "none" %}selected{% endif %}>None</option>
+                                </select>
+                            </label>
+                            <label>
+                                Border strength
+                                <select name="theme_border_strength">
+                                    <option value="thin" {% if theme_settings.border_strength == "thin" %}selected{% endif %}>Thin</option>
+                                    <option value="medium" {% if theme_settings.border_strength == "medium" %}selected{% endif %}>Medium</option>
+                                    <option value="strong" {% if theme_settings.border_strength == "strong" %}selected{% endif %}>Strong</option>
+                                </select>
+                            </label>
+                        </div>
+                        <button type="submit" class="secondary-button compact-button">Save theme</button>
+                    </form>
+                    <script>
+                        const themePresetSelect = document.querySelector('[name="theme_preset"]');
+                        const themeBorderStyleSelect = document.querySelector('[name="theme_border_style"]');
+                        const noBorderOption = themeBorderStyleSelect.querySelector('option[value="none"]');
+                        const updateNoBorderOption = () => {
+                            const customThemeSelected = themePresetSelect.value === "custom";
+                            noBorderOption.hidden = !customThemeSelected;
+                            noBorderOption.disabled = !customThemeSelected;
+                            if (!customThemeSelected && themeBorderStyleSelect.value === "none") {
+                                themeBorderStyleSelect.value = "solid";
+                            }
+                        };
+                        themePresetSelect.addEventListener("change", updateNoBorderOption);
+                        updateNoBorderOption();
+                    </script>
+                </section>
+            </div>
+            {% endif %}
 
             {% elif active_section == "lists-dashboards" %}
             <div class="settings-heading">

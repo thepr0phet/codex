@@ -70,7 +70,7 @@ Do not ask about these. Make a sensible choice and keep moving. If it is notable
 
 Update this section every time work starts, changes, or stops. Only items actually being worked on belong here.
 
-**Current focus:** None — the shared task store and dynamic List filter dropdown fixes are complete.
+**Current focus:** None — per-profile themes are implemented and validated.
 
 **Rules for this table:**
 - Add a row when work on a feature starts. Remove the row (and update the feature board in section 4) when it is finished or paused.
@@ -132,7 +132,7 @@ Status values: **Not started**, **In progress**, **Waiting on approval**, **Done
 | 11 | Scheduled tasks in Activity History | 7.7, 9.1 | Done | Settings → Activity History and Log Points → Recent entries both review/remove one-time tasks, recurring occurrences, and schedules; deleting schedules preserves generated tasks |
 | 11 | Safe GitHub update script and Settings controls | 3.7, 5.9, 9.1 | Done | `python -m codex.update` checks, applies fast-forward-only updates from the pinned GitHub main branch, verifies the data backup first, and restores backups; Settings provides the controls and Docker host-rebuild guidance |
 | 11 | Setup wizard | 9.2 | Not started | |
-| 11 | Themes, fonts, background images | 9 | Not started | |
+| 11 | Profile themes and visual controls | 9 | Done | Dedicated Settings → Themes page (no top-bar link); five choices—Legacy, Coastal, Forest, Sunset, and Midnight—plus one editable custom theme per profile; Legacy preserves the old appearance, and only Custom can remove borders; locally installed font stacks and button styles; no background-image or density scope |
 | 12 | Mobile responsive polish | 10 | In progress | Fixed Task Types variant-field overlap and narrow-screen task-name wrapping; custom select menus are portaled to the document layer, clamped to the visible viewport, and flipped vertically when needed |
 | 13 | Dockerfile, compose, host networking | 3.2 | Not started | |
 | 14 | Polish | 11 | In progress | Task-list and Settings saves update in place; profile switching resets to Assets instead of retaining a previous profile's UUID URL; task status/priority sorting is deferred until page revisit; broader polish remains |
@@ -150,6 +150,8 @@ Record every approved big decision here, newest at the bottom.
 | 2026-12-12 | Approved the next planned additions: safe GitHub updates with verified backup and migrations; selectable recurring weekdays; a Time-Based Tasks management page; continued canonical master-task/filter-List architecture; Undo for task create/edit/delete; and scheduled-task review/removal in Activity History | Project owner |
 | 2026-12-12 | Tasks use one instance-wide store; every profile may view, edit, assign, and delete any task. Preserve creator provenance, create a verified backup before migration, retain old profile task files, enable assignment by default, and credit completion/rejection to the active profile performing the action | Project owner |
 | 2026-12-12 | Approved focused and full test runs, restarting the local app for a smoke test, and committing/pushing the verified shared-task changes | Project owner |
+| 2026-12-12 | Themes are selected and customized per profile; five presets total include Legacy, which preserves the original appearance. Custom themes can remove their box borders; presets keep their designed borders. Themes live in Settings and do not change layout or top-bar navigation | Project owner |
+| 2026-12-12 | Approved full tests, restarting the local app, and committing/pushing the theme feature | Project owner |
 | 2026-11-22 | Docker at home, plain script at work; one shared codebase | Project owner |
 | 2026-11-22 | Two CSV logs: task outcomes (completed and rejected) and points log (everything else) | Project owner |
 | 2026-11-22 | Folder structure in plan section 14 | Project owner |
@@ -219,6 +221,7 @@ Newest first. One short entry per work session: what was done, what was decided,
 
 | Date | Summary |
 |---|---|
+| 2026-12-12 | Added per-profile Settings → Themes with five presets including visually unchanged Legacy and an editable Custom theme. Custom alone can remove borders. The full suite passes (195 tests, 36 subtests); the restarted app serves Assets, Themes, and the theme stylesheet with HTTP 200. |
 | 2026-12-12 | Fixed the On Hold List returning no tasks when its status filter used the display label `On Hold` instead of stored key `on_hold`; the filter now normalizes separators. The saved List matches 5 tasks after its assignee filter; 83 focused tests pass and the restarted app responds with HTTP 200. |
 | 2026-12-12 | Migrated the existing profile stores into shared schema v7 after verifying an automatic backup; retained both source stores (16 tasks, 1 schedule), passed all 189 tests, and restarted the app (`/assets` 200, `/` 302). Fixed dynamic List filter rows to initialize the in-app dropdown. |
 | 2026-12-12 | Completed the six requested additions: safe GitHub updates with verified backups; confirmed existing selectable weekday support; added Time-Based Tasks management in the profile dropdown with a per-profile top-bar opt-in (off by default); confirmed canonical tasks and filtered Lists already work; added exact one-step Undo for task create/edit/delete and intermediate status changes; and added schedule review/removal to both Activity History and Log Points Recent entries. The full suite passes (185 tests). |
@@ -228,7 +231,6 @@ Newest first. One short entry per work session: what was done, what was decided,
 | 2026-12-07 | Made custom select menus clamp to the visible viewport, flip above their trigger when needed, and reposition on scrolling/resizing. JavaScript syntax check and all 165 tests pass; restarted the app and verified task lists, settings, Assets, and the script return HTTP 200. Browser automation was unavailable for a visual mobile check. |
 | 2026-12-07 | Moved Assets, Log Points, Settings, and enabled Point Balances into the profile menu, added per-profile top-bar shortcuts, tightened Point Balances checkbox alignment/size, and allowed cent-value item costs and adjustments. All 165 tests pass; restarted the app and verified the menu, navigation settings, and Point Balances pages return HTTP 200. |
 | 2026-12-07 | Implemented Point Balances with per-user/shared accounts, Project-filtered earnings, configurable spending items, manual adjustments, purchase ledger and in-app confirmation; enabled it for this instance. New auto-mapped tasks inherit their task type's Project instead of the List default. All 164 tests pass; restarted the app and verified Assets, Point Balances settings, and Point Balances return HTTP 200. |
-| 2026-12-07 | Added optional dashboard widget names and custom inclusive date ranges, ensured dynamically added dashboard dropdowns use the shared in-app custom-select, and covered calendar-scoped/custom timechart data. Dashboard and app tests pass (69); restarted the local app and verified `/assets` returns HTTP 200. Commit `aa88a1e` was pushed. Added the requested Point Balances requirements to `plan.md` as the next feature. |
 ---
 
 ## 8. Keeping This File Current

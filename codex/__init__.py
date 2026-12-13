@@ -19,6 +19,9 @@ from codex.services.workspace import (
     get_active_user_id,
     get_blinders_settings,
     get_profile_settings,
+    get_profile_theme,
+    THEME_FONT_STACKS,
+    THEME_PRESETS,
 )
 from codex.services.dashboards import list_dashboards
 from codex.services.point_balances import (
@@ -41,6 +44,7 @@ def create_app(test_config: dict | None = None) -> Flask:
     app.config["STATIC_ASSET_VERSION"] = str(
         max(
             (static_dir / "css/app.css").stat().st_mtime_ns,
+            (static_dir / "css/themes.css").stat().st_mtime_ns,
             (static_dir / "js/custom-select.js").stat().st_mtime_ns,
             (static_dir / "js/profile-menu.js").stat().st_mtime_ns,
         )
@@ -132,11 +136,61 @@ def create_app(test_config: dict | None = None) -> Flask:
             key=lambda item: order_rank.get(f"list:{item['id']}", len(order_rank))
         )
         point_balances = get_point_balances_document(data_dir)
+        theme = get_profile_theme(data_dir, user_id)
+        color_scheme = "dark" if theme["preset"] == "midnight" else "light"
+        palette = (
+            THEME_PRESETS[theme["preset"]]
+            if theme["preset"] in THEME_PRESETS
+            else theme["custom"]
+        )
+        button_radius = {
+            "rounded": "8px",
+            "square": "2px",
+            "pill": "999px",
+        }[theme["button_style"]]
+        border_width = {
+            "thin": "1px",
+            "medium": "2px",
+            "strong": "3px",
+        }[theme["border_strength"]]
+        border_style = (
+            "solid" if theme["border_style"] == "none" else theme["border_style"]
+        )
+        box_border_color = (
+            "transparent"
+            if theme["border_style"] == "none"
+            else theme["border_color"]
+        )
+        card_border = f"{border_width} {border_style} {box_border_color}"
+        theme_css = ""
+        if theme["preset"] != "legacy":
+            theme_css = (
+                f"@import url('/static/css/themes.css?v={app.config['STATIC_ASSET_VERSION']}');"
+                ":root{"
+                f"color-scheme:{color_scheme};"
+                f"--codex-font:{THEME_FONT_STACKS[theme['font']]};"
+                f"--codex-bg:{palette['background']};"
+                f"--codex-surface:{palette['surface']};"
+                f"--codex-text:{palette['text']};"
+                f"--codex-muted:{palette['muted']};"
+                f"--codex-primary:{palette['primary']};"
+                f"--codex-accent:{palette['accent']};"
+                f"--codex-nav:{palette['nav']};"
+                f"--codex-nav-text:{palette['nav_text']};"
+                f"--codex-border-color:{palette['border']};"
+                f"--codex-box-border-color:{box_border_color};"
+                f"--codex-border-width:{border_width};"
+                f"--codex-border-style:{border_style};"
+                f"--codex-card-border:{card_border};"
+                f"--codex-button-radius:{button_radius};"
+                "}"
+            )
         point_balances_enabled = is_point_balance_user_enabled(
             point_balances,
             user_id,
         )
         return {
+            "theme_css": theme_css,
             "visible_lists": visible_lists,
             "visible_dashboards": visible_dashboards,
             "visible_nav_items": nav_items,

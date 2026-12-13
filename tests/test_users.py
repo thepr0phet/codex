@@ -21,6 +21,40 @@ class UserServiceTestCase(unittest.TestCase):
         self.addCleanup(self.temporary_directory.cleanup)
         self.data_dir = Path(self.temporary_directory.name) / "data"
 
+    def test_profile_theme_defaults_preserve_existing_settings(self):
+        from codex.services.workspace import (
+            get_profile_settings,
+            set_profile_theme,
+        )
+
+        user = create_user(self.data_dir, "Theme Profile")
+        settings = get_profile_settings(self.data_dir, user["id"])
+        self.assertEqual(settings["theme"]["preset"], "legacy")
+        set_profile_theme(
+            self.data_dir,
+            user["id"],
+            preset="coastal",
+            custom={
+                "background": "#ffffff",
+                "surface": "#f8fafc",
+                "text": "#111111",
+                "muted": "#666666",
+                "primary": "#087f8c",
+                "accent": "#55c2cb",
+                "nav": "#164e63",
+                "nav_text": "#ffffff",
+                "border": "#bed8dc",
+            },
+            font="serif",
+            button_style="square",
+            border_style="dotted",
+            border_strength="medium",
+        )
+        updated = get_profile_settings(self.data_dir, user["id"])
+        self.assertEqual(updated["theme"]["preset"], "coastal")
+        self.assertEqual(updated["theme"]["font"], "serif")
+        self.assertEqual(updated["theme"]["border_style"], "dotted")
+
     def test_create_user_creates_stable_identity_and_profile(self):
         user = create_user(self.data_dir, "  Test User  ")
         parsed_id = uuid.UUID(user["id"])

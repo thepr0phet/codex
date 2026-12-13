@@ -129,11 +129,152 @@ class AppTestCase(unittest.TestCase):
 
         self.assertEqual(response.status_code, 403)
 
+    def test_profile_theme_controls_and_rendered_styles_are_present(self):
+        from codex.services.users import create_user
+
+        user = create_user(self.app.config["DATA_DIR"], "Theme User")
+        page = self.client.get("/settings?section=themes").get_data(as_text=True)
+        self.assertIn('id="theme-settings"', page)
+        self.assertIn('name="theme_preset"', page)
+        self.assertIn('name="theme_font"', page)
+        self.assertIn('name="theme_button_style"', page)
+        self.assertIn('name="theme_border_style"', page)
+        self.assertIn('name="custom_border"', page)
+        self.assertIn('value="none"', page)
+        self.assertIn('value="none" hidden disabled', page)
+        for preset in ("legacy", "coastal", "forest", "sunset", "midnight", "custom"):
+            self.assertIn(f'value="{preset}"', page)
+
+        response = self.client.post(
+            "/settings/theme",
+            data={
+                "theme_preset": "midnight",
+                "custom_background": "#111827",
+                "custom_surface": "#1f2937",
+                "custom_text": "#f3f4f6",
+                "custom_muted": "#aab4c3",
+                "custom_primary": "#60a5fa",
+                "custom_accent": "#93c5fd",
+                "custom_nav": "#0b1220",
+                "custom_nav_text": "#f8fafc",
+                "custom_border": "#374151",
+                "theme_font": "mono",
+                "theme_button_style": "pill",
+                "theme_border_style": "dashed",
+                "theme_border_strength": "strong",
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        rendered = self.client.get("/assets").get_data(as_text=True)
+        self.assertIn("--codex-bg:#111827", rendered)
+        self.assertIn("--codex-font:", rendered)
+        self.assertIn("--codex-card-border:", rendered)
+        self.assertIn("3px dashed #374151", rendered)
+
+        custom_response = self.client.post(
+            "/settings/theme",
+            data={
+                "theme_preset": "custom",
+                "custom_background": "#111827",
+                "custom_surface": "#1f2937",
+                "custom_text": "#f3f4f6",
+                "custom_muted": "#aab4c3",
+                "custom_primary": "#60a5fa",
+                "custom_accent": "#93c5fd",
+                "custom_nav": "#0b1220",
+                "custom_nav_text": "#f8fafc",
+                "custom_border": "#456789",
+                "theme_font": "mono",
+                "theme_button_style": "pill",
+                "theme_border_style": "solid",
+                "theme_border_strength": "medium",
+            },
+        )
+        self.assertEqual(custom_response.status_code, 302)
+        custom_page = self.client.get("/assets").get_data(as_text=True)
+        self.assertIn("--codex-border-color:#456789", custom_page)
+        self.assertIn("2px solid #456789", custom_page)
+
+    def test_theme_border_none_uses_transparent_line_and_keeps_border_width(self):
+        from codex.services.users import create_user
+
+        create_user(self.app.config["DATA_DIR"], "No Borders")
+        theme_data = {
+            "theme_preset": "coastal",
+            "custom_background": "#eef7f8",
+            "custom_surface": "#ffffff",
+            "custom_text": "#16343a",
+            "custom_muted": "#58757a",
+            "custom_primary": "#087f8c",
+            "custom_accent": "#55c2cb",
+            "custom_nav": "#164e63",
+            "custom_nav_text": "#ffffff",
+            "custom_border": "#bed8dc",
+            "theme_font": "system",
+            "theme_button_style": "rounded",
+            "theme_border_style": "none",
+            "theme_border_strength": "strong",
+        }
+        preset_response = self.client.post("/settings/theme", data=theme_data)
+        self.assertEqual(preset_response.status_code, 400)
+
+        theme_data["theme_preset"] = "custom"
+        response = self.client.post("/settings/theme", data=theme_data)
+        self.assertEqual(response.status_code, 302)
+        page = self.client.get("/assets").get_data(as_text=True)
+        self.assertIn("--codex-box-border-color:transparent", page)
+        self.assertIn("--codex-border-style:solid", page)
+        self.assertIn("--codex-card-border:3px solid transparent", page)
+
+    def test_legacy_theme_keeps_default_rendering_without_theme_overrides(self):
+        from codex.services.users import create_user
+        from codex.services.workspace import get_profile_theme
+
+        user = create_user(self.app.config["DATA_DIR"], "Legacy Theme")
+        theme = get_profile_theme(self.app.config["DATA_DIR"], user["id"])
+        self.assertEqual(theme["preset"], "legacy")
+
+        page = self.client.get("/assets").get_data(as_text=True)
+        self.assertNotIn('id="codex-theme"', page)
+        self.assertNotIn("/static/css/themes.css", page)
+
+        css = Path("codex/static/css/app.css").read_text(encoding="utf-8")
+        self.assertIn("background: var(--codex-bg, #f4f6f8);", css)
+        self.assertIn("color: var(--codex-text, #18212b);", css)
+        self.assertNotIn("Shared profile theme tokens", css)
+
+    def test_profile_theme_validation_rejects_css_injection_and_invalid_styles(self):
+        from codex.services.users import create_user
+
+        create_user(self.app.config["DATA_DIR"], "Theme Validation")
+        response = self.client.post(
+            "/settings/theme",
+            data={
+                "theme_preset": "custom",
+                "custom_background": "#fff; } body { background:url(evil)",
+                "custom_surface": "#ffffff",
+                "custom_text": "#111111",
+                "custom_muted": "#666666",
+                "custom_primary": "#2468d3",
+                "custom_accent": "#9dc1ff",
+                "custom_nav": "#18212b",
+                "custom_nav_text": "#ffffff",
+                "custom_border": "#d9e0e7",
+                "theme_font": "system",
+                "theme_button_style": "rounded",
+                "theme_border_style": "solid",
+                "theme_border_strength": "thin",
+            },
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertIn(b"valid six-digit hex", response.data)
+
     def test_settings_page_is_visible_and_links_to_preset_gui(self):
         response = self.client.get("/settings")
 
         self.assertEqual(response.status_code, 200)
         self.assertIn(b"General &amp; Profiles", response.data)
+        self.assertIn(b'href="/settings?section=themes"', response.data)
         self.assertIn(b"Lists and Dashboards", response.data)
         self.assertIn(b"Task Types", response.data)
         self.assertNotIn(b"Task Types &amp; Folders", response.data)

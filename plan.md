@@ -2,7 +2,7 @@
 
 Project plan. A self-hosted to-do list and points tracker. Completing tasks earns points, and common tasks can be logged in one tap. Points feed rechargeable dashboards. Two independent instances run: a Docker instance at home and a script instance at work (Windows). Multiple users per instance, no login, IP allow list for access control.
 
-Status: **Draft v0.58, named CODEX (Configurable Organizer for Daily Execution)**
+Status: **Draft v0.59, named CODEX (Configurable Organizer for Daily Execution)**
 
 **Approval gate:** the CSV column structure (5.8) is approved. The folder structure (Section 14) is approved.
 
@@ -422,7 +422,7 @@ A dedicated settings page in the web app organized with a large left navigation 
 - All pages are available from the profile dropdown. New pages go in the dropdown by default and do not appear in the top bar unless the project owner explicitly requests a top-bar shortcut. Existing pages can also provide per-profile top-bar shortcuts; Time-Based Tasks defaults off and Point Balances additionally respects its instance-wide hide setting.
 - Center the Settings content column within the available space to the right of the fixed category sidebar, while retaining its readable maximum width.
 - Per-list and per-dashboard settings are reachable from each view's `⋮` button, its own settings page, each matching Assets card, and **Settings → Lists and Dashboards**. Changes remain drafts until one **Save and Return**; **Discard and Return** returns without saving. Deletion is a separate in-app-confirmed action.
-- Themes, custom fonts, density, background images, and per-section reset remain deferred to Phase 11.
+- Profile themes in Phase 11 use a dedicated **Settings → Themes** page with five preset choices (Legacy plus Coastal, Forest, Sunset, and Midnight), one editable custom theme per profile, locally installed font stacks, button styles, and box/card border controls. It is not a top-bar link. Background images and density controls are explicitly out of scope.
 - It works well on a phone.
 
 ### 9.2 Setup wizard
@@ -467,7 +467,7 @@ The visual design of the wizard and the settings page is worked out with the imp
 9. **Dashboard engine:** widget framework, grid placement, time range and filter controls, starter widgets.
 9a. **Point Balances (next):** configurable earned-point balances, user/project scope, spending items, manual adjustments, and in-app purchase confirmation.
 10. **Sanity check:** threshold, banner, configurable name, effort-aware points.
-11. **Settings and setup:** settings page, setup wizard, themes, fonts, background images.
+11. **Settings and setup:** settings page, setup wizard, profile themes and fonts, border/button styling. Background images and density are out of scope.
 12. **Mobile:** responsive layout polish, dedicated-browser-app setup notes.
 13. **Docker:** Dockerfile, compose file, host networking.
 14. **Polish.**

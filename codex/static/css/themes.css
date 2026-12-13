@@ -1,0 +1,110 @@
+.top-nav a,
+.brand,
+.nav-links a,
+.top-nav .nav-action {
+    color: var(--codex-nav-text, #ffffff);
+}
+.top-nav {
+    background: var(--codex-nav, #18212b);
+}
+.nav-links a[aria-current="page"],
+.assets-nav[aria-current="page"],
+.log-points-nav[aria-current="page"],
+.point-balances-nav[aria-current="page"],
+.settings-link[aria-current="page"] {
+    color: var(--codex-accent, #9dc1ff);
+}
+.profile-switcher summary,
+.asset-current-label,
+.task-side-metadata .task-project-name {
+    color: var(--codex-primary, #2468d3);
+}
+body :is(button, input[type="button"], input[type="submit"], input[type="reset"], [role="button"], [class*="button"], .primary-button, .secondary-button, .text-button, .custom-select-trigger) {
+    border-radius: var(--codex-button-radius, 8px);
+}
+.primary-button {
+    background: var(--codex-primary, #2468d3);
+}
+.secondary-button {
+    background: var(--codex-surface, #ffffff);
+    color: var(--codex-text, #18212b);
+}
+.text-button {
+    color: var(--codex-primary, #2468d3);
+}
+body a:not(.top-nav a) {
+    color: var(--codex-primary, #2468d3);
+}
+.list-card,
+.sidebar-card,
+.card,
+.task-row,
+.task-button,
+.widget-card,
+.settings-card,
+.settings-item-panel,
+.backup-management,
+.blinders-management,
+.blinders-scope-group,
+.preset-list,
+.log-details,
+.entry-card,
+.activity-entry-card,
+.list-actions-menu,
+.list-empty-state,
+.profile-menu,
+.asset-card,
+.task-create-panel,
+.task-details-panel,
+.task-section,
+.dashboard-widget,
+.dashboard-widget-card,
+.point-balance-card,
+.activity-card,
+.project-card,
+.list-filter-create-menu,
+.custom-select-menu,
+.custom-select-options,
+.top-nav-shortcut-options,
+.point-balance-item-row,
+.confirmation-dialog,
+.modal-dialog {
+    border: var(--codex-card-border, 1px solid #d9e0e7);
+    background: var(--codex-surface, #ffffff);
+    color: var(--codex-text, #18212b);
+}
+input,
+select,
+textarea {
+    border-color: var(--codex-border-color, #d9e0e7);
+    background: var(--codex-surface, #ffffff);
+    color: var(--codex-text, #18212b);
+}
+body :is(h1, h2, h3, h4, h5, h6, p, label, legend, summary, dt, dd, th, td, li, code) {
+    color: var(--codex-text, #18212b);
+}
+body :is(input, select, textarea, button, .secondary-button, .primary-button) {
+    font-family: var(--codex-font, system-ui, sans-serif);
+}
+body :is(.empty-state, .form-help, .eyebrow, .asset-default-label, .task-meta, .task-metadata, .settings-description) {
+    color: var(--codex-muted, #697789);
+}
+body :is(.settings-card, .settings-item-panel, .list-card, .task-row, .widget-card, .asset-card, .dashboard-widget, .point-balance-item-row) {
+    border-color: var(--codex-box-border-color, var(--codex-border-color, #d9e0e7));
+    border-style: var(--codex-border-style, solid);
+    border-width: var(--codex-border-width, 1px);
+}
+body :is([class*="card"], [class*="panel"], [class*="menu"], [class*="popover"], [class*="modal"], [class*="dialog"], [class*="dropdown"], [class*="editor"], [class*="section"], [class*="settings"], [class*="management"], [class*="group"]) {
+    border-color: var(--codex-box-border-color, var(--codex-border-color, #d9e0e7));
+    border-style: var(--codex-border-style, solid);
+    border-width: var(--codex-border-width, 1px);
+}
+body :is([class*="card"], [class*="panel"], [class*="menu"], [class*="popover"], [class*="modal"], [class*="dialog"], [class*="dropdown"], [class*="editor"], [class*="section"], [class*="settings"]) {
+    background-color: var(--codex-surface, #ffffff);
+}
+body :is([class*="card"], [class*="panel"], [class*="menu"], [class*="popover"], [class*="modal"], [class*="dialog"], [class*="dropdown"], [class*="editor"], [class*="settings"]) {
+    border-color: var(--codex-box-border-color, var(--codex-border-color, #d9e0e7));
+}
+body :is(.page-shell, .settings-shell, .settings-main, .asset-section, .page-grid, .dashboard-grid, .list-content) {
+    color: var(--codex-text, #18212b);
+}

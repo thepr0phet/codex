@@ -86,6 +86,12 @@ from codex.services.workspace import (
     update_default_task_status_levels,
     update_setup_complete,
     set_profile_navigation,
+    set_profile_theme,
+    THEME_PRESETS,
+    THEME_FONT_STACKS,
+    THEME_BUTTON_STYLES,
+    THEME_BORDER_STYLES,
+    THEME_BORDER_STRENGTHS,
 )
 from codex.storage.backup import (
     BackupError,
@@ -101,6 +107,7 @@ settings_bp = Blueprint("settings", __name__)
 
 SETTINGS_SECTIONS = {
     "general",
+    "themes",
     "lists-dashboards",
     "blinders",
     "task-assignment",
@@ -411,6 +418,12 @@ def _settings_context(data_dir: str, *, active_section: str = "general") -> dict
     ]
     return {
         "active_section": active_section,
+        "theme_settings": visibility["theme"],
+        "theme_presets": THEME_PRESETS,
+        "theme_font_stacks": THEME_FONT_STACKS,
+        "theme_button_styles": sorted(THEME_BUTTON_STYLES),
+        "theme_border_styles": sorted(THEME_BORDER_STYLES),
+        "theme_border_strengths": sorted(THEME_BORDER_STRENGTHS),
         "presets": presets,
         "preset_project_names": {
             preset["id"]: resolve_preset_project_name(preset, user_projects)
@@ -545,6 +558,9 @@ def settings_page():
     elif saved == "navigation":
         section = "lists-dashboards"
         success = "Top bar layout saved."
+    elif saved == "theme":
+        section = "themes"
+        success = "Theme settings saved."
     return render_template(
         "settings.html",
         **_settings_context(data_dir, active_section=section),
@@ -593,6 +609,32 @@ def save_navigation_settings():
             section="lists-dashboards",
         )
     return redirect("/settings?section=lists-dashboards&saved=navigation")
+
+
+@settings_bp.post("/settings/theme")
+def save_theme_settings():
+    data_dir = request.environ["DATA_DIR"]
+    user_id = get_active_user_id(data_dir, request.remote_addr)
+    if user_id is None:
+        abort(400, "Create a user before configuring themes")
+    custom = {
+        key: request.form.get(f"custom_{key}", "")
+        for key in THEME_PRESETS["legacy"]
+    }
+    try:
+        set_profile_theme(
+            data_dir,
+            user_id,
+            preset=request.form.get("theme_preset", "legacy"),
+            custom=custom,
+            font=request.form.get("theme_font", "system"),
+            button_style=request.form.get("theme_button_style", "rounded"),
+            border_style=request.form.get("theme_border_style", "solid"),
+            border_strength=request.form.get("theme_border_strength", "thin"),
+        )
+    except ValueError as error:
+        return _render_settings_error(data_dir, str(error), section="themes")
+    return redirect("/settings?section=themes&saved=theme")
 
 
 def _active_activity_user(data_dir: str) -> str:

@@ -23,6 +23,179 @@ class InstanceSettingsError(ValueError):
     """Raised when an instance-wide setting update is invalid."""
 
 
+THEME_PRESETS: dict[str, dict[str, str]] = {
+    "legacy": {
+        "background": "#f4f6f8",
+        "surface": "#ffffff",
+        "text": "#18212b",
+        "muted": "#697789",
+        "primary": "#2468d3",
+        "accent": "#9dc1ff",
+        "nav": "#18212b",
+        "nav_text": "#ffffff",
+        "border": "#d9e0e7",
+    },
+    "coastal": {
+        "background": "#eef7f8",
+        "surface": "#ffffff",
+        "text": "#16343a",
+        "muted": "#58757a",
+        "primary": "#087f8c",
+        "accent": "#55c2cb",
+        "nav": "#164e63",
+        "nav_text": "#ffffff",
+        "border": "#bed8dc",
+    },
+    "forest": {
+        "background": "#f1f5ed",
+        "surface": "#fffefa",
+        "text": "#243226",
+        "muted": "#667565",
+        "primary": "#477a48",
+        "accent": "#a8c77a",
+        "nav": "#2f4a32",
+        "nav_text": "#ffffff",
+        "border": "#cad8c4",
+    },
+    "sunset": {
+        "background": "#fbf4ef",
+        "surface": "#fffaf7",
+        "text": "#432e32",
+        "muted": "#80666a",
+        "primary": "#b84a3a",
+        "accent": "#efaa74",
+        "nav": "#5b3742",
+        "nav_text": "#fffaf7",
+        "border": "#dec9c0",
+    },
+    "midnight": {
+        "background": "#111827",
+        "surface": "#1f2937",
+        "text": "#f3f4f6",
+        "muted": "#aab4c3",
+        "primary": "#60a5fa",
+        "accent": "#93c5fd",
+        "nav": "#0b1220",
+        "nav_text": "#f8fafc",
+        "border": "#374151",
+    },
+}
+
+THEME_FONT_STACKS: dict[str, str] = {
+    "system": 'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
+    "humanist": 'Candara, "Trebuchet MS", "Segoe UI", sans-serif',
+    "serif": 'Georgia, "Times New Roman", serif',
+    "mono": '"SFMono-Regular", Consolas, "Liberation Mono", monospace',
+}
+
+THEME_BUTTON_STYLES = {"rounded", "square", "pill"}
+THEME_BORDER_STYLES = {"solid", "dashed", "dotted", "none"}
+THEME_BORDER_STRENGTHS = {"thin", "medium", "strong"}
+
+
+def _valid_theme_color(value: Any) -> bool:
+    return isinstance(value, str) and len(value) == 7 and value.startswith("#") and all(
+        char in "0123456789abcdefABCDEF" for char in value[1:]
+    )
+
+
+def normalize_theme_settings(settings: dict[str, Any]) -> dict[str, Any]:
+    preset = settings.get("preset", "legacy")
+    if not isinstance(preset, str) or preset not in (*THEME_PRESETS.keys(), "custom"):
+        preset = "legacy"
+    custom = settings.get("custom", {})
+    if not isinstance(custom, dict):
+        custom = {}
+    custom_normalized = {}
+    legacy_custom = THEME_PRESETS["legacy"]
+    for key, fallback in legacy_custom.items():
+        value = custom.get(key, fallback)
+        custom_normalized[key] = value if _valid_theme_color(value) else fallback
+
+    font = settings.get("font", "system")
+    if not isinstance(font, str) or font not in THEME_FONT_STACKS:
+        font = "system"
+    button = settings.get("button_style", "rounded")
+    if not isinstance(button, str) or button not in THEME_BUTTON_STYLES:
+        button = "rounded"
+    border_style = settings.get("border_style", "solid")
+    if not isinstance(border_style, str) or border_style not in THEME_BORDER_STYLES:
+        border_style = "solid"
+    if preset != "custom" and border_style == "none":
+        border_style = "solid"
+    border_strength = settings.get("border_strength", "thin")
+    if not isinstance(border_strength, str) or border_strength not in THEME_BORDER_STRENGTHS:
+        border_strength = "thin"
+    border_color = (
+        custom_normalized["border"]
+        if preset == "custom"
+        else THEME_PRESETS[preset]["border"]
+    )
+    return {
+        "preset": preset,
+        "custom": custom_normalized,
+        "font": font,
+        "button_style": button,
+        "border_style": border_style,
+        "border_color": border_color,
+        "border_strength": border_strength,
+    }
+
+
+def get_profile_theme(data_dir: str | Path, user_id: str | None) -> dict[str, Any]:
+    if user_id is None:
+        return normalize_theme_settings({"preset": "legacy"})
+    settings = read_json(Path(data_dir) / "users" / user_id / "settings.json")
+    raw = settings.get("theme", {})
+    return normalize_theme_settings(raw if isinstance(raw, dict) else {})
+
+
+def set_profile_theme(
+    data_dir: str | Path,
+    user_id: str,
+    *,
+    preset: str,
+    custom: dict[str, str],
+    font: str,
+    button_style: str,
+    border_style: str,
+    border_strength: str,
+) -> dict[str, Any]:
+    if not isinstance(preset, str) or preset not in (*THEME_PRESETS.keys(), "custom"):
+        raise ValueError("Unknown theme preset")
+    if not isinstance(font, str) or font not in THEME_FONT_STACKS:
+        raise ValueError("Unknown font stack")
+    if not isinstance(button_style, str) or button_style not in THEME_BUTTON_STYLES:
+        raise ValueError("Unknown button style")
+    if not isinstance(border_style, str) or border_style not in THEME_BORDER_STYLES:
+        raise ValueError("Unknown border style")
+    if preset != "custom" and border_style == "none":
+        raise ValueError("Border style None is only available for the Custom theme")
+    if not isinstance(border_strength, str) or border_strength not in THEME_BORDER_STRENGTHS:
+        raise ValueError("Unknown border strength")
+    if not isinstance(custom, dict):
+        raise ValueError("Custom theme settings are invalid")
+    for key, value in custom.items():
+        if key not in THEME_PRESETS["legacy"] or not _valid_theme_color(value):
+            raise ValueError("Custom theme colors must be valid six-digit hex colors")
+    theme = normalize_theme_settings({
+        "preset": preset,
+        "custom": custom,
+        "font": font,
+        "button_style": button_style,
+        "border_style": border_style,
+        "border_strength": border_strength,
+    })
+    path = Path(data_dir) / "users" / user_id / "settings.json"
+
+    def update(settings: dict[str, Any]) -> dict[str, Any]:
+        settings["theme"] = theme
+        return settings
+
+    update_json(path, update)
+    return theme
+
+
 def get_active_user_id(data_dir: str | Path, remote_addr: str | None = None) -> str | None:
     users = list_users(data_dir)
     if remote_addr:
@@ -54,6 +227,7 @@ def get_profile_settings(data_dir: str | Path, user_id: str | None) -> dict[str,
             "all_tasks_attributes_enabled": False,
             "all_tasks_task_user_filter_enabled": False,
             "all_tasks_task_user_ids": [],
+            "theme": normalize_theme_settings({"preset": "legacy"}),
         }
     path = Path(data_dir) / "users" / user_id / "settings.json"
     settings = read_json(path)
@@ -105,6 +279,7 @@ def get_profile_settings(data_dir: str | Path, user_id: str | None) -> dict[str,
             for item in settings.get("all_tasks_task_user_ids", [])
             if isinstance(item, str)
         ],
+        "theme": get_profile_theme(data_dir, user_id),
     }
 
 
