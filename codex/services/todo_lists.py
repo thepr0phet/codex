@@ -461,9 +461,15 @@ def _task_matches_filter(task: dict[str, Any], filter_rule: dict[str, str]) -> b
             ),
             "",
         )
+    if field == "status":
+        actual = re.sub(r"[\s_.-]+", " ", actual.casefold()).strip()
+        expected = re.sub(r"[\s_.-]+", " ", expected.casefold()).strip()
+    else:
+        actual = actual.casefold()
+        expected = expected.casefold()
     if operator == "equals":
-        return actual.casefold() == expected.casefold()
-    return expected.casefold() in actual.casefold()
+        return actual == expected
+    return expected in actual
 
 
 def _task_matches_filters(

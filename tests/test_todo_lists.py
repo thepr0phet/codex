@@ -327,6 +327,40 @@ class TodoListServiceTestCase(unittest.TestCase):
         )
         self.assertEqual(list_tasks(self.data_dir, self.user["id"], todo_list["id"]), [])
 
+    def test_status_filter_matches_display_label_and_internal_key(self):
+        task = add_task(
+            self.data_dir,
+            self.user["id"],
+            "all",
+            "Review invoice",
+            status="on_hold",
+        )
+        label_filter = create_list(
+            self.data_dir,
+            self.user["id"],
+            "On Hold Label",
+            filter_field="status",
+            filter_operator="equals",
+            filter_value="On Hold",
+        )
+        key_filter = create_list(
+            self.data_dir,
+            self.user["id"],
+            "On Hold Key",
+            filter_field="status",
+            filter_operator="equals",
+            filter_value="on_hold",
+        )
+
+        self.assertEqual(
+            [item["id"] for item in list_tasks(self.data_dir, self.user["id"], label_filter["id"])],
+            [task["id"]],
+        )
+        self.assertEqual(
+            [item["id"] for item in list_tasks(self.data_dir, self.user["id"], key_filter["id"])],
+            [task["id"]],
+        )
+
     def test_task_creation_edit_and_deletion_can_be_undone_exactly(self):
         created_action = str(uuid.uuid4())
         add_task(
