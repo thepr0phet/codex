@@ -48,6 +48,8 @@ def create_app(test_config: dict | None = None) -> Flask:
             (static_dir / "css/themes.css").stat().st_mtime_ns,
             (static_dir / "js/custom-select.js").stat().st_mtime_ns,
             (static_dir / "js/profile-menu.js").stat().st_mtime_ns,
+            (static_dir / "js/in-place-settings.js").stat().st_mtime_ns,
+            (static_dir / "js/confirmation-dialog.js").stat().st_mtime_ns,
         )
     )
     app.config["SETUP_REQUIRED"] = bootstrap_data(Path(app.config["DATA_DIR"]))

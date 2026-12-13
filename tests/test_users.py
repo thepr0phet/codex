@@ -55,6 +55,65 @@ class UserServiceTestCase(unittest.TestCase):
         self.assertEqual(updated["theme"]["font"], "serif")
         self.assertEqual(updated["theme"]["border_style"], "dotted")
 
+    def test_saved_custom_themes_can_be_reused_and_deleted(self):
+        from codex.services.workspace import (
+            delete_profile_saved_theme,
+            get_profile_saved_themes,
+            get_profile_theme,
+            set_profile_theme,
+        )
+
+        user = create_user(self.data_dir, "Saved Theme Profile")
+        colors = {
+            "background": "#111827",
+            "surface": "#1f2937",
+            "text": "#f3f4f6",
+            "muted": "#aab4c3",
+            "primary": "#60a5fa",
+            "accent": "#93c5fd",
+            "nav": "#0b1220",
+            "nav_text": "#f8fafc",
+            "border": "#374151",
+        }
+        saved = set_profile_theme(
+            self.data_dir,
+            user["id"],
+            preset="custom",
+            custom=colors,
+            font="mono",
+            button_style="pill",
+            border_style="dashed",
+            border_strength="strong",
+            save_as_name="Aurora",
+        )
+        theme_id = saved["saved_theme_id"]
+        saved_themes = get_profile_saved_themes(self.data_dir, user["id"])
+        self.assertEqual(saved_themes[0]["name"], "Aurora")
+        self.assertEqual(
+            get_profile_theme(self.data_dir, user["id"])["saved_theme_id"],
+            theme_id,
+        )
+
+        updated_colors = {**colors, "primary": "#087f8c"}
+        set_profile_theme(
+            self.data_dir,
+            user["id"],
+            preset="custom",
+            custom=updated_colors,
+            font="serif",
+            button_style="square",
+            border_style="solid",
+            border_strength="medium",
+            saved_theme_id=theme_id,
+        )
+        saved_theme = get_profile_saved_themes(self.data_dir, user["id"])[0]
+        self.assertEqual(saved_theme["theme"]["custom"]["primary"], "#087f8c")
+        self.assertEqual(get_profile_theme(self.data_dir, user["id"])["font"], "serif")
+
+        delete_profile_saved_theme(self.data_dir, user["id"], theme_id)
+        self.assertEqual(get_profile_saved_themes(self.data_dir, user["id"]), [])
+        self.assertNotIn("saved_theme_id", get_profile_theme(self.data_dir, user["id"]))
+
     def test_create_user_creates_stable_identity_and_profile(self):
         user = create_user(self.data_dir, "  Test User  ")
         parsed_id = uuid.UUID(user["id"])

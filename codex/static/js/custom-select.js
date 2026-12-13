@@ -81,6 +81,7 @@
             const selectedOption = select.selectedOptions[0];
             const text = selectedOption?.textContent.trim() || "Select an option";
             selectedText.textContent = text;
+            selectedText.style.fontFamily = selectedOption?.dataset.fontStack || "";
             trigger.disabled = select.disabled;
             trigger.setAttribute("aria-label", `${accessibleName}: ${text}`);
             optionButtons.forEach((button, index) => {
@@ -113,12 +114,43 @@
                 const button = document.createElement("button");
                 button.type = "button";
                 button.className = "custom-select-option";
+                button.style.fontFamily = option.dataset.fontStack || "";
                 button.setAttribute("role", "option");
                 button.setAttribute("aria-selected", option.selected ? "true" : "false");
                 button.tabIndex = -1;
                 button.disabled = option.disabled || select.disabled;
                 button.hidden = option.hidden;
-                button.textContent = option.textContent.trim();
+                const label = document.createElement("span");
+                label.className = "custom-select-option-label";
+                label.textContent = option.textContent.trim();
+                label.style.fontFamily = option.dataset.fontStack || "";
+                button.append(label);
+                if (option.dataset.palette) {
+                    const palette = JSON.parse(option.dataset.palette);
+                    const swatches = document.createElement("span");
+                    swatches.className = "custom-select-option-palette";
+                    swatches.setAttribute("aria-hidden", "true");
+                    for (const key of [
+                        "background",
+                        "surface",
+                        "primary",
+                        "accent",
+                        "nav",
+                        "text",
+                    ]) {
+                        const color = palette[key];
+                        if (typeof color !== "string" || !/^#[\da-f]{6}$/i.test(color)) continue;
+                        const swatch = document.createElement("span");
+                        swatch.className = "custom-select-option-swatch";
+                        swatch.style.backgroundColor = color;
+                        swatch.title = `${key}: ${color}`;
+                        swatches.append(swatch);
+                    }
+                    if (swatches.childElementCount) {
+                        button.classList.add("custom-select-option-with-palette");
+                        button.append(swatches);
+                    }
+                }
                 button.addEventListener("click", () => {
                     if (button.disabled || button.hidden) return;
                     const previousIndex = select.selectedIndex;

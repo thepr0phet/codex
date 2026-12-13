@@ -89,6 +89,10 @@
                     serverError?.textContent.trim() || `Save failed (${response.status}).`
                 );
             }
+            if (form.dataset.reloadAfterSave === "true") {
+                window.location.assign(response.url);
+                return;
+            }
 
             const nextContainer = parsed.querySelector(scope.selector);
             if (!nextContainer) {

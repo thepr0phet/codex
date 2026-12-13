@@ -77,6 +77,7 @@ from codex.services.workspace import (
     get_blinders_settings,
     get_instance_settings,
     get_profile_settings,
+    get_profile_saved_themes,
     set_ip_user_mapping,
     update_access_settings,
     update_default_criticality_levels,
@@ -87,6 +88,7 @@ from codex.services.workspace import (
     update_setup_complete,
     set_profile_navigation,
     set_profile_theme,
+    delete_profile_saved_theme,
     THEME_PRESETS,
     THEME_FONT_STACKS,
     THEME_BUTTON_STYLES,
@@ -420,6 +422,7 @@ def _settings_context(data_dir: str, *, active_section: str = "general") -> dict
     return {
         "active_section": active_section,
         "theme_settings": visibility["theme"],
+        "saved_themes": get_profile_saved_themes(data_dir, user_id),
         "theme_presets": THEME_PRESETS,
         "theme_font_stacks": THEME_FONT_STACKS,
         "theme_preset_fonts": THEME_PRESET_FONTS,
@@ -563,6 +566,9 @@ def settings_page():
     elif saved == "theme":
         section = "themes"
         success = "Theme settings saved."
+    elif saved == "theme-deleted":
+        section = "themes"
+        success = "Saved theme deleted."
     return render_template(
         "settings.html",
         **_settings_context(data_dir, active_section=section),
@@ -619,6 +625,34 @@ def save_theme_settings():
     user_id = get_active_user_id(data_dir, request.remote_addr)
     if user_id is None:
         abort(400, "Create a user before configuring themes")
+    theme_action = request.form.get("theme_action", "save")
+    theme_selection = request.form.get("theme_preset", "legacy")
+    saved_theme_id = None
+    preset = theme_selection
+    if theme_selection.startswith("saved:"):
+        saved_theme_id = theme_selection.removeprefix("saved:")
+        preset = "custom"
+    if theme_action == "delete":
+        if saved_theme_id is None:
+            return _render_settings_error(
+                data_dir,
+                "Select a saved custom theme to delete",
+                section="themes",
+            )
+        try:
+            delete_profile_saved_theme(data_dir, user_id, saved_theme_id)
+        except ValueError as error:
+            return _render_settings_error(data_dir, str(error), section="themes")
+        return redirect(
+            "/settings?section=themes&saved=theme-deleted",
+            code=303,
+        )
+    if theme_action not in {"save", "save_as"}:
+        return _render_settings_error(
+            data_dir,
+            "Unknown theme action",
+            section="themes",
+        )
     custom = {
         key: request.form.get(f"custom_{key}", "")
         for key in THEME_PRESETS["legacy"]
@@ -627,16 +661,24 @@ def save_theme_settings():
         set_profile_theme(
             data_dir,
             user_id,
-            preset=request.form.get("theme_preset", "legacy"),
+            preset=preset,
             custom=custom,
             font=request.form.get("theme_font", "system"),
             button_style=request.form.get("theme_button_style", "rounded"),
             border_style=request.form.get("theme_border_style", "solid"),
             border_strength=request.form.get("theme_border_strength", "thin"),
+            saved_theme_id=(
+                saved_theme_id if theme_action == "save" else None
+            ),
+            save_as_name=(
+                request.form.get("theme_name")
+                if theme_action == "save_as"
+                else None
+            ),
         )
     except ValueError as error:
         return _render_settings_error(data_dir, str(error), section="themes")
-    return redirect("/settings?section=themes&saved=theme")
+    return redirect("/settings?section=themes&saved=theme", code=303)
 
 
 def _active_activity_user(data_dir: str) -> str:

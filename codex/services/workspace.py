@@ -4,6 +4,7 @@ import ipaddress
 import math
 from pathlib import Path
 from typing import Any
+from uuid import UUID, uuid4
 
 from codex.services.criticality import (
     CriticalityError,
@@ -95,7 +96,6 @@ THEME_PRESET_FONTS = {
     "sunset": "serif",
     "midnight": "mono",
 }
-
 THEME_BUTTON_STYLES = {"rounded", "square", "pill"}
 THEME_BORDER_STYLES = {"solid", "dashed", "dotted", "none"}
 THEME_BORDER_STRENGTHS = {"thin", "medium", "strong"}
@@ -150,12 +150,79 @@ def normalize_theme_settings(settings: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _normalize_saved_themes(raw: Any) -> list[dict[str, Any]]:
+    if not isinstance(raw, list):
+        return []
+    saved_themes = []
+    seen_ids = set()
+    seen_names = set()
+    for item in raw:
+        if not isinstance(item, dict):
+            continue
+        theme_id = item.get("id")
+        name = item.get("name")
+        theme_data = item.get("theme")
+        if (
+            not isinstance(theme_id, str)
+            or not isinstance(name, str)
+            or not isinstance(theme_data, dict)
+        ):
+            continue
+        try:
+            if str(UUID(theme_id)) != theme_id:
+                continue
+        except ValueError:
+            continue
+        name = name.strip()
+        normalized_name = name.casefold()
+        if (
+            not name
+            or len(name) > 40
+            or normalized_name in seen_names
+            or theme_id in seen_ids
+            or any(ord(char) < 32 for char in name)
+        ):
+            continue
+        theme = normalize_theme_settings(theme_data)
+        theme["preset"] = "custom"
+        theme.pop("saved_theme_id", None)
+        saved_themes.append({"id": theme_id, "name": name, "theme": theme})
+        seen_ids.add(theme_id)
+        seen_names.add(normalized_name)
+    return saved_themes
+
+
+def get_profile_saved_themes(
+    data_dir: str | Path,
+    user_id: str | None,
+) -> list[dict[str, Any]]:
+    if user_id is None:
+        return []
+    settings = read_json(Path(data_dir) / "users" / user_id / "settings.json")
+    return _normalize_saved_themes(settings.get("saved_themes"))
+
+
 def get_profile_theme(data_dir: str | Path, user_id: str | None) -> dict[str, Any]:
     if user_id is None:
         return normalize_theme_settings({"preset": "legacy"})
     settings = read_json(Path(data_dir) / "users" / user_id / "settings.json")
     raw = settings.get("theme", {})
-    return normalize_theme_settings(raw if isinstance(raw, dict) else {})
+    if not isinstance(raw, dict):
+        raw = {}
+    saved_theme_id = raw.get("saved_theme_id")
+    if isinstance(saved_theme_id, str):
+        saved_theme = next(
+            (
+                item for item in _normalize_saved_themes(settings.get("saved_themes"))
+                if item["id"] == saved_theme_id
+            ),
+            None,
+        )
+        if saved_theme:
+            theme = dict(saved_theme["theme"])
+            theme["saved_theme_id"] = saved_theme_id
+            return theme
+    return normalize_theme_settings(raw)
 
 
 def set_profile_theme(
@@ -168,6 +235,8 @@ def set_profile_theme(
     button_style: str,
     border_style: str,
     border_strength: str,
+    saved_theme_id: str | None = None,
+    save_as_name: str | None = None,
 ) -> dict[str, Any]:
     if not isinstance(preset, str) or preset not in (*THEME_PRESETS.keys(), "custom"):
         raise ValueError("Unknown theme preset")
@@ -194,14 +263,88 @@ def set_profile_theme(
         "border_style": border_style,
         "border_strength": border_strength,
     })
+    if saved_theme_id is not None and (
+        not isinstance(saved_theme_id, str)
+        or not saved_theme_id
+        or preset != "custom"
+    ):
+        raise ValueError("The selected saved theme is invalid")
+    if save_as_name is not None:
+        if preset != "custom" or not isinstance(save_as_name, str):
+            raise ValueError("Only a Custom theme can be saved with a name")
+        save_as_name = save_as_name.strip()
+        if (
+            not save_as_name
+            or len(save_as_name) > 40
+            or any(ord(char) < 32 for char in save_as_name)
+        ):
+            raise ValueError("Theme names must be 1–40 characters")
+        if save_as_name.casefold() in {name.casefold() for name in THEME_PRESETS}:
+            raise ValueError("Saved theme names cannot use a built-in theme name")
+    new_saved_theme_id = str(uuid4()) if save_as_name is not None else None
     path = Path(data_dir) / "users" / user_id / "settings.json"
 
     def update(settings: dict[str, Any]) -> dict[str, Any]:
-        settings["theme"] = theme
+        saved_themes = _normalize_saved_themes(settings.get("saved_themes"))
+        active_theme_id = saved_theme_id or new_saved_theme_id
+        if save_as_name is not None:
+            if any(
+                item["name"].casefold() == save_as_name.casefold()
+                for item in saved_themes
+            ):
+                raise ValueError("A saved theme with that name already exists")
+            saved_themes.append({
+                "id": new_saved_theme_id,
+                "name": save_as_name,
+                "theme": theme,
+            })
+        elif saved_theme_id is not None:
+            saved_theme = next(
+                (item for item in saved_themes if item["id"] == saved_theme_id),
+                None,
+            )
+            if saved_theme is None:
+                raise ValueError("The selected saved theme no longer exists")
+            saved_theme["theme"] = theme
+        settings["saved_themes"] = saved_themes
+        current_theme = dict(theme)
+        if active_theme_id:
+            current_theme["saved_theme_id"] = active_theme_id
+        settings["theme"] = current_theme
         return settings
 
     update_json(path, update)
+    if save_as_name is not None:
+        theme["saved_theme_id"] = new_saved_theme_id
+    elif saved_theme_id is not None:
+        theme["saved_theme_id"] = saved_theme_id
     return theme
+
+
+def delete_profile_saved_theme(
+    data_dir: str | Path,
+    user_id: str,
+    theme_id: str,
+) -> None:
+    path = Path(data_dir) / "users" / user_id / "settings.json"
+
+    def update(settings: dict[str, Any]) -> dict[str, Any]:
+        saved_themes = _normalize_saved_themes(settings.get("saved_themes"))
+        remaining_themes = [
+            item for item in saved_themes if item["id"] != theme_id
+        ]
+        if len(remaining_themes) == len(saved_themes):
+            raise ValueError("The selected saved theme no longer exists")
+        settings["saved_themes"] = remaining_themes
+        current_theme = settings.get("theme")
+        if (
+            isinstance(current_theme, dict)
+            and current_theme.get("saved_theme_id") == theme_id
+        ):
+            current_theme.pop("saved_theme_id", None)
+        return settings
+
+    update_json(path, update)
 
 
 def get_active_user_id(data_dir: str | Path, remote_addr: str | None = None) -> str | None:

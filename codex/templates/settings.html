@@ -170,17 +170,20 @@
             <div class="view-settings-stack">
                 <section class="settings-card" id="theme-settings">
                     <h3>Profile visual theme</h3>
-                    <p>Choose a preset or edit your profile's Custom theme. Changes apply globally without changing layout or navigation.</p>
-                    <form action="/settings/theme" method="post" class="stacked-form">
+                    <p>Choose a preset or edit your profile's Custom theme. Save named custom themes to reuse them later.</p>
+                    <form action="/settings/theme" method="post" class="stacked-form" data-reload-after-save="true">
                         <label>
                             Preset
                             <select name="theme_preset" required>
-                                <option value="legacy" data-palette='{{ theme_presets.legacy|tojson }}' data-font="system" {% if theme_settings.preset == "legacy" %}selected{% endif %}>Legacy</option>
-                                <option value="coastal" data-palette='{{ theme_presets.coastal|tojson }}' data-font="{{ theme_preset_fonts.coastal }}" {% if theme_settings.preset == "coastal" %}selected{% endif %}>Coastal</option>
-                                <option value="forest" data-palette='{{ theme_presets.forest|tojson }}' data-font="{{ theme_preset_fonts.forest }}" {% if theme_settings.preset == "forest" %}selected{% endif %}>Forest</option>
-                                <option value="sunset" data-palette='{{ theme_presets.sunset|tojson }}' data-font="{{ theme_preset_fonts.sunset }}" {% if theme_settings.preset == "sunset" %}selected{% endif %}>Sunset</option>
-                                <option value="midnight" data-palette='{{ theme_presets.midnight|tojson }}' data-font="{{ theme_preset_fonts.midnight }}" {% if theme_settings.preset == "midnight" %}selected{% endif %}>Midnight</option>
-                                <option value="custom" {% if theme_settings.preset == "custom" %}selected{% endif %}>Custom</option>
+                                {% for preset_name, palette in theme_presets.items() %}
+                                {% set preset_font = theme_preset_fonts.get(preset_name, "system") %}
+                                <option value="{{ preset_name }}" data-palette='{{ palette|tojson }}' data-font="{{ preset_font }}" data-font-stack="{{ theme_font_stacks[preset_font] }}" {% if theme_settings.preset == preset_name %}selected{% endif %}>{{ preset_name|title }}</option>
+                                {% endfor %}
+                                <option value="custom" data-palette='{{ theme_settings.custom|tojson }}' data-font="{{ theme_settings.font }}" data-font-stack="{{ theme_font_stacks[theme_settings.font] }}" {% if theme_settings.preset == "custom" and not theme_settings.saved_theme_id %}selected{% endif %}>Custom</option>
+                                {% for saved_theme in saved_themes %}
+                                {% set saved_palette = saved_theme.theme.custom %}
+                                <option value="saved:{{ saved_theme.id }}" data-palette='{{ saved_palette|tojson }}' data-font="{{ saved_theme.theme.font }}" data-font-stack="{{ theme_font_stacks[saved_theme.theme.font] }}" data-button-style="{{ saved_theme.theme.button_style }}" data-border-style="{{ saved_theme.theme.border_style }}" data-border-strength="{{ saved_theme.theme.border_strength }}" {% if theme_settings.saved_theme_id == saved_theme.id %}selected{% endif %}>{{ saved_theme.name }}</option>
+                                {% endfor %}
                             </select>
                         </label>
 
@@ -238,7 +241,25 @@
                                 </select>
                             </label>
                         </div>
-                        <button type="submit" class="secondary-button compact-button">Save theme</button>
+                        <div class="theme-save-actions">
+                            <label data-save-as-control hidden>
+                                Name for saved theme
+                                <input name="theme_name" maxlength="40" disabled>
+                            </label>
+                            <button type="submit" name="theme_action" value="save" class="secondary-button compact-button">Save theme</button>
+                            <button type="submit" name="theme_action" value="save_as" class="secondary-button compact-button" data-save-as-button hidden disabled>Save as new theme</button>
+                            <button
+                                type="submit"
+                                name="theme_action"
+                                value="delete"
+                                class="danger-button compact-button"
+                                data-delete-theme
+                                data-confirm-message="Delete this saved theme? This cannot be undone."
+                                data-confirm-title="Delete saved theme?"
+                                data-confirm-label="Delete theme"
+                                hidden
+                                disabled>Delete saved theme</button>
+                        </div>
                     </form>
                     <script>
                         const themePresetSelect = document.querySelector('[name="theme_preset"]');
@@ -251,9 +272,15 @@
                         const buttonStyleControl = document.querySelector("[data-button-style-control]");
                         const buttonStyleSelect = buttonStyleControl.querySelector('[name="theme_button_style"]');
                         const legacyButtonHelp = document.querySelector("[data-legacy-button-help]");
+                        const saveAsControl = document.querySelector("[data-save-as-control]");
+                        const saveAsInput = saveAsControl.querySelector('[name="theme_name"]');
+                        const saveAsButton = document.querySelector("[data-save-as-button]");
+                        const deleteThemeButton = document.querySelector("[data-delete-theme]");
                         let previousThemePreset = themePresetSelect.value;
                         const updateNoBorderOption = () => {
-                            const customThemeSelected = themePresetSelect.value === "custom";
+                            const selectedTheme = themePresetSelect.value;
+                            const customThemeSelected =
+                                selectedTheme === "custom" || selectedTheme.startsWith("saved:");
                             const legacyThemeSelected = themePresetSelect.value === "legacy";
                             customFontControl.hidden = !customThemeSelected;
                             customFontSelect.disabled = !customThemeSelected;
@@ -263,27 +290,52 @@
                             legacyButtonHelp.hidden = !legacyThemeSelected;
                             noBorderOption.hidden = !customThemeSelected;
                             noBorderOption.disabled = !customThemeSelected;
+                            saveAsControl.hidden = !customThemeSelected;
+                            saveAsInput.disabled = !customThemeSelected;
+                            saveAsInput.required = false;
+                            saveAsButton.hidden = !customThemeSelected;
+                            saveAsButton.disabled = !customThemeSelected;
+                            deleteThemeButton.hidden = !selectedTheme.startsWith("saved:");
+                            deleteThemeButton.disabled = !selectedTheme.startsWith("saved:");
                             if (!customThemeSelected && themeBorderStyleSelect.value === "none") {
                                 themeBorderStyleSelect.value = "solid";
                             }
                         };
                         themePresetSelect.addEventListener("change", () => {
                             const selectedPreset = themePresetSelect.value;
-                            if (selectedPreset === "custom" && previousThemePreset !== "custom") {
-                                const sourceOption = themePresetSelect.querySelector(
-                                    `option[value="${previousThemePreset}"]`
-                                );
-                                const palette = JSON.parse(sourceOption.dataset.palette);
+                            const sourceOption = themePresetSelect.selectedOptions[0];
+                            const loadPalette = (option) => {
+                                const palette = JSON.parse(option.dataset.palette);
                                 Object.entries(palette).forEach(([key, color]) => {
                                     const colorControl = themeSettingsForm.querySelector(
                                         `[name="custom_${key}"]`
                                     );
                                     if (colorControl) colorControl.value = color;
                                 });
-                                customFontSelect.value = sourceOption.dataset.font || "system";
+                                customFontSelect.value = option.dataset.font || "system";
+                            };
+                            if (selectedPreset === "custom" && previousThemePreset !== "custom") {
+                                const previousOption = themePresetSelect.querySelector(
+                                    `option[value="${previousThemePreset}"]`
+                                );
+                                loadPalette(previousOption);
+                            } else if (selectedPreset.startsWith("saved:")) {
+                                loadPalette(sourceOption);
+                                buttonStyleSelect.value = sourceOption.dataset.buttonStyle || "rounded";
+                                themeBorderStyleSelect.value = sourceOption.dataset.borderStyle || "solid";
+                                themeSettingsForm.querySelector('[name="theme_border_strength"]').value =
+                                    sourceOption.dataset.borderStrength || "thin";
                             }
                             previousThemePreset = selectedPreset;
                             updateNoBorderOption();
+                        });
+                        saveAsButton.addEventListener("click", () => {
+                            saveAsInput.required = true;
+                        });
+                        themeSettingsForm.addEventListener("click", (event) => {
+                            if (event.target !== saveAsButton) {
+                                saveAsInput.required = false;
+                            }
                         });
                         updateNoBorderOption();
                     </script>

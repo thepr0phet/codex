@@ -41,6 +41,8 @@ class AppTestCase(unittest.TestCase):
         self.assertIn(b"/static/css/app.css?v=" + version, response.data)
         self.assertIn(b"/static/js/custom-select.js?v=" + version, response.data)
         self.assertIn(b"/static/js/profile-menu.js?v=" + version, response.data)
+        self.assertIn(b"/static/js/in-place-settings.js?v=" + version, response.data)
+        self.assertIn(b"/static/js/confirmation-dialog.js?v=" + version, response.data)
 
     def test_confirmations_use_the_in_app_dialog_not_native_popups(self):
         repository_root = Path(__file__).resolve().parents[1]
@@ -136,11 +138,14 @@ class AppTestCase(unittest.TestCase):
         page = self.client.get("/settings?section=themes").get_data(as_text=True)
         self.assertIn('id="theme-settings"', page)
         self.assertIn('name="theme_preset"', page)
+        self.assertIn('data-reload-after-save="true"', page)
         self.assertIn('name="theme_button_style"', page)
         self.assertIn('name="theme_border_style"', page)
         self.assertIn('name="custom_border"', page)
         self.assertIn('data-palette=', page)
-        self.assertIn("palette = JSON.parse(sourceOption.dataset.palette)", page)
+        self.assertIn("data-font-stack=", page)
+        self.assertIn("const palette = JSON.parse(option.dataset.palette)", page)
+        self.assertIn("customThemeSelected =\n                                selectedTheme === \"custom\" || selectedTheme.startsWith(\"saved:\")", page)
         self.assertIn("colorControl.value = color", page)
         self.assertIn("customFontControl.hidden = !customThemeSelected", page)
         self.assertIn("customFontSelect.disabled = !customThemeSelected", page)
@@ -171,7 +176,7 @@ class AppTestCase(unittest.TestCase):
                 "theme_border_strength": "strong",
             },
         )
-        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.status_code, 303)
         self.assertEqual(response.location, "/settings?section=themes&saved=theme")
         themed_settings_page = self.client.get(response.location).get_data(as_text=True)
         self.assertIn("--codex-bg:#111827", themed_settings_page)
@@ -210,6 +215,21 @@ class AppTestCase(unittest.TestCase):
         app_css = app_css_response.get_data(as_text=True)
         app_css_response.close()
         self.assertIn(".theme-control-grid [hidden]", app_css)
+        self.assertIn("accent-color: var(--codex-primary, #2468d3);", app_css)
+        self.assertIn(".custom-select-option-swatch", app_css)
+        self.assertIn("background: var(--codex-nav, #eef1f4);", app_css)
+        self.assertIn(
+            '.settings-sidebar-link[aria-current="page"] {\n'
+            "    background: var(--codex-primary, #2468d3);",
+            app_css,
+        )
+        self.assertIn(
+            ".primary-button {\n"
+            "    width: 100%;\n"
+            "    border: 0;\n"
+            "    background: var(--codex-primary, #2468d3);",
+            app_css,
+        )
 
         custom_response = self.client.post(
             "/settings/theme",
@@ -230,7 +250,7 @@ class AppTestCase(unittest.TestCase):
                 "theme_border_strength": "medium",
             },
         )
-        self.assertEqual(custom_response.status_code, 302)
+        self.assertEqual(custom_response.status_code, 303)
         custom_page = self.client.get("/assets").get_data(as_text=True)
         self.assertIn('--codex-font:Georgia, "Times New Roman", serif', custom_page)
         self.assertIn("--codex-border-color:#456789", custom_page)
@@ -239,6 +259,76 @@ class AppTestCase(unittest.TestCase):
         self.assertIn('name="theme_font"', custom_settings)
         self.assertIn("Rounded sans-serif", custom_settings)
         self.assertIn('name="custom_background" value="#111827"', custom_settings)
+
+    def test_saved_custom_theme_can_be_applied_and_deleted_from_settings(self):
+        from codex.services.users import create_user
+        from codex.services.workspace import (
+            get_profile_saved_themes,
+            get_profile_theme,
+        )
+
+        user = create_user(self.app.config["DATA_DIR"], "Saved Theme User")
+        theme_data = {
+            "theme_action": "save_as",
+            "theme_preset": "custom",
+            "theme_name": "Aurora",
+            "custom_background": "#111827",
+            "custom_surface": "#1f2937",
+            "custom_text": "#f3f4f6",
+            "custom_muted": "#aab4c3",
+            "custom_primary": "#60a5fa",
+            "custom_accent": "#93c5fd",
+            "custom_nav": "#0b1220",
+            "custom_nav_text": "#f8fafc",
+            "custom_border": "#374151",
+            "theme_font": "mono",
+            "theme_button_style": "pill",
+            "theme_border_style": "dashed",
+            "theme_border_strength": "strong",
+        }
+        response = self.client.post("/settings/theme", data=theme_data)
+        self.assertEqual(response.status_code, 303)
+        self.assertEqual(response.location, "/settings?section=themes&saved=theme")
+
+        saved_theme = get_profile_saved_themes(self.app.config["DATA_DIR"], user["id"])[0]
+        theme_id = saved_theme["id"]
+        page = self.client.get(response.location).get_data(as_text=True)
+        self.assertIn(f'value="saved:{theme_id}"', page)
+        self.assertIn(">Aurora</option>", page)
+        self.assertIn('data-confirm-message="Delete this saved theme?', page)
+        self.assertIn("--codex-primary:#60a5fa", page)
+
+        theme_data.update({
+            "theme_action": "save",
+            "theme_preset": f"saved:{theme_id}",
+            "custom_primary": "#087f8c",
+        })
+        response = self.client.post("/settings/theme", data=theme_data)
+        self.assertEqual(response.status_code, 303)
+        self.assertEqual(
+            get_profile_theme(self.app.config["DATA_DIR"], user["id"])["saved_theme_id"],
+            theme_id,
+        )
+        self.assertEqual(
+            get_profile_saved_themes(self.app.config["DATA_DIR"], user["id"])[0]["theme"]["custom"]["primary"],
+            "#087f8c",
+        )
+
+        theme_data.update({
+            "theme_action": "delete",
+            "theme_preset": f"saved:{theme_id}",
+        })
+        response = self.client.post("/settings/theme", data=theme_data)
+        self.assertEqual(response.status_code, 303)
+        self.assertEqual(response.location, "/settings?section=themes&saved=theme-deleted")
+        self.assertEqual(
+            get_profile_saved_themes(self.app.config["DATA_DIR"], user["id"]),
+            [],
+        )
+        self.assertIn(
+            "Saved theme deleted.",
+            self.client.get(response.location).get_data(as_text=True),
+        )
 
     def test_theme_border_none_uses_transparent_line_and_keeps_border_width(self):
         from codex.services.users import create_user
@@ -265,7 +355,7 @@ class AppTestCase(unittest.TestCase):
 
         theme_data["theme_preset"] = "custom"
         response = self.client.post("/settings/theme", data=theme_data)
-        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.status_code, 303)
         page = self.client.get("/assets").get_data(as_text=True)
         self.assertIn("--codex-box-border-color:transparent", page)
         self.assertIn("--codex-border-style:solid", page)
