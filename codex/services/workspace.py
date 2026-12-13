@@ -52,7 +52,7 @@ def get_profile_settings(data_dir: str | Path, user_id: str | None) -> dict[str,
             "all_tasks_link_enabled": False,
             "all_tasks_tags_enabled": False,
             "all_tasks_attributes_enabled": False,
-            "all_tasks_task_user_filter_enabled": True,
+            "all_tasks_task_user_filter_enabled": False,
             "all_tasks_task_user_ids": [],
         }
     path = Path(data_dir) / "users" / user_id / "settings.json"
@@ -98,11 +98,11 @@ def get_profile_settings(data_dir: str | Path, user_id: str | None) -> dict[str,
             settings.get("all_tasks_attributes_enabled", False)
         ),
         "all_tasks_task_user_filter_enabled": bool(
-            settings.get("all_tasks_task_user_filter_enabled", True)
+            settings.get("all_tasks_task_user_filter_enabled", False)
         ),
         "all_tasks_task_user_ids": [
             item
-            for item in settings.get("all_tasks_task_user_ids", [user_id])
+            for item in settings.get("all_tasks_task_user_ids", [])
             if isinstance(item, str)
         ],
     }
@@ -266,7 +266,7 @@ def set_all_tasks_task_users(
 
 SCOPED_FEATURES: dict[str, bool] = {
     "blinders": True,
-    "task_assignment": False,
+    "task_assignment": True,
     "task_criticality": False,
     "task_status": True,
 }
@@ -602,7 +602,7 @@ def get_instance_settings(data_dir: str | Path) -> dict[str, Any]:
         ),
         "task_assignment": _normalize_scoped_feature_settings(
             settings.get("task_assignment"),
-            default_enabled=False,
+            default_enabled=True,
         ),
         "task_criticality": _normalize_scoped_feature_settings(
             settings.get("task_criticality"),

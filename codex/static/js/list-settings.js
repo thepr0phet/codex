@@ -50,7 +50,9 @@
 
     addButton.addEventListener("click", () => {
         if (rules.querySelectorAll("[data-filter-rule]").length >= 20) return;
-        rules.append(template.content.firstElementChild.cloneNode(true));
+        const rule = template.content.firstElementChild.cloneNode(true);
+        rules.append(rule);
+        window.initCustomSelects(rule);
         updateRules();
     });
 

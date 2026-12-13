@@ -80,7 +80,7 @@ class TaskScheduleTestCase(unittest.TestCase):
         self.assertTrue(tasks[0]["recurring_schedule_active"])
         self.assertLessEqual(tasks[0]["available_at"], now.timestamp())
 
-        store = read_json(self.data_dir / "users" / self.user["id"] / "tasks.json")
+        store = read_json(self.data_dir / "tasks.json")
         following_run = store["recurring_schedules"][0]["next_run_at"]
         self.assertGreater(following_run, now.timestamp())
         self.assertEqual(
@@ -96,7 +96,7 @@ class TaskScheduleTestCase(unittest.TestCase):
             )
 
         updated_store = read_json(
-            self.data_dir / "users" / self.user["id"] / "tasks.json"
+            self.data_dir / "tasks.json"
         )
         next_run = updated_store["recurring_schedules"][0]["next_run_at"]
         stop_recurring_task_schedule(self.data_dir, self.user["id"], schedule["id"])
@@ -249,7 +249,7 @@ class TaskScheduleTestCase(unittest.TestCase):
 
         delete_project(self.data_dir, self.user["id"], project["id"])
 
-        store = read_json(self.data_dir / "users" / self.user["id"] / "tasks.json")
+        store = read_json(self.data_dir / "tasks.json")
         self.assertEqual(
             store["recurring_schedules"][0]["task_template"]["project_id"],
             self.project_id,

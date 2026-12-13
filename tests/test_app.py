@@ -688,7 +688,7 @@ class AppTestCase(unittest.TestCase):
         self.assertIn("scheduled=recurring", response.headers["Location"])
         self.assertEqual(get_list(data_dir, user["id"], "all")["tasks"], [])
 
-        store = read_json(Path(data_dir) / "users" / user["id"] / "tasks.json")
+        store = read_json(Path(data_dir) / "tasks.json")
         self.assertEqual(len(store["tasks"]), 1)
         self.assertGreater(store["tasks"][0]["available_at"], datetime.now().timestamp())
         self.assertEqual(len(store["recurring_schedules"]), 1)
@@ -699,7 +699,7 @@ class AppTestCase(unittest.TestCase):
             f"/lists/all/schedules/{schedule_id}/stop"
         )
         self.assertEqual(stop_response.status_code, 302)
-        stopped_store = read_json(Path(data_dir) / "users" / user["id"] / "tasks.json")
+        stopped_store = read_json(Path(data_dir) / "tasks.json")
         self.assertFalse(stopped_store["recurring_schedules"][0]["active"])
 
     def test_one_time_schedule_without_a_time_adds_task_immediately(self):
@@ -758,7 +758,7 @@ class AppTestCase(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 302)
         self.assertIn("scheduled=once", response.headers["Location"])
-        store = read_json(Path(data_dir) / "users" / user["id"] / "tasks.json")
+        store = read_json(Path(data_dir) / "tasks.json")
         self.assertEqual(store["tasks"][0]["task_name"], "Buy groceries")
         scheduled = datetime.fromtimestamp(store["tasks"][0]["available_at"])
         self.assertEqual(scheduled.date(), (datetime.now() + timedelta(days=1)).date())
@@ -784,7 +784,7 @@ class AppTestCase(unittest.TestCase):
 
         self.assertEqual(response.status_code, 302)
         self.assertIn("scheduled=recurring", response.headers["Location"])
-        store = read_json(Path(data_dir) / "users" / user["id"] / "tasks.json")
+        store = read_json(Path(data_dir) / "tasks.json")
         self.assertEqual(store["recurring_schedules"][0]["task_template"]["task_name"], "Review report")
         self.assertEqual(store["recurring_schedules"][0]["pattern"]["weekdays"], [0])
 
@@ -812,7 +812,7 @@ class AppTestCase(unittest.TestCase):
 
         self.assertEqual(response.status_code, 302)
         self.assertIn("scheduled=once", response.headers["Location"])
-        store = read_json(Path(data_dir) / "users" / user["id"] / "tasks.json")
+        store = read_json(Path(data_dir) / "tasks.json")
         self.assertEqual(store["tasks"][0]["task_name"], "fold blacks")
         seconds_until_scheduled = store["tasks"][0]["available_at"] - before_submit
         self.assertGreaterEqual(seconds_until_scheduled, 9 * 60)
@@ -1973,7 +1973,7 @@ class AppTestCase(unittest.TestCase):
         main_end = page.index('class="task-inline-mapping-form"', metadata_start)
         metadata = page[metadata_start:main_end]
         self.assertIn('<p class="task-project-name" title="Default">Default</p>', metadata)
-        self.assertIn('class="task-assignee-slot"', metadata)
+        self.assertIn('class="task-assignment-form"', metadata)
         status_index = page.index('class="task-status-form"', main_end)
         self.assertLess(main_end, status_index)
         css = Path("codex/static/css/app.css").read_text(encoding="utf-8")
@@ -2652,19 +2652,19 @@ class AppTestCase(unittest.TestCase):
             "Submit report",
         )
 
-        # Off by default at startup: UI controls hidden and endpoints reject updates.
+        # Assignment is available by default; criticality remains opt-in.
         defaults = get_instance_settings(self.app.config["DATA_DIR"])
-        self.assertFalse(defaults["task_assignment"]["enabled"])
+        self.assertTrue(defaults["task_assignment"]["enabled"])
         self.assertFalse(defaults["task_criticality"]["enabled"])
         default_house_page = self.client.get(f"/lists/{house_list['id']}").get_data(as_text=True)
-        self.assertNotIn('class="task-assignment-form"', default_house_page)
+        self.assertIn('class="task-assignment-form"', default_house_page)
         self.assertNotIn('class="task-criticality-form"', default_house_page)
         self.assertEqual(
             self.client.post(
                 f"/lists/{house_list['id']}/tasks/{house_first['id']}/assignment",
                 data={"assigned_user_id": sam["id"]},
             ).status_code,
-            400,
+            302,
         )
         self.assertEqual(
             self.client.post(

@@ -420,16 +420,21 @@ class ProjectTestCase(unittest.TestCase):
     def test_schema_one_task_store_migrates_existing_tasks_to_default_project(self):
         task = add_task(self.data_dir, self.user["id"], "all", "Read")
         task_store = self.data_dir / "users" / self.user["id"] / "tasks.json"
-        document = read_json(task_store)
+        document = read_json(self.data_dir / "tasks.json")
         document["schema_version"] = 1
         document["tasks"][0].pop("project_id")
+        document.pop("task_undo", None)
         write_json(task_store, document)
+        write_json(
+            self.data_dir / "shared-task-model.json",
+            {"schema_version": 1, "ready": False},
+        )
 
         migrated = get_list(self.data_dir, self.user["id"], "all")["tasks"][0]
 
         self.assertEqual(migrated["id"], task["id"])
         self.assertEqual(migrated["project_id"], get_default_project_id(self.data_dir, self.user["id"]))
-        self.assertEqual(read_json(task_store)["schema_version"], 6)
+        self.assertEqual(read_json(self.data_dir / "tasks.json")["schema_version"], 7)
 
     def test_assets_and_project_task_routes_support_project_creation_and_assignment(self):
         from urllib.parse import parse_qs, urlsplit

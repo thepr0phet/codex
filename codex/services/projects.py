@@ -213,6 +213,7 @@ def _remap_legacy_references(data_dir: Path, project_id_map: dict[str, str]) -> 
 
     remap_file(data_dir / "settings.json")
     remap_file(data_dir / "presets.json")
+    remap_file(data_dir / "tasks.json", task_store=True)
     for user in list_users(data_dir):
         profile_dir = data_dir / "users" / user["id"]
         remap_file(profile_dir / "settings.json")
@@ -609,14 +610,14 @@ def delete_project(data_dir: str | Path, user_id: str, project_id: str) -> None:
         project_id,
         default_project_id if project.get("is_default") else "",
     )
+    reassign_project_tasks(
+        data_dir,
+        user_id,
+        project_id,
+        default_project_id,
+    )
     for user in list_users(data_dir):
         project_user_id = user["id"]
-        reassign_project_tasks(
-            data_dir,
-            project_user_id,
-            project_id,
-            default_project_id,
-        )
         for todo_list in list_lists(data_dir, project_user_id):
             reassign_filter = any(
                 filter_rule.get("field") == "project_id"

@@ -2,7 +2,7 @@
 
 Project plan. A self-hosted to-do list and points tracker. Completing tasks earns points, and common tasks can be logged in one tap. Points feed rechargeable dashboards. Two independent instances run: a Docker instance at home and a script instance at work (Windows). Multiple users per instance, no login, IP allow list for access control.
 
-Status: **Draft v0.57, named CODEX (Configurable Organizer for Daily Execution)**
+Status: **Draft v0.58, named CODEX (Configurable Organizer for Daily Execution)**
 
 **Approval gate:** the CSV column structure (5.8) is approved. The folder structure (Section 14) is approved.
 
@@ -114,12 +114,12 @@ This behaves the same on a fresh Mac checkout from GitHub, the Docker volume, an
 
 ## 4. Users and Access
 
-- Multiple users per instance. Each log entry and task belongs to a user.
+- Multiple users per instance. Each log entry belongs to a user; tasks live in one instance-wide shared collection and retain creator and assignee profile IDs.
 - Each user has an immutable **UUIDv4 ID**. The display name is stored separately and must be case-insensitively unique, so renaming a user never breaks history. Logs and lists reference the user ID, never the name.
 - The initial user backend supports creating, listing, and renaming users (renaming is exposed in Settings). Deleting users is deferred so existing references are not broken.
 - No login. The user picks their name in the UI. Anyone who can reach the server can switch users, so the allow list is the real security boundary.
 - Each user has their own lists, settings, and dashboards.
-- Each user has projects. Every task belongs to one project, defaulting to **Default**.
+- Projects are instance-wide and access-controlled by each Project's owner. Every task belongs to one project, defaulting to **Default**.
 - The Assets page lists user profiles, allows new profiles to be added, and lets the active browser switch profiles.
 - Switching profiles returns the browser to Assets so a profile-specific dashboard or List UUID from the previous profile is not reused.
 - Tasks and presets also get stable IDs.
@@ -299,13 +299,13 @@ A widget-based system, similar in spirit to Splunk dashboards but without querie
 
 Each task is a row, like a spreadsheet. To keep rows aligned and compact, the task name, **Blinders** checkbox, and (when enabled) **Criticality** control stay in the left task column; the Project label and (when enabled) Assignee control occupy fixed-width, right-aligned metadata columns, so those values line up across tasks. Long task names truncate with an ellipsis while retaining the full name in the heading's accessible text/title. The current-mapping preset dropdown sits directly to the left of the status controls, and task rows use tight vertical padding and list gaps.
 
-Tasks are stored once per user in the canonical All Tasks collection. All Tasks is the complete collection, not a copy of tasks in other lists. Projects are an instance-wide catalog shared by all profiles; every task has a required project ID, and the instance has a **Default** project. A new Project belongs only to its creator until its owner shares it with selected profiles or Everyone. Existing Projects are migrated into the shared catalog and made available to Everyone. Project ownership controls who can rename, delete, or change sharing.
+Tasks are stored once in an instance-wide canonical collection at `data/tasks.json`. All profiles share this collection and may view, edit, assign, and delete any task. Each task retains its creator's profile ID as provenance, separately from its optional assignee. Projects are an instance-wide catalog shared by all profiles; every task has a required project ID, and the instance has a **Default** project. A new Project belongs only to its creator until its owner shares it with selected profiles or Everyone. Existing Projects are migrated into the shared catalog and made available to Everyone. Project ownership controls who can rename, delete, or change sharing.
 
-Lists are saved filters over All Tasks, stored per user as `lists/<list-id>.json`. A list has an immutable UUIDv4 ID and a non-empty name that is unique case-insensitively for that user. A task may appear in All Tasks and any number of Lists without being copied. Creating a task from a filtered List applies that List's filter. Lists can show tasks from the active profile, selected profiles, or all profiles; edits still update the task in its owning profile. Existing per-list task membership migrates to tags, preserving the old views.
+Lists are saved filters over the shared All Tasks collection, stored per profile as `lists/<list-id>.json`. A list has an immutable UUIDv4 ID and a non-empty name that is unique case-insensitively for that profile. A task may appear in All Tasks and any number of Lists without being copied. Creating a task from a filtered List applies that List's filter. Optional profile-source filters use the task creator's provenance ID; by default new views include tasks from all profiles. Existing per-list task membership migrates to tags, preserving the old views.
 
 When a newly created task is auto-mapped to a task type, it inherits that task type's assigned Project, overriding the originating List's default Project.
 
-Each task has an immutable UUIDv4 ID and the following initial fields: `task_name`, `project_id`, `assigned_user_id`, `urgency`, `status`, `blinders`, `notes`, `link`, tags, and custom attributes. Project defaults to the user's Default project. `assigned_user_id` defaults to `""` (Unassigned). Urgency (exposed in the UI as **Criticality** when enabled) values are `low`, `medium`, `high`, and `critical` (default `low`). Status defaults to `na`; instance-level intermediate statuses are configurable and Projects can override their names, order, and colors. Status colors include gray, blue, amber, red, green, purple, teal, orange, pink, and indigo. N/A remains required, while Completed and Rejected are fixed terminal states. Custom intermediate states do not complete/reject tasks or create task outcomes. Tasks may have a future `available_at` time so they remain hidden until scheduled. Blinders defaults to false; notes and link default to empty strings. Tags and custom attributes are retained but hidden/disabled by default, and can be enabled in the All Tasks or individual List settings.
+Each task has an immutable UUIDv4 ID and the following initial fields: `task_name`, `project_id`, `owner_user_id` (creator provenance), `assigned_user_id`, `urgency`, `status`, `blinders`, `notes`, `link`, tags, and custom attributes. Project defaults to the instance's Default project. `owner_user_id` is set when the task is created and cannot be changed through task editing. `assigned_user_id` defaults to `""` (Unassigned). Urgency (exposed in the UI as **Criticality** when enabled) values are `low`, `medium`, `high`, and `critical` (default `low`). Status defaults to `na`; instance-level intermediate statuses are configurable and Projects can override their names, order, and colors. Status colors include gray, blue, amber, red, green, purple, teal, orange, pink, and indigo. N/A remains required, while Completed and Rejected are fixed terminal states. Custom intermediate states do not complete/reject tasks or create task outcomes. Tasks may have a future `available_at` time so they remain hidden until scheduled. Blinders defaults to false; notes and link default to empty strings. Tags and custom attributes are retained but hidden/disabled by default, and can be enabled in the All Tasks or individual List settings.
 
 For the initial list backend, sections are derived from status in the order In Progress, N/A, On Hold. Within a section, sort by urgency Critical to Low, keeping insertion order for ties. Custom columns, section configuration, and sorting rules are deferred to Phase 7. Completion/rejection logging and undo behavior remain deferred to Phase 5.
 
@@ -339,7 +339,7 @@ Users can add, remove, and rename columns and options. Column types: text, numbe
 
 - Tasks with Blinders checked appear in a separate Blinders tab. The Blinders checkbox sits inline beside the task name on each task row to avoid adding a second row of height.
 - Blinders can be enabled or disabled across the entire instance from Settings, and can also be disabled per List or per Project (either from Settings or from a view's actions menu). Disabling Blinders hides the UI controls and blocks Blinders updates for disabled scopes while preserving existing task flags.
-- **User Assignment & Task Criticality** follow the same availability model (`task_assignment` and `task_criticality` in `settings.json`, configurable for all, some, or no Lists/Projects via Settings and per-view `⋮` / List Settings), except **both are off by default** (`enabled: false`). When enabled, the Assignee selector (`Unassigned` or any user profile) appears in the right-side metadata column and Criticality remains beside the task name; existing task values are preserved when disabled.
+- **User Assignment & Task Criticality** follow the same availability model (`task_assignment` and `task_criticality` in `settings.json`, configurable for all, some, or no Lists/Projects via Settings and per-view `⋮` / List Settings). Assignment is on by default so tasks can be assigned to any profile; Criticality remains off by default (`enabled: false`). The Assignee selector (`Unassigned` or any user profile) appears in the right-side metadata column; existing task values are preserved when a feature is disabled.
 - **Configurable & per-project criticality levels:** `task_criticality.levels` in `settings.json` defines the default ordered criticality levels (default: `Critical` [`danger`], `High` [`warning`], `Medium` [`info`], `Low` [`neutral`]), editable in **Settings → Task Criticality** (add, rename, remove, reorder priority, and pick a color tier). Each Project in `projects.json` can either inherit those defaults or define its own custom ordered `criticality_levels`. Task rows render their Project's active levels and color tier (preserving removed/unknown values as `(legacy)` until reassigned), tasks sort within each status section by their Project's criticality rank (highest first), and list filter selectors list all known levels across the instance and user projects.
 - **Per-list creation defaults:** Each saved List can configure `default_project_id`, `default_assigned_user_id`, `default_urgency`, `default_tags` (a list of strings), and `default_attributes` (a name/value mapping) from its dedicated List Settings page. Tasks created in that List inherit these defaults; when Tags or Custom Attributes are enabled, the create-task fields are prefilled and submitted values replace the List defaults for that task. Existing List JSON files without the new fields mean empty defaults. Changing `default_project_id` clears an incompatible `default_urgency`. When User Assignment or Task Criticality is enabled on a view, the create-task bar also pre-selects the list's configured defaults (and updates criticality options when switching projects) for optional per-task override.
 - Same section and sort order, grouped by list.
@@ -348,10 +348,11 @@ Users can add, remove, and rename columns and options. Column types: text, numbe
 
 ### 7.5 Multiple lists
 
-- Maintain one canonical master task collection (All Tasks). Every other List is a saved filter/view of those same tasks, never a separate task collection or copy; creating, editing, or deleting a task through any List updates that canonical task. Continue and complete this architecture consistently across all task operations.
+- Maintain one instance-wide canonical task collection at `data/tasks.json` (All Tasks). Every profile shares the same tasks and may view, edit, assign, or delete any task. Each task retains `owner_user_id` provenance and optional `assigned_user_id`; task actions never copy a task into another profile's store. Completion/rejection history and points are credited to the active profile that performs the action.
+- Every other List is a saved per-profile filter/view of those same tasks, never a separate task collection or copy. New views include tasks from all profiles by default; optional profile-source filters use creator provenance. Existing per-profile task stores are merged with tasks, pending completions, recurring schedules, and undo snapshots into schema v7. A verified backup is created before migration, and old per-profile task files remain unchanged as recovery archives.
 - Unlimited saved Lists filter the canonical All Tasks collection by project, tags, task fields, statuses, or custom attributes. A saved List can filter `assigned_user_id` by equality to one selected user profile, showing only tasks assigned to that user.
 - Each saved List supports up to 20 filter rules and can require all rules to match (AND) or any rule to match (OR). Removing every rule leaves the List unfiltered.
-- All Tasks and saved Lists can select the active profile, specific profiles, or all profiles as task sources. Combined views preserve task ownership, and changes apply to the profile that owns each task.
+- All Tasks and saved Lists can select the active profile, specific profiles, or all profiles as task sources. Combined views preserve creator provenance; task CRUD is shared, with task-specific project validation using its creator's profile context.
 - Each saved List can be renamed, choose the project assigned to new tasks created from that view, enable or disable point mapping, configure status controls/notes/link/tags/attributes, toggle top-bar visibility, and toggle Blinders.
 - All Tasks supports per-view toggles (top-bar visibility, Blinders, preset mapping, status control style, notes, link, tags, and custom attributes) stored in the user's `settings.json`, without overriding individual saved Lists.
 - Every List (including All Tasks) and Dashboard has its own dedicated settings page, opened directly from its `⋮` button and available from each Assets card and **Settings → Lists and Dashboards**.
@@ -590,15 +591,17 @@ codex/
 │   ├── users.json              # user IDs and display names
 │   ├── presets.json            # shared presets (schema version 5)
 │   ├── point-balances.json     # Point Balances settings, items, and transactions
+│   ├── projects.json           # shared project catalog
+│   ├── tasks.json              # shared canonical task collection (schema v7)
+│   ├── shared-task-model.json  # migration state and verified backup reference
 │   ├── points-log.csv
 │   ├── task-outcomes.csv
 │   ├── users/
 │   │   └── <user-id>/
 │   │       ├── settings.json
-│   │       ├── projects.json
-│   │       ├── tasks.json      # canonical All Tasks collection
 │   │       ├── lists/<list-id>.json
-│   │       └── dashboards.json
+│   │       ├── dashboards.json
+│   │       └── tasks.json      # preserved migration archive, if present
 │   ├── uploads/                # custom sounds, background images
 │   └── backups/                # ZIP backups; excluded from exports and restore archives
 │

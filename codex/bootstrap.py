@@ -50,7 +50,7 @@ SETTINGS_DEFAULTS: dict[str, Any] = {
         "disabled_project_ids": [],
     },
     "task_assignment": {
-        "enabled": False,
+        "enabled": True,
         "disabled_list_ids": [],
         "disabled_project_ids": [],
     },

@@ -137,7 +137,7 @@ _SCOPED_FEATURE_SECTIONS: dict[str, dict[str, str]] = {
         "title": "User Assignment",
         "heading": "User assignment availability",
         "description": (
-            "Enable or disable inline task assignment across the instance (off by default), "
+            "Enable or disable inline task assignment across the instance (on by default), "
             "or select which lists and projects show assignee controls."
         ),
         "action": "/settings/task-assignment",

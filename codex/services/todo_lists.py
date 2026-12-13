@@ -540,7 +540,7 @@ def _task_view(
     return view
 
 
-def _ensure_task_model(data_dir: Path, user_id: str) -> None:
+def _ensure_profile_task_model(data_dir: Path, user_id: str) -> None:
     lists_dir = _user_lists_dir(data_dir, user_id)
     profile_dir = lists_dir.parent
     tasks_path = profile_dir / "tasks.json"
@@ -658,9 +658,165 @@ def _ensure_task_model(data_dir: Path, user_id: str) -> None:
         atomic_write_json(marker_path, {"schema_version": 1, "ready": True})
 
 
+def _ensure_shared_task_migration_backup(
+    data_dir: Path,
+    backup_name: Any = None,
+) -> str:
+    from codex.storage.backup import BackupError, create_backup, verify_archive
+
+    if backup_name is not None:
+        if (
+            not isinstance(backup_name, str)
+            or not backup_name
+            or Path(backup_name).name != backup_name
+        ):
+            raise TodoListError("Invalid shared task migration backup reference")
+        backup_path = data_dir / "backups" / backup_name
+        if not backup_path.is_file():
+            raise TodoListError(
+                f"Shared task migration backup is missing: {backup_path}"
+            )
+        try:
+            verify_archive(backup_path)
+        except BackupError as error:
+            raise TodoListError(
+                f"Shared task migration backup could not be verified: {error}"
+            ) from error
+        return backup_name
+
+    try:
+        return create_backup(data_dir).name
+    except (BackupError, OSError) as error:
+        raise TodoListError(
+            f"Could not create a verified backup before migrating shared tasks: {error}"
+        ) from error
+
+
+def _ensure_shared_task_model(data_dir: Path) -> None:
+    marker_path = data_dir / "shared-task-model.json"
+    shared_path = data_dir / "tasks.json"
+
+    with file_lock(data_dir / "shared-task-model"):
+        marker_exists = marker_path.exists()
+        marker: dict[str, Any] | None = None
+        if marker_exists:
+            marker = read_json(marker_path)
+            if marker.get("schema_version") != 1 or type(marker.get("ready")) is not bool:
+                raise TodoListError(f"Invalid shared task model marker in {marker_path}")
+            if marker["ready"]:
+                if not shared_path.is_file():
+                    raise TodoListError(f"Missing shared task store in {data_dir}")
+                shared_document = read_json(shared_path)
+                _validate_tasks_document(shared_document, shared_path)
+                if shared_document["schema_version"] < 7:
+                    raise TodoListError(f"Invalid shared task store in {shared_path}")
+                return
+        elif shared_path.exists():
+            raise TodoListError(
+                f"Shared task store exists without a migration marker: {shared_path}"
+            )
+
+        users = list_users(data_dir)
+        if not users:
+            raise TodoListError("Cannot migrate shared tasks without any profiles")
+        backup_name = _ensure_shared_task_migration_backup(
+            data_dir,
+            marker.get("backup_name") if marker else None,
+        )
+        if not marker_exists or marker.get("backup_name") != backup_name:
+            atomic_write_json(
+                marker_path,
+                {
+                    "schema_version": 1,
+                    "ready": False,
+                    "backup_name": backup_name,
+                },
+            )
+
+        tasks_by_id: dict[str, dict[str, Any]] = {}
+        pending: dict[str, dict[str, Any]] = {}
+        schedules_by_id: dict[str, dict[str, Any]] = {}
+        blinders_undo_ids: set[str] = set()
+        task_undo: dict[str, dict[str, Any]] = {}
+        for user in users:
+            user_id = user["id"]
+            _ensure_profile_task_model(data_dir, user_id)
+            profile_tasks_path = _user_lists_dir(data_dir, user_id).parent / "tasks.json"
+            profile_document = read_json(profile_tasks_path)
+            _validate_tasks_document(profile_document, profile_tasks_path)
+
+            for source_task in profile_document["tasks"]:
+                task = deepcopy(source_task)
+                task.setdefault("owner_user_id", user_id)
+                if task["id"] in tasks_by_id:
+                    raise TodoListError(
+                        f"Conflicting copies of task {task['id']} across profiles"
+                    )
+                tasks_by_id[task["id"]] = task
+
+            for task_id, source_action in profile_document["pending_completions"].items():
+                action = deepcopy(source_action)
+                action.setdefault("actor_user_id", user_id)
+                if task_id in pending and pending[task_id] != action:
+                    raise TodoListError(
+                        f"Conflicting pending actions for task {task_id} across profiles"
+                    )
+                pending[task_id] = action
+
+            for source_schedule in profile_document.get("recurring_schedules", []):
+                schedule = deepcopy(source_schedule)
+                schedule.setdefault("owner_user_id", user_id)
+                schedule["task_template"].setdefault("owner_user_id", user_id)
+                if schedule["id"] in schedules_by_id:
+                    raise TodoListError(
+                        f"Conflicting recurring schedules with ID {schedule['id']} across profiles"
+                    )
+                schedules_by_id[schedule["id"]] = schedule
+
+            blinders_undo_ids.update(
+                profile_document.get("blinders_undo_task_ids", [])
+            )
+            previous_undo = profile_document.get("task_undo")
+            if isinstance(previous_undo, dict) and previous_undo.get("action_id"):
+                undo = deepcopy(previous_undo)
+                for key in ("before", "after"):
+                    snapshot = undo.get(key)
+                    if isinstance(snapshot, dict):
+                        snapshot.setdefault("owner_user_id", user_id)
+                for key in ("before_pending", "after_pending"):
+                    snapshot = undo.get(key)
+                    if isinstance(snapshot, dict):
+                        snapshot.setdefault("actor_user_id", user_id)
+                task_undo[user_id] = undo
+
+        shared_document = {
+            "schema_version": 7,
+            "tasks": list(tasks_by_id.values()),
+            "pending_completions": pending,
+            "blinders_undo_task_ids": sorted(blinders_undo_ids),
+            "recurring_schedules": list(schedules_by_id.values()),
+            "task_undo": task_undo,
+        }
+        _validate_tasks_document(shared_document, shared_path)
+        atomic_write_json(shared_path, shared_document)
+        atomic_write_json(
+            marker_path,
+            {
+                "schema_version": 1,
+                "ready": True,
+                "backup_name": backup_name,
+            },
+        )
+
+
+def _ensure_task_model(data_dir: Path, user_id: str) -> None:
+    _ensure_shared_task_model(data_dir)
+    _ensure_profile_task_model(data_dir, user_id)
+
+
 def _validate_tasks_document(document: dict[str, Any], path: Path) -> None:
     version = document.get("schema_version")
-    if type(version) is not int or version not in {1, 2, 3, 4, 5, 6}:
+    if type(version) is not int or version not in {1, 2, 3, 4, 5, 6, 7}:
         raise TodoListError(f"Invalid canonical task store in {path}")
     tasks = document.get("tasks")
     pending = document.get("pending_completions", {})
@@ -683,6 +839,8 @@ def _validate_tasks_document(document: dict[str, Any], path: Path) -> None:
         _validate_task(task, task_ids, path)
         if version >= 2 and not _is_uuid4(task.get("project_id")):
             raise TodoListError(f"Invalid task project in {path}")
+        if version >= 7 and not _is_uuid4(task.get("owner_user_id")):
+            raise TodoListError(f"Invalid task owner in {path}")
     schedule_ids: set[str] = set()
     for schedule in schedules:
         if (
@@ -696,9 +854,13 @@ def _validate_tasks_document(document: dict[str, Any], path: Path) -> None:
             or not isinstance(schedule.get("pattern"), dict)
         ):
             raise TodoListError(f"Invalid recurring task schedule in {path}")
+        if version >= 7 and not _is_uuid4(schedule.get("owner_user_id")):
+            raise TodoListError(f"Invalid recurring task owner in {path}")
         template = dict(schedule["task_template"])
         if not _is_uuid4(template.get("project_id")):
             raise TodoListError(f"Invalid recurring task project in {path}")
+        if version >= 7 and not _is_uuid4(template.get("owner_user_id")):
+            raise TodoListError(f"Invalid recurring task template owner in {path}")
         template["id"] = str(uuid4())
         _validate_task(template, set(), path)
         pattern = schedule["pattern"]
@@ -734,8 +896,22 @@ def _validate_tasks_document(document: dict[str, Any], path: Path) -> None:
     for task_id, action in pending.items():
         if task_id not in task_ids or not _is_valid_pending_action(action):
             raise TodoListError(f"Invalid pending task action in {path}")
+        if version >= 7 and not _is_uuid4(action.get("actor_user_id")):
+            raise TodoListError(f"Invalid pending task actor in {path}")
     task_undo = document.get("task_undo")
-    if version >= 6 and task_undo is not None:
+    if version == 6 and task_undo is not None:
+        _validate_task_undo_snapshot(task_undo, path)
+    elif version >= 7:
+        if not isinstance(task_undo, dict) or any(
+            not _is_uuid4(user_id) for user_id in task_undo
+        ):
+            raise TodoListError(f"Invalid task undo snapshot in {path}")
+        for snapshot in task_undo.values():
+            _validate_task_undo_snapshot(snapshot, path)
+
+
+def _validate_task_undo_snapshot(task_undo: Any, path: Path) -> None:
+    if task_undo is not None:
         if (
             not isinstance(task_undo, dict)
             or not _is_uuid4(task_undo.get("action_id"))
@@ -821,6 +997,8 @@ def _validate_task(task: dict[str, Any], task_ids: set[str], path: Path) -> None
         or (task["assigned_user_id"] != "" and not _is_uuid4(task["assigned_user_id"]))
     ):
         raise TodoListError(f"Invalid task assigned user ID in {path}")
+    if "owner_user_id" in task and not _is_uuid4(task["owner_user_id"]):
+        raise TodoListError(f"Invalid task owner in {path}")
     if "mapping_enabled" in task and type(task["mapping_enabled"]) is not bool:
         raise TodoListError(f"Invalid task mapping setting in {path}")
     if "available_at" in task and (
@@ -836,7 +1014,7 @@ def _validate_task(task: dict[str, Any], task_ids: set[str], path: Path) -> None
 
 
 def _tasks_path(data_dir: Path, user_id: str) -> Path:
-    return _user_lists_dir(data_dir, user_id).parent / "tasks.json"
+    return data_dir / "tasks.json"
 
 
 def _read_tasks_document(data_dir: Path, user_id: str) -> dict[str, Any]:
@@ -853,34 +1031,34 @@ def update_tasks_document(
     user_id: str,
     updater: Callable[[dict[str, Any]], dict[str, Any]],
 ) -> dict[str, Any]:
-    """Atomically mutate the user's canonical task collection."""
+    """Atomically mutate the instance-wide canonical task collection."""
     root = Path(data_dir)
     _ensure_task_model(root, user_id)
     path = _tasks_path(root, user_id)
 
     def apply(document: dict[str, Any]) -> dict[str, Any]:
         document.setdefault("pending_completions", {})
-        document.setdefault("task_undo", None)
+        document.setdefault("task_undo", {})
         _validate_tasks_document(document, path)
         previous_tasks = deepcopy(document["tasks"])
         previous_pending = deepcopy(document["pending_completions"])
-        previous_undo = deepcopy(document["task_undo"])
+        previous_undo = deepcopy(document["task_undo"].get(user_id))
         updated = updater(document)
         if (
-            updated.get("task_undo") == previous_undo
+            updated.get("task_undo", {}).get(user_id) == previous_undo
             and (
                 updated.get("tasks") != previous_tasks
                 or updated.get("pending_completions") != previous_pending
             )
         ):
-            updated["task_undo"] = None
+            updated["task_undo"].pop(user_id, None)
         _validate_tasks_document(updated, path)
         return updated
 
     try:
         return update_json(path, apply)
     except FileNotFoundError as error:
-        raise TodoListError(f"Missing canonical task store in {path.parent}") from error
+        raise TodoListError(f"Missing shared task store in {path.parent}") from error
 
 
 def create_list(
@@ -935,8 +1113,8 @@ def create_list(
                 "filter": filter_rule,
                 "filters": [filter_rule],
                 "filter_mode": "all",
-                "task_user_filter_enabled": True,
-                "task_user_ids": [user_id],
+                "task_user_filter_enabled": False,
+                "task_user_ids": [],
                 "default_project_id": default_project_id,
                 "default_assigned_user_id": (
                     value if field == "assigned_user_id" else ""
@@ -1003,8 +1181,8 @@ def get_list(data_dir: str | Path, user_id: str, list_id: str) -> dict[str, Any]
     lists_dir = _user_lists_dir(root, user_id)
     document = _read_list(lists_dir / f"{list_id}.json", list_id)
     view = _task_view(document, _read_tasks_document(root, user_id), list_id)
-    view.setdefault("task_user_filter_enabled", True)
-    view.setdefault("task_user_ids", [user_id])
+    view.setdefault("task_user_filter_enabled", False)
+    view.setdefault("task_user_ids", [])
     return view
 
 
@@ -1016,44 +1194,51 @@ def get_list_across_users(
     task_user_ids: list[str] | None = None,
     task_user_filter_enabled: bool | None = None,
 ) -> dict[str, Any]:
-    """Return a user's saved view over the task collections of all profiles."""
+    """Return a user's saved view over the instance-wide task collection."""
     root = Path(data_dir)
     view = get_list(root, user_id, list_id)
-    combined_tasks: list[dict[str, Any]] = []
-    combined_pending: dict[str, dict[str, Any]] = {}
+    tasks_document = _read_tasks_document(root, user_id)
     selected_task_users = set(
-        view.get("task_user_ids", [user_id])
+        view.get("task_user_ids", [])
         if task_user_ids is None
         else task_user_ids
     )
     filter_task_users = (
-        view.get("task_user_filter_enabled", True)
+        view.get("task_user_filter_enabled", False)
         if task_user_filter_enabled is None
         else task_user_filter_enabled
     )
-    for task_owner in list_users(root):
-        task_owner_id = task_owner["id"]
+    project_names = {
+        project["id"]: project["name"]
+        for project in read_json(root / "projects.json").get("projects", [])
+    }
+    tasks = []
+    for task in view["tasks"]:
+        task_owner_id = task.get("owner_user_id", "")
         if filter_task_users and task_owner_id not in selected_task_users:
             continue
-        owner_view = _task_view(
-            view,
-            _read_tasks_document(root, task_owner_id),
-            list_id,
+        task["_task_store_user_id"] = task_owner_id
+        task["_task_project_name"] = project_names.get(
+            task.get("project_id", ""),
+            "Default",
         )
-        for task in owner_view["tasks"]:
-            try:
-                get_project(root, user_id, task.get("project_id", ""))
-            except ProjectError:
-                continue
-            task["_task_store_user_id"] = task_owner_id
-            combined_tasks.append(task)
-        combined_pending.update(owner_view.get("pending_completions", {}))
+        task["_task_criticality_levels"] = get_effective_criticality_levels(
+            root,
+            task_owner_id,
+            task.get("project_id", ""),
+        )
+        task["_task_status_levels"] = get_effective_task_status_levels(
+            root,
+            task_owner_id,
+            task.get("project_id", ""),
+        )
+        tasks.append(task)
 
-    task_ids = {task["id"] for task in combined_tasks}
-    view["tasks"] = combined_tasks
+    task_ids = {task["id"] for task in tasks}
+    view["tasks"] = tasks
     view["pending_completions"] = {
         task_id: pending
-        for task_id, pending in combined_pending.items()
+        for task_id, pending in tasks_document["pending_completions"].items()
         if task_id in task_ids
     }
     return view
@@ -1082,12 +1267,16 @@ def list_tasks_across_users(
         project_id = task.get("project_id", "")
         if project_id not in rank_maps:
             rank_maps[project_id] = criticality_rank_map(
-                get_effective_criticality_levels(data_dir, user_id, project_id)
+                get_effective_criticality_levels(
+                    data_dir,
+                    task.get("owner_user_id", user_id),
+                    project_id,
+                )
             )
         if project_id not in status_rank_maps:
             status_levels = get_effective_task_status_levels(
                 data_dir,
-                user_id,
+                task.get("owner_user_id", user_id),
                 project_id,
             )
             status_rank_maps[project_id] = {
@@ -1247,6 +1436,7 @@ def _build_task(
         "preset_id": preset_id,
         "project_id": selected_project_id,
         "assigned_user_id": cleaned_assignee,
+        "owner_user_id": user_id,
         "mapping_enabled": True,
     }
 
@@ -1318,7 +1508,7 @@ def add_task(
         task_index = len(document["tasks"])
         _append_global_task(document, task)
         if undo_action_id is not None:
-            document["task_undo"] = {
+            document.setdefault("task_undo", {})[user_id] = {
                 "action_id": undo_action_id,
                 "action": "created",
                 "task_id": task["id"],
@@ -1451,6 +1641,7 @@ def update_task(
     task_id: str,
     *,
     undo_action_id: str | None = None,
+    actor_user_id: str | None = None,
     **changes: Any,
 ) -> dict[str, Any]:
     """Update approved task fields without changing its stable ID."""
@@ -1461,6 +1652,9 @@ def update_task(
     normalized = _normalize_task_changes(changes)
     if undo_action_id is not None and not _is_uuid4(undo_action_id):
         raise TodoListError("Undo action ID must be a UUID")
+    undo_user_id = actor_user_id or user_id
+    if not _is_uuid4(undo_user_id):
+        raise TodoListError("Task actor ID must be a UUID")
     if "project_id" in normalized:
         _require_project(data_dir, user_id, normalized["project_id"])
     if "assigned_user_id" in normalized:
@@ -1501,7 +1695,7 @@ def update_task(
         if "status" in normalized and normalized["status"] != "completed":
             document.setdefault("pending_completions", {}).pop(task_id, None)
         if undo_action_id is not None:
-            document["task_undo"] = {
+            document.setdefault("task_undo", {})[undo_user_id] = {
                 "action_id": undo_action_id,
                 "action": "edited",
                 "task_id": task_id,
@@ -1527,11 +1721,15 @@ def remove_task(
     task_id: str,
     *,
     undo_action_id: str | None = None,
+    actor_user_id: str | None = None,
 ) -> dict[str, Any]:
     """Remove and return a task from the canonical collection."""
     removed: dict[str, Any] = {}
     if undo_action_id is not None and not _is_uuid4(undo_action_id):
         raise TodoListError("Undo action ID must be a UUID")
+    undo_user_id = actor_user_id or user_id
+    if not _is_uuid4(undo_user_id):
+        raise TodoListError("Task actor ID must be a UUID")
 
     if list_id != ALL_TASKS_ID:
         get_list(data_dir, user_id, list_id)
@@ -1546,7 +1744,7 @@ def remove_task(
         document["tasks"].remove(task)
         document.setdefault("pending_completions", {}).pop(task_id, None)
         if undo_action_id is not None:
-            document["task_undo"] = {
+            document.setdefault("task_undo", {})[undo_user_id] = {
                 "action_id": undo_action_id,
                 "action": "deleted",
                 "task_id": task_id,
@@ -1574,7 +1772,7 @@ def undo_task_change(
     result: dict[str, Any] = {}
 
     def apply(document: dict[str, Any]) -> dict[str, Any]:
-        undo = document.get("task_undo")
+        undo = document.get("task_undo", {}).get(user_id)
         if not isinstance(undo, dict) or undo.get("action_id") != action_id:
             raise TaskUndoNotFoundError(
                 "This task change is no longer available to undo"
@@ -1616,7 +1814,7 @@ def undo_task_change(
                 )
             result.update({"action": "deleted", "task": restored_task})
 
-        document["task_undo"] = None
+        document["task_undo"].pop(user_id, None)
         return document
 
     update_tasks_document(data_dir, user_id, apply)
@@ -1659,11 +1857,18 @@ def list_tasks(data_dir: str | Path, user_id: str, list_id: str) -> list[dict[st
     def task_sort_key(task: dict[str, Any]) -> tuple[int, int, str]:
         project_id = task.get("project_id", "")
         if project_id not in rank_maps:
-            levels = get_effective_criticality_levels(data_dir, user_id, project_id)
+            task_owner_id = task.get("owner_user_id", user_id)
+            levels = get_effective_criticality_levels(
+                data_dir,
+                task_owner_id,
+                project_id,
+            )
             rank_maps[project_id] = criticality_rank_map(levels)
         if project_id not in status_rank_maps:
             status_levels = get_effective_task_status_levels(
-                data_dir, user_id, project_id
+                data_dir,
+                task.get("owner_user_id", user_id),
+                project_id,
             )
             status_rank_maps[project_id] = {
                 level["key"]: index for index, level in enumerate(status_levels)

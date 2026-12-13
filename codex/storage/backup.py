@@ -27,7 +27,12 @@ _CORE_FILES = {
     "points-log.csv",
     "task-outcomes.csv",
 }
-_OPTIONAL_CORE_FILES = {"point-balances.json"}
+_OPTIONAL_CORE_FILES = {
+    "point-balances.json",
+    "projects.json",
+    "tasks.json",
+    "shared-task-model.json",
+}
 _ARCHIVE_CORE_FILES = _CORE_FILES | _OPTIONAL_CORE_FILES
 _DATA_DIRECTORIES = {"users", "uploads"}
 _MAX_ARCHIVE_FILES = 10_000

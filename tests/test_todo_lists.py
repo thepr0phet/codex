@@ -125,6 +125,184 @@ class TodoListServiceTestCase(unittest.TestCase):
             [critical["id"], low_first["id"], low_second["id"], middle["id"]],
         )
 
+    def test_profiles_share_the_same_task_store_and_can_undo_each_others_changes(self):
+        other_user = create_user(self.data_dir, "Other User")
+        task = add_task(self.data_dir, self.user["id"], "all", "Shared task")
+
+        self.assertEqual(
+            [item["id"] for item in list_tasks(self.data_dir, other_user["id"], "all")],
+            [task["id"]],
+        )
+        action_id = str(uuid.uuid4())
+        update_task(
+            self.data_dir,
+            self.user["id"],
+            "all",
+            task["id"],
+            undo_action_id=action_id,
+            actor_user_id=other_user["id"],
+            task_name="Edited by another profile",
+        )
+        undo_task_change(self.data_dir, other_user["id"], action_id)
+        self.assertEqual(
+            list_tasks(self.data_dir, other_user["id"], "all")[0]["task_name"],
+            "Shared task",
+        )
+
+        remove_action_id = str(uuid.uuid4())
+        remove_task(
+            self.data_dir,
+            self.user["id"],
+            "all",
+            task["id"],
+            undo_action_id=remove_action_id,
+            actor_user_id=other_user["id"],
+        )
+        undo_task_change(self.data_dir, other_user["id"], remove_action_id)
+
+        shared_store = read_json(self.data_dir / "tasks.json")
+        self.assertEqual(shared_store["schema_version"], 7)
+        self.assertEqual(shared_store["tasks"][0]["owner_user_id"], self.user["id"])
+        self.assertEqual(shared_store["tasks"][0]["task_name"], "Shared task")
+
+    def test_shared_store_migration_preserves_profile_tasks_and_activity(self):
+        from copy import deepcopy
+        import zipfile
+
+        from codex.services.projects import get_default_project_id
+
+        second_user = create_user(self.data_dir, "Second User")
+        project_id = get_default_project_id(self.data_dir, self.user["id"])
+
+        def make_task(name):
+            return {
+                "id": str(uuid.uuid4()),
+                "task_name": name,
+                "urgency": "low",
+                "status": "na",
+                "blinders": False,
+                "notes": "",
+                "link": "",
+                "tags": [],
+                "attributes": {},
+                "preset_id": "",
+                "project_id": project_id,
+                "assigned_user_id": "",
+                "mapping_enabled": True,
+            }
+
+        first_task = make_task("First profile task")
+        second_task = make_task("Second profile task")
+        pending_action = {
+            "entry_id": str(uuid.uuid4()),
+            "outcome": "completed",
+            "previous_status": "na",
+            "expires_at": 123.0,
+            "variant_id": "",
+            "points": 0,
+        }
+        schedule = {
+            "id": str(uuid.uuid4()),
+            "task_template": {key: value for key, value in second_task.items() if key != "id"},
+            "pattern": {
+                "kind": "interval",
+                "time": "12:00",
+                "interval_days": 1,
+            },
+            "next_run_at": 100.0,
+            "active": True,
+        }
+        undo = {
+            "action_id": str(uuid.uuid4()),
+            "action": "created",
+            "task_id": second_task["id"],
+            "before": None,
+            "after": deepcopy(second_task),
+            "before_pending": None,
+            "after_pending": None,
+            "index": 0,
+        }
+        source_documents = {
+            self.user["id"]: {
+                "schema_version": 6,
+                "tasks": [first_task],
+                "pending_completions": {first_task["id"]: pending_action},
+                "blinders_undo_task_ids": [],
+                "recurring_schedules": [],
+                "task_undo": None,
+            },
+            second_user["id"]: {
+                "schema_version": 6,
+                "tasks": [second_task],
+                "pending_completions": {},
+                "blinders_undo_task_ids": [],
+                "recurring_schedules": [schedule],
+                "task_undo": undo,
+            },
+        }
+        for profile_id, document in source_documents.items():
+            profile_dir = self.data_dir / "users" / profile_id
+            write_json(profile_dir / "tasks.json", document)
+            write_json(
+                profile_dir / "task-model.json",
+                {"schema_version": 1, "ready": True},
+            )
+
+        visible_tasks = get_list(self.data_dir, self.user["id"], "all")["tasks"]
+        shared = read_json(self.data_dir / "tasks.json")
+
+        self.assertEqual({task["id"] for task in visible_tasks}, {
+            first_task["id"],
+            second_task["id"],
+        })
+        self.assertEqual(shared["schema_version"], 7)
+        self.assertEqual(
+            shared["pending_completions"][first_task["id"]]["actor_user_id"],
+            self.user["id"],
+        )
+        self.assertEqual(shared["recurring_schedules"][0]["owner_user_id"], second_user["id"])
+        self.assertEqual(
+            shared["recurring_schedules"][0]["task_template"]["owner_user_id"],
+            second_user["id"],
+        )
+        self.assertEqual(shared["task_undo"][second_user["id"]]["action_id"], undo["action_id"])
+        for profile_id, original in source_documents.items():
+            self.assertEqual(
+                read_json(self.data_dir / "users" / profile_id / "tasks.json"),
+                original,
+            )
+        backups = list((self.data_dir / "backups").glob("codex-backup-*.zip"))
+        self.assertEqual(len(backups), 1)
+        with zipfile.ZipFile(backups[0]) as archive:
+            archived_names = set(archive.namelist())
+        self.assertIn(f"users/{self.user['id']}/tasks.json", archived_names)
+        self.assertIn(f"users/{second_user['id']}/tasks.json", archived_names)
+
+        from codex.storage.backup import create_backup
+
+        current_backup = create_backup(self.data_dir)
+        with zipfile.ZipFile(current_backup) as archive:
+            current_names = set(archive.namelist())
+        self.assertIn("projects.json", current_names)
+        self.assertIn("tasks.json", current_names)
+        self.assertIn("shared-task-model.json", current_names)
+
+    def test_shared_store_migration_stops_if_verified_backup_cannot_be_created(self):
+        from unittest.mock import patch
+
+        profile_dir = self.data_dir / "users" / self.user["id"]
+        with patch(
+            "codex.storage.backup.create_backup",
+            side_effect=OSError("disk unavailable"),
+        ):
+            with self.assertRaisesRegex(TodoListError, "verified backup"):
+                list_tasks(self.data_dir, self.user["id"], "all")
+
+        self.assertFalse((profile_dir / "tasks.json").exists())
+        self.assertFalse((profile_dir / "task-model.json").exists())
+        self.assertFalse((self.data_dir / "tasks.json").exists())
+        self.assertFalse((self.data_dir / "shared-task-model.json").exists())
+
     def test_task_updates_and_removal_preserve_ids(self):
         todo_list = create_list(self.data_dir, self.user["id"], "Tasks")
         task = add_task(self.data_dir, self.user["id"], todo_list["id"], "Call")
@@ -195,9 +373,7 @@ class TodoListServiceTestCase(unittest.TestCase):
             original,
         )
         self.assertEqual(
-            read_json(
-                self.data_dir / "users" / self.user["id"] / "tasks.json"
-            )["tasks"][0],
+            read_json(self.data_dir / "tasks.json")["tasks"][0],
             original,
         )
 
@@ -210,8 +386,8 @@ class TodoListServiceTestCase(unittest.TestCase):
             undo_action_id=str(uuid.uuid4()),
         )
         action_id = read_json(
-            self.data_dir / "users" / self.user["id"] / "tasks.json"
-        )["task_undo"]["action_id"]
+            self.data_dir / "tasks.json"
+        )["task_undo"][self.user["id"]]["action_id"]
         update_task(
             self.data_dir,
             self.user["id"],
@@ -236,7 +412,7 @@ class TodoListServiceTestCase(unittest.TestCase):
             "rejected",
             now=1000,
         )
-        task_store = self.data_dir / "users" / self.user["id"] / "tasks.json"
+        task_store = self.data_dir / "tasks.json"
         before = read_json(task_store)
         action_id = str(uuid.uuid4())
         remove_task(
@@ -256,19 +432,23 @@ class TodoListServiceTestCase(unittest.TestCase):
             before["pending_completions"],
         )
 
-    def test_schema_five_task_store_migrates_to_task_undo_schema(self):
+    def test_schema_five_profile_store_migrates_to_shared_schema_seven(self):
         add_task(self.data_dir, self.user["id"], "all", "Call")
         task_store = self.data_dir / "users" / self.user["id"] / "tasks.json"
-        document = read_json(task_store)
+        document = read_json(self.data_dir / "tasks.json")
         document["schema_version"] = 5
         document.pop("task_undo", None)
         write_json(task_store, document)
+        write_json(
+            self.data_dir / "shared-task-model.json",
+            {"schema_version": 1, "ready": False},
+        )
 
         get_list(self.data_dir, self.user["id"], "all")
 
-        migrated = read_json(task_store)
-        self.assertEqual(migrated["schema_version"], 6)
-        self.assertIsNone(migrated["task_undo"])
+        migrated = read_json(self.data_dir / "tasks.json")
+        self.assertEqual(migrated["schema_version"], 7)
+        self.assertEqual(migrated["task_undo"], {})
 
     def test_blinders_clear_undo_restores_exact_previous_set(self):
         first = add_task(
@@ -469,17 +649,22 @@ class TodoListServiceTestCase(unittest.TestCase):
         )
         self.assertEqual(list_tasks(self.data_dir, self.user["id"], assigned_view["id"]), [])
 
-        # Legacy task stores migrate to v6 with scheduled-task and task-undo support.
+        # Legacy profile task stores are archived after migration to the shared v7 store.
         task_store = self.data_dir / "users" / self.user["id"] / "tasks.json"
-        document = read_json(task_store)
+        document = read_json(self.data_dir / "tasks.json")
         document["schema_version"] = 3
         document["tasks"][0].pop("assigned_user_id")
         document["tasks"][0].setdefault("project_id", get_default_project_id(self.data_dir, self.user["id"]))
+        document.pop("task_undo", None)
         write_json(task_store, document)
+        write_json(
+            self.data_dir / "shared-task-model.json",
+            {"schema_version": 1, "ready": False},
+        )
 
         migrated = get_list(self.data_dir, self.user["id"], "all")["tasks"][0]
         self.assertEqual(migrated["assigned_user_id"], "")
-        self.assertEqual(read_json(task_store)["schema_version"], 6)
+        self.assertEqual(read_json(self.data_dir / "tasks.json")["schema_version"], 7)
 
     def test_concurrent_duplicate_list_creations_only_create_one(self):
         barrier = threading.Barrier(2)

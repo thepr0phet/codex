@@ -29,18 +29,23 @@ class TaskScheduleError(ValueError):
 
 
 def find_recurring_schedule_owner(data_dir: str | Path, schedule_id: str) -> str:
-    """Find the profile that owns an active recurring schedule."""
+    """Find the profile that created an active recurring schedule."""
     root = Path(data_dir)
-    for user in list_users(root):
-        schedules = _read_tasks_document(root, user["id"]).get(
-            "recurring_schedules",
-            [],
+    users = list_users(root)
+    if users:
+        schedules = _read_tasks_document(root, users[0]["id"]).get(
+            "recurring_schedules", []
         )
-        if any(
-            schedule.get("id") == schedule_id and schedule.get("active")
-            for schedule in schedules
-        ):
-            return user["id"]
+        schedule = next(
+            (
+                item
+                for item in schedules
+                if item.get("id") == schedule_id and item.get("active")
+            ),
+            None,
+        )
+        if schedule is not None:
+            return schedule.get("owner_user_id", users[0]["id"])
     raise TaskScheduleError(
         f"No active recurring task schedule exists with ID {schedule_id!r}"
     )
@@ -50,7 +55,7 @@ def list_time_based_tasks(
     data_dir: str | Path,
     user_id: str,
 ) -> dict[str, list[dict[str, Any]]]:
-    """Return one-time scheduled tasks and recurring schedules for one profile."""
+    """Return shared one-time scheduled tasks and recurring schedules."""
     document = _read_tasks_document(Path(data_dir), user_id)
     scheduled_tasks = [
         dict(task)
@@ -257,6 +262,7 @@ def create_recurring_task_schedule(
     template.pop("id")
     schedule = {
         "id": str(uuid4()),
+        "owner_user_id": user_id,
         "task_template": template,
         "pattern": dict(pattern),
         "next_run_at": first_run,
@@ -418,55 +424,55 @@ def process_due_recurring_tasks(
     """Create one task per due schedule, collapsing offline misses to the latest."""
     root = Path(data_dir)
     current_time = now if now is not None else datetime.now().timestamp()
+    users = list_users(root)
+    if not users:
+        return 0
+    user_id = users[0]["id"]
     created = 0
-    for user in list_users(root):
-        user_id = user["id"]
-        try:
-            stored = _read_tasks_document(root, user_id)
-            if not any(
-                schedule["active"] and schedule["next_run_at"] <= current_time
-                for schedule in stored.get("recurring_schedules", [])
-            ):
-                continue
+    try:
+        stored = _read_tasks_document(root, user_id)
+        if not any(
+            schedule["active"] and schedule["next_run_at"] <= current_time
+            for schedule in stored.get("recurring_schedules", [])
+        ):
+            return 0
 
-            user_created = 0
+        user_created = 0
 
-            def apply(document: dict[str, Any]) -> dict[str, Any]:
-                nonlocal user_created
-                for schedule in document.get("recurring_schedules", []):
-                    if not schedule["active"] or schedule["next_run_at"] > current_time:
-                        continue
-                    latest_due = schedule["next_run_at"]
-                    next_run = latest_due
-                    steps = 0
-                    while next_run <= current_time:
-                        latest_due = next_run
-                        advanced = next_scheduled_time(next_run, schedule["pattern"])
-                        if advanced <= next_run:
-                            raise TaskScheduleError("Repeat pattern did not advance time")
-                        next_run = advanced
-                        steps += 1
-                        if steps > _MAX_CATCH_UP_STEPS:
-                            raise TaskScheduleError(
-                                "Too many missed task occurrences to process safely"
-                            )
-                    task = {
-                        **schedule["task_template"],
-                        "id": str(uuid4()),
-                        "available_at": float(latest_due),
-                        "recurring_schedule_id": schedule["id"],
-                    }
-                    document["tasks"].append(task)
-                    schedule["next_run_at"] = float(next_run)
-                    user_created += 1
-                return document
+        def apply(document: dict[str, Any]) -> dict[str, Any]:
+            nonlocal user_created
+            for schedule in document.get("recurring_schedules", []):
+                if not schedule["active"] or schedule["next_run_at"] > current_time:
+                    continue
+                latest_due = schedule["next_run_at"]
+                next_run = latest_due
+                steps = 0
+                while next_run <= current_time:
+                    latest_due = next_run
+                    advanced = next_scheduled_time(next_run, schedule["pattern"])
+                    if advanced <= next_run:
+                        raise TaskScheduleError("Repeat pattern did not advance time")
+                    next_run = advanced
+                    steps += 1
+                    if steps > _MAX_CATCH_UP_STEPS:
+                        raise TaskScheduleError(
+                            "Too many missed task occurrences to process safely"
+                        )
+                task = {
+                    **schedule["task_template"],
+                    "id": str(uuid4()),
+                    "available_at": float(latest_due),
+                    "recurring_schedule_id": schedule["id"],
+                }
+                document["tasks"].append(task)
+                schedule["next_run_at"] = float(next_run)
+                user_created += 1
+            return document
 
-            update_tasks_document(root, user_id, apply)
-            created += user_created
-        except (TodoListError, TaskScheduleError):
-            _LOGGER.exception(
-                "Could not create due recurring task for user %s", user_id
-            )
+        update_tasks_document(root, user_id, apply)
+        created = user_created
+    except (TodoListError, TaskScheduleError):
+        _LOGGER.exception("Could not create due recurring tasks in the shared store")
     return created
 
 

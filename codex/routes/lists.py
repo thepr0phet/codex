@@ -497,7 +497,10 @@ def _display_task(
         if criticality_settings is not None
         else []
     )
-    task_levels = (project_criticality_map or {}).get(task_project_id, fallback_levels)
+    task_levels = (project_criticality_map or {}).get(
+        task_project_id,
+        task.get("_task_criticality_levels", fallback_levels),
+    )
     matched_level = next(
         (level for level in task_levels if level["key"] == task.get("urgency", "")),
         None,
@@ -510,7 +513,7 @@ def _display_task(
     task_status_levels = list(
         (project_task_status_map or {}).get(
             task_project_id,
-            fallback_status_levels,
+            task.get("_task_status_levels", fallback_status_levels),
         )
     )
     matched_status = next(
@@ -557,14 +560,17 @@ def _display_task(
             else "Unassigned"
         ),
         "task_store_user_name": (users_by_id or {}).get(
-            task.get("_task_store_user_id", ""),
+            task.get("_task_store_user_id", task.get("owner_user_id", "")),
             "",
         ),
         "criticality_levels": task_levels,
         "criticality_color": matched_level["color"] if matched_level else "neutral",
         "criticality_is_legacy": matched_level is None,
         "safe_link": _is_safe_http_link(task.get("link", "")),
-        "project_name": project_names.get(task_project_id, "Default"),
+        "project_name": project_names.get(
+            task_project_id,
+            task.get("_task_project_name", "Default"),
+        ),
     }
 
 
@@ -1137,6 +1143,7 @@ def update_task_status_route(list_id: str, task_id: str):
                 ALL_TASKS_ID,
                 task_id,
                 undo_action_id=undo_action_id,
+                actor_user_id=user_id,
                 status=requested_status,
             )
             result["pending_completion"] = None
@@ -1146,7 +1153,7 @@ def update_task_status_route(list_id: str, task_id: str):
             undo_window_seconds = get_instance_settings(data_dir)["undo_window_seconds"]
             result = set_task_status(
                 data_dir,
-                task_owner_id,
+                user_id,
                 ALL_TASKS_ID,
                 task_id,
                 requested_status,
@@ -1215,6 +1222,7 @@ def _update_task_scoped_feature(
             ALL_TASKS_ID,
             task_id,
             undo_action_id=undo_action_id,
+            actor_user_id=user_id,
             **changes,
         )
     except (TodoListNotFoundError, TaskNotFoundError) as error:
@@ -1293,6 +1301,7 @@ def update_list_mapping_route(list_id: str):
                         task["_task_store_user_id"],
                         ALL_TASKS_ID,
                         task["id"],
+                        actor_user_id=user_id,
                         preset_id=suggested_preset["id"],
                     )
         if list_id == ALL_TASKS_ID:
@@ -1654,6 +1663,7 @@ def update_task_mapping_route(list_id: str, task_id: str):
             ALL_TASKS_ID,
             task_id,
             undo_action_id=undo_action_id,
+            actor_user_id=user_id,
             **changes,
         )
     except (TodoListNotFoundError, TaskNotFoundError) as error:
@@ -1717,6 +1727,7 @@ def update_task_details_route(list_id: str, task_id: str):
             ALL_TASKS_ID,
             task_id,
             undo_action_id=undo_action_id,
+            actor_user_id=user_id,
             **changes,
         )
     except (TodoListNotFoundError, TaskNotFoundError) as error:
@@ -1757,6 +1768,7 @@ def delete_task_route(list_id: str, task_id: str):
             ALL_TASKS_ID,
             task_id,
             undo_action_id=undo_action_id,
+            actor_user_id=user_id,
         )
     except (TodoListNotFoundError, TaskNotFoundError) as error:
         abort(404, str(error))
@@ -1779,19 +1791,13 @@ def undo_task_change_route(list_id: str):
         abort(400, "No active user")
     action_id = request.form.get("undo_action_id", "")
     try:
-        view = get_list_across_users(data_dir, user_id, list_id)
+        get_list_across_users(data_dir, user_id, list_id)
     except TodoListNotFoundError as error:
         abort(404, str(error))
     except TodoListError as error:
         abort(400, str(error))
 
-    selected_user_ids = set(view.get("task_user_ids", [user_id]))
-    filter_task_users = view.get("task_user_filter_enabled", True)
-    candidate_user_ids = [
-        profile["id"]
-        for profile in list_users(data_dir)
-        if not filter_task_users or profile["id"] in selected_user_ids
-    ]
+    candidate_user_ids = [profile["id"] for profile in list_users(data_dir)]
     undo_result = None
     for task_owner_id in candidate_user_ids:
         try:
@@ -2154,7 +2160,7 @@ def _all_tasks_view_context(
         "selected_default_tags": "",
         "selected_default_attributes": "",
         "task_user_filter_enabled": task_document.get(
-            "task_user_filter_enabled", True
+            "task_user_filter_enabled", False
         ),
         "task_user_ids": task_document.get("task_user_ids", [user_id] if user_id else []),
         "mapping_enabled": task_document.get("mapping_enabled", True),
@@ -2256,8 +2262,8 @@ def list_settings_page(list_id: str):
         projects=projects,
         users=list_users(data_dir),
         current_user_id=user_id,
-        task_user_filter_enabled=todo_list.get("task_user_filter_enabled", True),
-        task_user_ids=todo_list.get("task_user_ids", [user_id]),
+        task_user_filter_enabled=todo_list.get("task_user_filter_enabled", False),
+        task_user_ids=todo_list.get("task_user_ids", []),
         selected_project_id=selected_project_id,
         selected_assigned_user_id=todo_list.get("default_assigned_user_id", ""),
         selected_urgency=todo_list.get("default_urgency", ""),

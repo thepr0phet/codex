@@ -140,6 +140,23 @@ class CompletionServiceTestCase(unittest.TestCase):
         self.assertEqual(outcomes[0]["points"], "0")
         self.assertEqual(outcomes[0]["task_id"], self.task["id"])
 
+    def test_shared_task_completion_is_credited_to_the_active_profile(self):
+        other_user = create_user(self.data_dir, "Other User")
+        set_task_status(
+            self.data_dir,
+            other_user["id"],
+            "all",
+            self.task["id"],
+            "completed",
+            now=100,
+        )
+
+        self.assertEqual(finalize_expired_completions(self.data_dir, now=103), 1)
+
+        outcome = self.outcomes()[0]
+        self.assertEqual(outcome["user_id"], other_user["id"])
+        self.assertEqual(outcome["task_id"], self.task["id"])
+
     def test_undo_after_expiry_is_rejected(self):
         set_task_status(
             self.data_dir,

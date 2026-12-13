@@ -199,7 +199,7 @@ def set_task_status(
         level["key"]
         for level in get_effective_task_status_levels(
             root,
-            user_id,
+            target_task.get("owner_user_id", user_id),
             target_task.get("project_id", ""),
         )
     }
@@ -268,6 +268,7 @@ def set_task_status(
                 "expires_at": current_time + undo_window_seconds,
                 "variant_id": variant_id or "",
                 "points": 0,
+                "actor_user_id": user_id,
             }
             if normalized == "completed":
                 action["points"] = completion_points(task)
@@ -332,43 +333,46 @@ def finalize_expired_completions(
     """Record and remove tasks whose server-side status window expired."""
     root = Path(data_dir)
     current_time = time() if now is None else now
-    finalized = 0
 
-    for user in list_users(root):
-        finalized_for_user = 0
+    users = list_users(root)
+    if not users:
+        return 0
+    store_user_id = users[0]["id"]
+    finalized_for_store = 0
 
-        def update(document: dict[str, Any]) -> dict[str, Any]:
-            nonlocal finalized_for_user
-            pending = document.setdefault("pending_completions", {})
-            tasks_by_id = {task["id"]: task for task in document["tasks"]}
-            expired = [
-                (task_id, completion)
-                for task_id, completion in pending.items()
-                if completion["expires_at"] <= current_time
-            ]
-            for task_id, completion in expired:
-                task = tasks_by_id.get(task_id)
-                if task is not None:
-                    outcome = completion.get("outcome", "completed")
-                    _append_outcome_once(
-                        root,
-                        _outcome_row(
-                            user_id=user["id"],
-                            task=task,
-                            outcome=outcome,
-                            entry_id=completion["entry_id"],
-                            points=float(completion.get("points", 0)),
+    def update(document: dict[str, Any]) -> dict[str, Any]:
+        nonlocal finalized_for_store
+        pending = document.setdefault("pending_completions", {})
+        tasks_by_id = {task["id"]: task for task in document["tasks"]}
+        expired = [
+            (task_id, completion)
+            for task_id, completion in pending.items()
+            if completion["expires_at"] <= current_time
+        ]
+        for task_id, completion in expired:
+            task = tasks_by_id.get(task_id)
+            if task is not None:
+                outcome = completion.get("outcome", "completed")
+                _append_outcome_once(
+                    root,
+                    _outcome_row(
+                        user_id=completion.get(
+                            "actor_user_id",
+                            task.get("owner_user_id", store_user_id),
                         ),
-                    )
-                    document["tasks"].remove(task)
-                del pending[task_id]
-                finalized_for_user += 1
-            return document
+                        task=task,
+                        outcome=outcome,
+                        entry_id=completion["entry_id"],
+                        points=float(completion.get("points", 0)),
+                    ),
+                )
+                document["tasks"].remove(task)
+            del pending[task_id]
+            finalized_for_store += 1
+        return document
 
-        update_tasks_document(root, user["id"], update)
-        finalized += finalized_for_user
-
-    return finalized
+    update_tasks_document(root, store_user_id, update)
+    return finalized_for_store
 
 
 def run_completion_worker(
