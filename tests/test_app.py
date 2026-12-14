@@ -1,3 +1,4 @@
+import gzip
 import io
 import re
 import tempfile
@@ -43,6 +44,25 @@ class AppTestCase(unittest.TestCase):
         self.assertIn(b"/static/js/profile-menu.js?v=" + version, response.data)
         self.assertIn(b"/static/js/in-place-settings.js?v=" + version, response.data)
         self.assertIn(b"/static/js/confirmation-dialog.js?v=" + version, response.data)
+
+    def test_html_is_gzipped_for_clients_that_accept_it(self):
+        response = self.client.get(
+            "/assets",
+            headers={"Accept-Encoding": "gzip"},
+        )
+
+        self.assertEqual(response.headers["Content-Encoding"], "gzip")
+        self.assertIn("Accept-Encoding", response.headers["Vary"])
+        page = gzip.decompress(response.data)
+        self.assertLess(len(response.data), len(page))
+        self.assertIn(b"Primary navigation", page)
+
+        uncompressed = self.client.get(
+            "/assets",
+            headers={"Accept-Encoding": "gzip;q=0"},
+        )
+        self.assertNotEqual(uncompressed.headers.get("Content-Encoding"), "gzip")
+        self.assertIn("Accept-Encoding", uncompressed.headers["Vary"])
 
     def test_confirmations_use_the_in_app_dialog_not_native_popups(self):
         repository_root = Path(__file__).resolve().parents[1]

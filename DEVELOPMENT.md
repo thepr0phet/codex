@@ -136,7 +136,7 @@ Status values: **Not started**, **In progress**, **Waiting on approval**, **Done
 | 11 | Profile themes and visual controls | 9 | Done | Dedicated Settings → Themes page (no top-bar link); five choices—Legacy, Coastal, Forest, Sunset, and Midnight—plus one editable custom theme per profile; Legacy preserves the old appearance, and only Custom can remove borders; locally installed font stacks and button styles apply reliably outside Legacy |
 | 12 | Mobile responsive polish | 10 | In progress | Fixed Task Types variant-field overlap and narrow-screen task-name wrapping; custom select menus are portaled to the document layer, clamped to the visible viewport, and flipped vertically when needed |
 | 13 | Dockerfile, compose, host networking | 3.2 | Not started | |
-| 14 | Polish | 11 | In progress | New task creation replaces the visible task list immediately without a reload; modifications retain their existing in-place update behavior; profile switching resets to Assets instead of retaining a previous profile's UUID URL; task status/priority sorting is deferred until page revisit; broader polish remains |
+| 14 | Polish | 11 | In progress | New task creation replaces the visible task list immediately without a reload; HTML responses use gzip when accepted to reduce page transfers; modifications retain their existing in-place update behavior; profile switching resets to Assets instead of retaining a previous profile's UUID URL; task status/priority sorting is deferred until page revisit; broader polish remains |
 
 ---
 
@@ -225,6 +225,7 @@ Newest first. One short entry per work session: what was done, what was decided,
 
 | Date | Summary |
 |---|---|
+| 2026-12-14 | Found that the List page was about 383 KB uncompressed (about 19 KB with gzip); added negotiated gzip compression for HTML responses. All 200 tests and the disposable updater check/backup/install/restore pass. |
 | 2026-12-14 | Rendered each Blinders checkbox in a separate row directly under its task title; preserved the inline layout elsewhere. Both focused task-row tests and the disposable updater check/backup/install/restore pass. |
 | 2026-12-14 | Updated task creation to replace the current rendered task list immediately while leaving task-modification updates unchanged. The focused regression test and disposable updater check/backup/install/restore pass. |
 | 2026-12-14 | Changed task headings to wrap long and unbroken names instead of clipping them; the regression test and disposable updater check/backup/install/restore pass. Updated the plan to match. |

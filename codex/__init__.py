@@ -1,5 +1,6 @@
 """CODEX Flask application package."""
 
+import gzip
 from pathlib import Path
 
 from flask import Flask, redirect, render_template, request
@@ -249,6 +250,38 @@ def create_app(test_config: dict | None = None) -> Flask:
         if denial is not None:
             return denial
         return None
+
+    @app.after_request
+    def compress_html(response):
+        if (
+            response.status_code != 200
+            or response.mimetype != "text/html"
+            or response.direct_passthrough
+        ):
+            return response
+
+        vary = response.headers.get("Vary", "")
+        vary_values = {value.strip().casefold() for value in vary.split(",")}
+        if "accept-encoding" not in vary_values:
+            response.headers["Vary"] = ", ".join(filter(None, (vary, "Accept-Encoding")))
+
+        if (
+            response.headers.get("Content-Encoding")
+            or request.accept_encodings.quality("gzip") <= 0
+        ):
+            return response
+
+        body = response.get_data()
+        if len(body) < 512:
+            return response
+
+        compressed = gzip.compress(body, compresslevel=5, mtime=0)
+        if len(compressed) >= len(body):
+            return response
+
+        response.set_data(compressed)
+        response.headers["Content-Encoding"] = "gzip"
+        return response
 
     @app.get("/")
     def index():
