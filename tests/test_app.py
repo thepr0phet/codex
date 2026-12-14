@@ -882,6 +882,20 @@ class AppTestCase(unittest.TestCase):
         self.assertIn(f'action="/lists/{todo_list["id"]}/delete"', page)
         self.assertIn("Delete this saved filter?", page)
 
+    def test_task_creation_replaces_the_visible_list_without_a_reload(self):
+        from codex.services.todo_lists import create_list
+        from codex.services.users import create_user
+
+        user = create_user(self.app.config["DATA_DIR"], "Test User")
+        todo_list = create_list(self.app.config["DATA_DIR"], user["id"], "House")
+        page = self.client.get(f"/lists/{todo_list['id']}").get_data(as_text=True)
+
+        self.assertIn(
+            "await replaceTaskListContent(html, response.url, true);",
+            page,
+        )
+        self.assertIn("await replaceTaskListContent(html, response.url);", page)
+
     def test_auto_mapped_task_uses_task_type_project_instead_of_list_default(self):
         from codex.services.presets import create_preset
         from codex.services.projects import create_project

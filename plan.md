@@ -2,7 +2,7 @@
 
 Project plan. A self-hosted to-do list and points tracker. Completing tasks earns points, and common tasks can be logged in one tap. Points feed rechargeable dashboards. Two independent instances run: a Docker instance at home and a script instance at work (Windows). Multiple users per instance, no login, IP allow list for access control.
 
-Status: **Draft v0.63, named CODEX (Configurable Organizer for Daily Execution)**
+Status: **Draft v0.64, named CODEX (Configurable Organizer for Daily Execution)**
 
 **Approval gate:** the CSV column structure (5.8) is approved. The folder structure (Section 14) is approved.
 
@@ -329,6 +329,7 @@ Users can add, remove, and rename columns and options. Column types: text, numbe
 - **On Hold:** bottom section.
 - **Completed:** stays visible for **3 seconds** with an **Undo** button (see 5.7). After 3 seconds it plays the completion animation and sound, then is removed. Completed mapped tasks log points at that moment, not before, so Undo cancels cleanly.
 - **Rejected:** removed from the list immediately. No points. Recorded in the task outcomes log.
+- A newly created task appears in the current List immediately without a manual reload. Preserve the existing in-place update behavior for task modifications.
 - In every task List, provide an **Undo** action after creating, editing (including status changes), or deleting a task. Undoing restores the exact prior task data and visibility, including restoring a rejected task; task changes affect the single canonical task, not copies in individual Lists. This does not change the existing 3-second pending-completion flow.
 
 ### 7.3 Sorting

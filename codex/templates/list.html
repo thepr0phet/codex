@@ -1029,7 +1029,7 @@
                                 `Task could not be saved (${response.status}).`
                             );
                         }
-                        await replaceTaskListContent(html, response.url);
+                        await replaceTaskListContent(html, response.url, true);
                         taskName.value = "";
                         form.querySelector("#natural-schedule-preview").hidden = true;
                         const updatedPage = new DOMParser().parseFromString(html, "text/html");
