@@ -1388,6 +1388,15 @@ class AppTestCase(unittest.TestCase):
         self.assertIn("Wash dishes", blinders_page)
         self.assertNotIn(">Sweep<", blinders_page)
         self.assertIn("Clear Blinders", blinders_page)
+        self.assertIn('class="task-title-row task-title-row-blinders"', blinders_page)
+        title_start = blinders_page.index('<h2 title="Wash dishes">')
+        checkbox_start = blinders_page.index('class="task-blinders-form"', title_start)
+        self.assertGreater(checkbox_start, title_start)
+        css = Path("codex/static/css/app.css").read_text(encoding="utf-8")
+        self.assertIn(
+            ".task-title-row-blinders .task-blinders-form {\n    order: 1;\n    flex: 0 0 100%;",
+            css,
+        )
 
         toggle = self.client.post(
             f"/lists/all/tasks/{second['id']}/blinders",

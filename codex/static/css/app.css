@@ -2585,6 +2585,22 @@ body {
     gap: 2px 10px;
 }
 
+.task-title-row-blinders > h2 {
+    order: 0;
+    flex: 0 0 100%;
+}
+
+.task-title-row-blinders .task-blinders-form {
+    order: 1;
+    flex: 0 0 100%;
+}
+
+.task-title-row-blinders .task-recurring-badge,
+.task-title-row-blinders .task-criticality-form,
+.task-title-row-blinders .task-list-name {
+    order: 2;
+}
+
 .task-title-row > p {
     margin: 0;
 }
