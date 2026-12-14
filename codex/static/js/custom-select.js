@@ -434,7 +434,16 @@
     window.disposeCustomSelects = disposeCustomSelects;
     initCustomSelects(document);
 
-    function repositionOpenMenus() {
+    function repositionOpenMenus(event) {
+        if (
+            event.target instanceof Node &&
+            components.some(
+                (component) =>
+                    component.isOpen && component.contains(event.target)
+            )
+        ) {
+            return;
+        }
         components.forEach((component) => {
             if (component.isOpen) component.positionMenu();
         });

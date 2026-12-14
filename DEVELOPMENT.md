@@ -54,6 +54,7 @@ Do not ask about these. Make a sensible choice and keep moving. If it is notable
 - **Navigation default:** add new pages to the profile dropdown only. Do not put new pages in the top bar unless the project owner explicitly requests a top-bar shortcut.
 - **Work in plan phase order** unless otherwise directed by the project owner. Do not start a phase while the previous one has unfinished items, unless the work is independent.
 - **Test as you go:** add tests for formulas, matching, file locking, migrations, and bootstrap. Run them with project-owner approval before calling a feature done.
+- **Update-script compatibility:** every application update published to `main` must remain installable through `python -m codex.update`; validate check, verified backup, fast-forward-only installation, and recovery using a disposable checkout, never live instance data.
 - **Restart the webapp after every change:** at the end of each change/chunk (whenever application code, templates, or static files are modified), reboot the local web server (`python3 run.py`, stopping any previously running `run.py` instance) after getting project-owner approval, so the running app stays current.
 
 ### Git
@@ -221,6 +222,7 @@ Newest first. One short entry per work session: what was done, what was decided,
 
 | Date | Summary |
 |---|---|
+| 2026-12-14 | Fixed dropdown option scrolling by skipping menu-internal scroll events during viewport repositioning. Documented that every published app update must remain installable through the safe updater, with compatibility checked in a disposable checkout. |
 | 2026-12-12 | Fixed theme button shapes being overridden by component CSS, made Square truly square, and clarified that Legacy keeps its original button shapes. All 195 tests pass; the restarted Settings page returns HTTP 200. |
 | 2026-12-12 | Refined theme switching so the Custom font selector appears immediately and inherits the selected preset's font alongside its palette. Confirmed saving redirects to Settings with the newly saved theme already applied; plan updated to specify immediate application. All 195 tests pass, compile/diff checks are clean, and the restarted app serves Settings with HTTP 200. |
 | 2026-12-12 | Added per-profile Settings → Themes with five presets including visually unchanged Legacy and an editable Custom theme. Custom alone can remove borders. The full suite passes (195 tests, 36 subtests); the restarted app serves Assets, Themes, and the theme stylesheet with HTTP 200. |
