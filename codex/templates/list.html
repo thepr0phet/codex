@@ -187,7 +187,7 @@
                 data-pending-outcome="{{ task.pending_completion.outcome|default('completed') }}"
                 {% endif %}>
                 <div class="task-main">
-                    <div class="task-title-row{% if is_blinders_view %} task-title-row-blinders{% endif %}">
+                    <div class="task-title-row">
                         <h2 title="{{ task.task_name }}">{{ task.task_name }}</h2>
                         {% if task._task_store_user_id and task._task_store_user_id != current_user_id %}
                         <span class="task-recurring-badge">Profile: {{ task.task_store_user_name }}</span>
@@ -195,13 +195,10 @@
                         {% if task.recurring_schedule_active %}
                         <span class="task-recurring-badge">Repeating</span>
                         {% endif %}
-                        {% if task.blinders_allowed %}
+                        {% if task.blinders_allowed and not is_blinders_view %}
                         <form action="/lists/{{ task.list_id or list_id }}/tasks/{{ task.id }}/blinders" method="post" class="task-blinders-form">
                             {% if is_project_view %}
                             <input type="hidden" name="return_project_id" value="{{ selected_project_id }}">
-                            {% endif %}
-                            {% if is_blinders_view %}
-                            <input type="hidden" name="return_to_blinders" value="true">
                             {% endif %}
                             <label>
                                 <input type="checkbox" name="blinders" value="true" {% if task.blinders %}checked{% endif %} onchange="this.form.requestSubmit()">
@@ -230,6 +227,18 @@
                         {% endif %}
                         {% if task.list_name %}<p class="task-list-name" title="{{ task.list_name }}">{{ task.list_name }}</p>{% endif %}
                     </div>
+                    {% if task.blinders_allowed and is_blinders_view %}
+                    <form action="/lists/{{ task.list_id or list_id }}/tasks/{{ task.id }}/blinders" method="post" class="task-blinders-form task-blinders-below-title">
+                        {% if is_project_view %}
+                        <input type="hidden" name="return_project_id" value="{{ selected_project_id }}">
+                        {% endif %}
+                        <input type="hidden" name="return_to_blinders" value="true">
+                        <label>
+                            <input type="checkbox" name="blinders" value="true" {% if task.blinders %}checked{% endif %} onchange="this.form.requestSubmit()">
+                            Blinders
+                        </label>
+                    </form>
+                    {% endif %}
                     {% if task.tags_enabled and task.tags %}
                     <p class="task-attributes">Tags: {{ task.tags|join(", ") }}</p>
                     {% endif %}
