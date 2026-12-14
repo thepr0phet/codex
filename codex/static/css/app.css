@@ -2574,9 +2574,8 @@ body {
     font-size: 1rem;
     line-height: 1.25;
     min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    overflow-wrap: anywhere;
+    white-space: normal;
 }
 
 .task-title-row {

@@ -2226,7 +2226,7 @@ class AppTestCase(unittest.TestCase):
         self.assertEqual(entry["points"], "6")
         self.assertEqual(entry["time_spent_minutes"], "3")
 
-    def test_task_row_aligns_project_metadata_and_truncates_long_names(self):
+    def test_task_row_aligns_project_metadata_and_wraps_long_names(self):
         from codex.services.presets import create_preset
         from codex.services.todo_lists import add_task, create_list
         from codex.services.users import create_user
@@ -2239,6 +2239,13 @@ class AppTestCase(unittest.TestCase):
             todo_list["id"],
             "Wash dishes",
         )
+        long_name = "UnbrokenTaskName" * 10
+        add_task(
+            self.app.config["DATA_DIR"],
+            user["id"],
+            todo_list["id"],
+            long_name,
+        )
         preset = create_preset(
             self.app.config["DATA_DIR"],
             "Dishes",
@@ -2250,10 +2257,13 @@ class AppTestCase(unittest.TestCase):
 
         self.assertNotIn('class="task-meta-row"', page)
         self.assertNotIn("Suggested preset:", page)
-        title_row_start = page.index('class="task-title-row"')
+        self.assertIn(f'<h2 title="{long_name}">{long_name}</h2>', page)
+        wash_title = '<h2 title="Wash dishes">Wash dishes</h2>'
+        wash_title_index = page.index(wash_title)
+        title_row_start = page.rindex('class="task-title-row"', 0, wash_title_index)
         title_row_end = page.index("</div>", title_row_start)
         title_row = page[title_row_start:title_row_end]
-        self.assertIn('<h2 title="Wash dishes">Wash dishes</h2>', title_row)
+        self.assertIn(wash_title, title_row)
         self.assertNotIn("task-project-name", title_row)
         self.assertIn('class="task-blinders-form"', title_row)
         self.assertIn("Blinders", title_row)
@@ -2266,8 +2276,9 @@ class AppTestCase(unittest.TestCase):
         self.assertLess(main_end, status_index)
         css = Path("codex/static/css/app.css").read_text(encoding="utf-8")
         title_rule = css.split(".task-main h2 {", 1)[1].split("}", 1)[0]
-        self.assertIn("text-overflow: ellipsis;", title_rule)
-        self.assertIn("white-space: nowrap;", title_rule)
+        self.assertIn("overflow-wrap: anywhere;", title_rule)
+        self.assertIn("white-space: normal;", title_rule)
+        self.assertNotIn("text-overflow: ellipsis;", title_rule)
         mapping_slice = page[main_end:status_index]
         self.assertIn('<option value="" selected>Unmapped</option>', mapping_slice)
         self.assertIn(f'<option value="{preset["id"]}" >Dishes</option>', mapping_slice)

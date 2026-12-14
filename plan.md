@@ -2,7 +2,7 @@
 
 Project plan. A self-hosted to-do list and points tracker. Completing tasks earns points, and common tasks can be logged in one tap. Points feed rechargeable dashboards. Two independent instances run: a Docker instance at home and a script instance at work (Windows). Multiple users per instance, no login, IP allow list for access control.
 
-Status: **Draft v0.62, named CODEX (Configurable Organizer for Daily Execution)**
+Status: **Draft v0.63, named CODEX (Configurable Organizer for Daily Execution)**
 
 **Approval gate:** the CSV column structure (5.8) is approved. The folder structure (Section 14) is approved.
 
@@ -298,7 +298,7 @@ A widget-based system, similar in spirit to Splunk dashboards but without querie
 
 ### 7.1 Core task row
 
-Each task is a row, like a spreadsheet. To keep rows aligned and compact, the task name, **Blinders** checkbox, and (when enabled) **Criticality** control stay in the left task column; the Project label and (when enabled) Assignee control occupy fixed-width, right-aligned metadata columns, so those values line up across tasks. Long task names truncate with an ellipsis while retaining the full name in the heading's accessible text/title. The current-mapping preset dropdown sits directly to the left of the status controls, and task rows use tight vertical padding and list gaps.
+Each task is a row, like a spreadsheet. To keep rows aligned and compact, the task name, **Blinders** checkbox, and (when enabled) **Criticality** control stay in the left task column; the Project label and (when enabled) Assignee control occupy fixed-width, right-aligned metadata columns, so those values line up across tasks. Long task names wrap onto additional lines instead of being clipped, including names with no whitespace. The current-mapping preset dropdown sits directly to the left of the status controls, and task rows use tight vertical padding and list gaps.
 
 Tasks are stored once in an instance-wide canonical collection at `data/tasks.json`. All profiles share this collection and may view, edit, assign, and delete any task. Each task retains its creator's profile ID as provenance, separately from its optional assignee. Projects are an instance-wide catalog shared by all profiles; every task has a required project ID, and the instance has a **Default** project. A new Project belongs only to its creator until its owner shares it with selected profiles or Everyone. Existing Projects are migrated into the shared catalog and made available to Everyone. Project ownership controls who can rename, delete, or change sharing.
 
