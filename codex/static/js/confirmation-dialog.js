@@ -5,20 +5,17 @@
     const cancelButton = overlay.querySelector("[data-confirm-cancel]");
     const acceptButton = overlay.querySelector("[data-confirm-accept]");
     let pendingForm;
-    let pendingSubmitter;
     let returnFocusTarget;
 
     function closeConfirmation() {
         overlay.hidden = true;
         returnFocusTarget?.focus();
         pendingForm = null;
-        pendingSubmitter = null;
         returnFocusTarget = null;
     }
 
     function openConfirmation(button) {
         pendingForm = button.form;
-        pendingSubmitter = button;
         returnFocusTarget = button;
         title.textContent = button.dataset.confirmTitle || "Are you sure?";
         message.textContent = button.dataset.confirmMessage;
@@ -40,9 +37,8 @@
     cancelButton.addEventListener("click", closeConfirmation);
     acceptButton.addEventListener("click", () => {
         const form = pendingForm;
-        const submitter = pendingSubmitter;
         closeConfirmation();
-        if (form?.isConnected) form.requestSubmit(submitter);
+        if (form?.isConnected) form.requestSubmit();
     });
     overlay.addEventListener("click", (event) => {
         if (event.target === overlay) closeConfirmation();

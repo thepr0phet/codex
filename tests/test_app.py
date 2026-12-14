@@ -67,6 +67,18 @@ class AppTestCase(unittest.TestCase):
         self.assertIn(b'id="app-confirmation"', response.data)
         self.assertIn(b'data-confirm-message=', response.data)
 
+    def test_confirmation_dialog_submits_without_invalid_button_submitter(self):
+        repository_root = Path(__file__).resolve().parents[1]
+        source = repository_root.joinpath(
+            "codex",
+            "static",
+            "js",
+            "confirmation-dialog.js",
+        ).read_text(encoding="utf-8")
+
+        self.assertIn("form.requestSubmit()", source)
+        self.assertNotIn("form.requestSubmit(submitter)", source)
+
     def test_host_only_rejects_remote_address(self):
         self.app.config["ACCESS_MODE"] = "host_only"
         response = self.client.get("/assets", environ_overrides={"REMOTE_ADDR": "192.0.2.10"})

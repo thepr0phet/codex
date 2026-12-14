@@ -54,7 +54,7 @@ Do not ask about these. Make a sensible choice and keep moving. If it is notable
 - **Navigation default:** add new pages to the profile dropdown only. Do not put new pages in the top bar unless the project owner explicitly requests a top-bar shortcut.
 - **Work in plan phase order** unless otherwise directed by the project owner. Do not start a phase while the previous one has unfinished items, unless the work is independent.
 - **Test as you go:** add tests for formulas, matching, file locking, migrations, and bootstrap. Run them with project-owner approval before calling a feature done.
-- **Update-script compatibility:** every application update published to `main` must remain installable through `python -m codex.update`; validate check, verified backup, fast-forward-only installation, and recovery using a disposable checkout, never live instance data.
+- **Update-script compatibility:** before pushing each application-code change to `main`, verify using a disposable checkout that `python -m codex.update` can check for it, create and verify the pre-update backup, install it with fast-forward-only Git operations, and recover from that backup. Never test installation against live instance data.
 - **Restart the webapp after every change:** at the end of each change/chunk (whenever application code, templates, or static files are modified), reboot the local web server (`python3 run.py`, stopping any previously running `run.py` instance) after getting project-owner approval, so the running app stays current.
 
 ### Git
@@ -71,7 +71,7 @@ Do not ask about these. Make a sensible choice and keep moving. If it is notable
 
 Update this section every time work starts, changes, or stops. Only items actually being worked on belong here.
 
-**Current focus:** None — per-profile themes are implemented and validated.
+**Current focus:** None — confirmed List deletion is fixed, and disposable-checkout updater compatibility is verified.
 
 **Rules for this table:**
 - Add a row when work on a feature starts. Remove the row (and update the feature board in section 4) when it is finished or paused.
@@ -99,7 +99,7 @@ Status values: **Not started**, **In progress**, **Waiting on approval**, **Done
 | 3 | Presets, formula and manual points, variants | 5.1, 5.2, 5.4 | Done | Settings can edit presets and assign them to Projects (replacing legacy task folders via `presets.json` schema v5) |
 | 3 | CSV logging, Enter-to-log, slide animation, log sound | 5.3, 8 | Done | Append-only logging with an uninterrupted 75/25 task wall, sectioned buttons, right-side details/history, and focused Enter-to-log |
 | 4 | Import/export and backups | 5.9 | Done | Settings supports ZIP backup/export and validated replacement restore with safety backup; existing backups are preserved |
-| 5 | Workspace usability follow-up | 5.3, 7.5, 9 | Done | Overview has no list-create control; real-list deletion is confirmed and All Tasks is protected; Recent Entries is full-width; overscroll is hard-stopped; first-interaction audio unlock is implemented |
+| 5 | Workspace usability follow-up | 5.3, 7.5, 9 | Done | Overview has no list-create control; real-list deletion is confirmed, submits correctly, and All Tasks is protected; Recent Entries is full-width; overscroll is hard-stopped; first-interaction audio unlock is implemented |
 | 5 | Log Points task search | 5.3 | Done | Task-name filter with clear action filters presets and hides empty sections |
 | 5 | Preset usual-duration and effort-rate formula | 5.1, 5.4 | Done | Schema v4 stores usual minutes; blank task time uses that estimate and effort multiplier is points/minute |
 | 5 | Points-per-minute versus points-per-task clarity | 5.1, 5.4 | Done | Settings and Log Points distinguish effort rate, usual/actual minutes, manual points, variants, and estimated totals |
@@ -131,7 +131,7 @@ Status values: **Not started**, **In progress**, **Waiting on approval**, **Done
 | 11 | Settings page | 9.1 | Done | Far-left sidebar with sections/dividers; dedicated List/Dashboard settings pages use one Save and Return or Discard and Return action, with entry points from each view, Assets, and the settings hub. |
 | 11 | Activity History settings page | 5.8, 9.1 | Done | Active profiles can revise or delete their logged points and completed/rejected task outcomes from Settings; corrections append audit rows and rejected outcomes stay at zero points. |
 | 11 | Scheduled tasks in Activity History | 7.7, 9.1 | Done | Settings → Activity History and Log Points → Recent entries both review/remove one-time tasks, recurring occurrences, and schedules; deleting schedules preserves generated tasks |
-| 11 | Safe GitHub update script and Settings controls | 3.7, 5.9, 9.1 | Done | `python -m codex.update` checks, applies fast-forward-only updates from the pinned GitHub main branch, verifies the data backup first, and restores backups; Settings provides the controls and Docker host-rebuild guidance |
+| 11 | Safe GitHub update script and Settings controls | 3.7, 5.9, 9.1 | Done | `python -m codex.update` checks, applies fast-forward-only updates from the pinned GitHub main branch, verifies the data backup first, and restores backups; validate every app-code change before pushing using a disposable checkout; Settings provides the controls and Docker host-rebuild guidance |
 | 11 | Setup wizard | 9.2 | Not started | |
 | 11 | Profile themes and visual controls | 9 | Done | Dedicated Settings → Themes page (no top-bar link); five choices—Legacy, Coastal, Forest, Sunset, and Midnight—plus one editable custom theme per profile; Legacy preserves the old appearance, and only Custom can remove borders; locally installed font stacks and button styles apply reliably outside Legacy |
 | 12 | Mobile responsive polish | 10 | In progress | Fixed Task Types variant-field overlap and narrow-screen task-name wrapping; custom select menus are portaled to the document layer, clamped to the visible viewport, and flipped vertically when needed |
@@ -222,6 +222,7 @@ Newest first. One short entry per work session: what was done, what was decided,
 
 | Date | Summary |
 |---|---|
+| 2026-12-14 | Fixed confirmed List deletion by calling `requestSubmit()` without passing the invalid `type="button"` submitter. Added a regression check; all 198 tests and the disposable update-check, verified-backup, fast-forward-install, and restore flow pass. Made disposable-checkout updater verification an explicit pre-push requirement. |
 | 2026-12-14 | Fixed dropdown option scrolling by skipping menu-internal scroll events during viewport repositioning. Documented that every published app update must remain installable through the safe updater, with compatibility checked in a disposable checkout. |
 | 2026-12-12 | Fixed theme button shapes being overridden by component CSS, made Square truly square, and clarified that Legacy keeps its original button shapes. All 195 tests pass; the restarted Settings page returns HTTP 200. |
 | 2026-12-12 | Refined theme switching so the Custom font selector appears immediately and inherits the selected preset's font alongside its palette. Confirmed saving redirects to Settings with the newly saved theme already applied; plan updated to specify immediate application. All 195 tests pass, compile/diff checks are clean, and the restarted app serves Settings with HTTP 200. |

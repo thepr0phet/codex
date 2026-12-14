@@ -2,7 +2,7 @@
 
 Project plan. A self-hosted to-do list and points tracker. Completing tasks earns points, and common tasks can be logged in one tap. Points feed rechargeable dashboards. Two independent instances run: a Docker instance at home and a script instance at work (Windows). Multiple users per instance, no login, IP allow list for access control.
 
-Status: **Draft v0.61, named CODEX (Configurable Organizer for Daily Execution)**
+Status: **Draft v0.62, named CODEX (Configurable Organizer for Daily Execution)**
 
 **Approval gate:** the CSV column structure (5.8) is approved. The folder structure (Section 14) is approved.
 
@@ -109,7 +109,7 @@ This behaves the same on a fresh Mac checkout from GitHub, the Docker volume, an
 - The standalone command supports checking, applying, and restoring a saved ZIP backup. The Settings page offers update check/install for script checkouts and clear host-rebuild instructions for Docker.
 - Data-format changes, including future structural additions such as subtasks, use the schema-versioned migration system (5.9). Migrations must be ordered, validated, safe to retry, and preserve existing values; an update must not start serving against partially migrated or invalid data. Back up before migration and provide a clear recovery path if an update or migration fails.
 - Report the detected/current version, backup location, update result, and any recovery action needed in the script and Settings.
-- Every application update published to the configured `main` branch must remain installable through the safe update script. Verify update compatibility using a disposable checkout, including the update check, verified pre-update backup, fast-forward-only install, and recovery path; never test installation against live instance data.
+- Before each application-code change is pushed to the configured `main` branch, verify that a disposable checkout can update to it through the safe update script: check for the update, create and verify the pre-update backup, install using fast-forward-only Git operations, and verify recovery from that backup. Never test installation against live instance data.
 
 ---
 
