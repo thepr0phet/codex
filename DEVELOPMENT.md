@@ -57,6 +57,13 @@ Do not ask about these. Make a sensible choice and keep moving. If it is notable
 - **Update-script compatibility:** before pushing each application-code change to `main`, verify using a disposable checkout that `python -m codex.update` can check for it, create and verify the pre-update backup, install it with fast-forward-only Git operations, and recover from that backup. Never test installation against live instance data.
 - **Restart the webapp after every change:** at the end of each change/chunk (whenever application code, templates, or static files are modified), reboot the local web server (`python3 run.py`, stopping any previously running `run.py` instance) after getting project-owner approval, so the running app stays current.
 
+### Request-scoped storage caching
+
+- Repeated JSON and CSV reads may be cached only for the lifetime of one HTTP request. Cached values are defensive copies, so callers cannot mutate the stored snapshot.
+- JSON writes, deletions, CSV appends, and CSV header migrations invalidate cached values for the affected file immediately. A later request always starts with an empty cache.
+- Bootstrap validation still runs on application startup and at most once per HTTP request. Service and test calls outside a request retain their existing uncached behavior.
+- This optimization must not persist a cache, change locking guarantees, alter data formats, or remove functionality.
+
 ### Git
 
 - Commit at logical checkpoints with clear messages (one feature or fix per commit), and always commit and push after completing a change and verifying tests pass.
@@ -71,7 +78,7 @@ Do not ask about these. Make a sensible choice and keep moving. If it is notable
 
 Update this section every time work starts, changes, or stops. Only items actually being worked on belong here.
 
-**Current focus:** None — confirmed List deletion is fixed, and disposable-checkout updater compatibility is verified.
+**Current focus:** Windows request-path performance — reduce repeated file locking and JSON/CSV parsing with request-scoped caching, reuse List task-view results, and verify that storage writes invalidate cached reads. Preserve all features, data formats, and the safe-update workflow.
 
 **Rules for this table:**
 - Add a row when work on a feature starts. Remove the row (and update the feature board in section 4) when it is finished or paused.
@@ -137,6 +144,7 @@ Status values: **Not started**, **In progress**, **Waiting on approval**, **Done
 | 12 | Mobile responsive polish | 10 | In progress | Fixed Task Types variant-field overlap and narrow-screen task-name wrapping; custom select menus are portaled to the document layer, clamped to the visible viewport, and flipped vertically when needed |
 | 13 | Dockerfile, compose, host networking | 3.2 | Not started | |
 | 14 | Polish | 11 | In progress | New task creation replaces the visible task list immediately without a reload; HTML responses use gzip when accepted to reduce page transfers; modifications retain their existing in-place update behavior; profile switching resets to Assets instead of retaining a previous profile's UUID URL; task status/priority sorting is deferred until page revisit; broader polish remains |
+| 14 | Windows request-path performance | 3.4, 7.5 | In progress | Add request-scoped JSON/CSV read caching with write invalidation, avoid repeated bootstrap checks, and reuse enriched List task views. No persistent cache, data-format change, or feature reduction. Complete regression and updater verification before push. |
 
 ---
 

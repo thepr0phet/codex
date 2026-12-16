@@ -5,6 +5,11 @@ import os
 from pathlib import Path
 from typing import Any
 
+from codex.storage import (
+    get_request_cache_value,
+    invalidate_request_cache,
+    set_request_cache_value,
+)
 from codex.storage.locking import ensure_directory, file_lock
 
 
@@ -66,11 +71,18 @@ class CsvStoreError(ValueError):
 def ensure_csv(path: str | Path, columns: tuple[str, ...]) -> None:
     """Create a CSV log with its approved header, without replacing existing data."""
     target = Path(path)
+    header_namespace = f"csv-header:{columns!r}"
+    cached, _ = get_request_cache_value(header_namespace, target)
+    if cached:
+        return
+
     ensure_directory(target.parent)
     with file_lock(target):
         if not os.path.lexists(target):
             with target.open("x", encoding="utf-8", newline="") as destination:
                 csv.writer(destination).writerow(columns)
+            invalidate_request_cache(target)
+            set_request_cache_value(header_namespace, target, True)
             return
         with target.open("r", encoding="utf-8", newline="") as source:
             reader = csv.reader(source)
@@ -83,9 +95,12 @@ def ensure_csv(path: str | Path, columns: tuple[str, ...]) -> None:
             and tuple(columns) == TASK_OUTCOMES_COLUMNS
         ):
             migrate_task_outcomes(target)
+            invalidate_request_cache(target)
+            set_request_cache_value(header_namespace, target, True)
             return
         if tuple(header or ()) != columns:
             raise CsvStoreError(f"Unexpected CSV header in {target}")
+    set_request_cache_value(header_namespace, target, True)
 
 
 def migrate_task_outcomes(target: Path) -> None:
@@ -115,15 +130,23 @@ def append_csv_row(
     with file_lock(target):
         with target.open("a", encoding="utf-8", newline="") as destination:
             csv.DictWriter(destination, fieldnames=columns).writerow(row)
+    invalidate_request_cache(target)
 
 
 def read_csv_rows(path: str | Path, columns: tuple[str, ...]) -> list[dict[str, str]]:
     """Read a CSV log after validating its header."""
-    ensure_csv(path, columns)
     target = Path(path)
+    cache_namespace = f"csv-rows:{columns!r}"
+    cached, rows = get_request_cache_value(cache_namespace, target)
+    if cached:
+        return rows
+
+    ensure_csv(path, columns)
     with file_lock(target):
         with target.open("r", encoding="utf-8", newline="") as source:
             reader = csv.DictReader(source)
             if tuple(reader.fieldnames or ()) != columns:
                 raise CsvStoreError(f"Unexpected CSV header in {target}")
-            return [dict(row) for row in reader]
+            rows = [dict(row) for row in reader]
+    set_request_cache_value(cache_namespace, target, rows)
+    return rows

@@ -2416,7 +2416,12 @@ def list_detail(list_id: str):
                 users_by_id=users_by_id,
                 min_match_score=min_score,
             )
-            for task in list_tasks_across_users(data_dir, user_id, list_id)
+            for task in list_tasks_across_users(
+                data_dir,
+                user_id,
+                list_id,
+                view_document=todo_list,
+            )
         ],
         complete_sound_enabled=instance_settings["complete_sound_enabled"],
         undo_window_seconds=instance_settings["undo_window_seconds"],

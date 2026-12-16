@@ -7,6 +7,11 @@ from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any
 
+from codex.storage import (
+    get_request_cache_value,
+    invalidate_request_cache,
+    set_request_cache_value,
+)
 from codex.storage.locking import (
     _replace_json_atomically,
     atomic_write_json,
@@ -23,6 +28,11 @@ def read_json(
 ) -> dict[str, Any]:
     """Read JSON and optionally migrate it before returning."""
     target = Path(path)
+    cache_namespace = f"json:{document_type or ''}"
+    cached, data = get_request_cache_value(cache_namespace, target)
+    if cached:
+        return data
+
     with file_lock(target):
         with target.open(encoding="utf-8") as source:
             data = json.load(source)
@@ -36,8 +46,10 @@ def read_json(
             migrated = migrate_document(document_type, data)
             if migrated != data:
                 _replace_json_atomically(target, migrated)
+                invalidate_request_cache(target)
                 data = migrated
 
+    set_request_cache_value(cache_namespace, target, data)
     return data
 
 
@@ -54,7 +66,9 @@ def delete_json(path: str | Path) -> bool:
         try:
             target.unlink()
         except FileNotFoundError:
+            invalidate_request_cache(target)
             return False
+    invalidate_request_cache(target)
     return True
 
 
@@ -68,6 +82,7 @@ def create_json_if_absent(path: str | Path, data: Mapping[str, Any]) -> bool:
         if os.path.lexists(target):
             return False
         _replace_json_atomically(target, data)
+        invalidate_request_cache(target)
         return True
 
 
@@ -104,4 +119,5 @@ def update_json(
 
         if result != original:
             _replace_json_atomically(target, result)
-        return result
+    invalidate_request_cache(target)
+    return result

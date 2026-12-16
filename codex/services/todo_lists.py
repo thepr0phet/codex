@@ -1159,11 +1159,15 @@ def list_lists(data_dir: str | Path, user_id: str) -> list[dict[str, Any]]:
     return sorted(documents, key=lambda document: document["name"].casefold())
 
 
-def get_list(data_dir: str | Path, user_id: str, list_id: str) -> dict[str, Any]:
+def get_list(
+    data_dir: str | Path,
+    user_id: str,
+    list_id: str,
+) -> dict[str, Any]:
     """Return a saved view and its matching tasks."""
     root = Path(data_dir)
     if list_id == ALL_TASKS_ID:
-        _ensure_task_model(root, user_id)
+        tasks_document = _read_tasks_document(root, user_id)
         settings = get_profile_settings(root, user_id)
         document = {
             "schema_version": 1,
@@ -1180,13 +1184,13 @@ def get_list(data_dir: str | Path, user_id: str, list_id: str) -> dict[str, Any]
             ],
             "task_user_ids": settings["all_tasks_task_user_ids"],
         }
-        return _task_view(document, _read_tasks_document(root, user_id), list_id)
+        return _task_view(document, tasks_document, list_id)
     if not _is_uuid4(list_id):
         raise TodoListNotFoundError(f"No list exists with ID {list_id!r}")
-    _ensure_task_model(root, user_id)
+    tasks_document = _read_tasks_document(root, user_id)
     lists_dir = _user_lists_dir(root, user_id)
     document = _read_list(lists_dir / f"{list_id}.json", list_id)
-    view = _task_view(document, _read_tasks_document(root, user_id), list_id)
+    view = _task_view(document, tasks_document, list_id)
     view.setdefault("task_user_filter_enabled", False)
     view.setdefault("task_user_ids", [])
     return view
@@ -1203,7 +1207,6 @@ def get_list_across_users(
     """Return a user's saved view over the instance-wide task collection."""
     root = Path(data_dir)
     view = get_list(root, user_id, list_id)
-    tasks_document = _read_tasks_document(root, user_id)
     selected_task_users = set(
         view.get("task_user_ids", [])
         if task_user_ids is None
@@ -1218,6 +1221,12 @@ def get_list_across_users(
         project["id"]: project["name"]
         for project in read_json(root / "projects.json").get("projects", [])
     }
+    criticality_levels_by_project: dict[
+        tuple[str, str], list[dict[str, str]]
+    ] = {}
+    task_status_levels_by_project: dict[
+        tuple[str, str], list[dict[str, str]]
+    ] = {}
     tasks = []
     for task in view["tasks"]:
         task_owner_id = task.get("owner_user_id", "")
@@ -1228,23 +1237,26 @@ def get_list_across_users(
             task.get("project_id", ""),
             "Default",
         )
-        task["_task_criticality_levels"] = get_effective_criticality_levels(
-            root,
-            task_owner_id,
-            task.get("project_id", ""),
+        project_key = (task_owner_id, task.get("project_id", ""))
+        if project_key not in criticality_levels_by_project:
+            criticality_levels_by_project[project_key] = (
+                get_effective_criticality_levels(root, *project_key)
+            )
+        if project_key not in task_status_levels_by_project:
+            task_status_levels_by_project[project_key] = (
+                get_effective_task_status_levels(root, *project_key)
+            )
+        task["_task_criticality_levels"] = (
+            criticality_levels_by_project[project_key]
         )
-        task["_task_status_levels"] = get_effective_task_status_levels(
-            root,
-            task_owner_id,
-            task.get("project_id", ""),
-        )
+        task["_task_status_levels"] = task_status_levels_by_project[project_key]
         tasks.append(task)
 
     task_ids = {task["id"] for task in tasks}
     view["tasks"] = tasks
     view["pending_completions"] = {
         task_id: pending
-        for task_id, pending in tasks_document["pending_completions"].items()
+        for task_id, pending in view["pending_completions"].items()
         if task_id in task_ids
     }
     return view
@@ -1257,34 +1269,40 @@ def list_tasks_across_users(
     *,
     task_user_ids: list[str] | None = None,
     task_user_filter_enabled: bool | None = None,
+    view_document: dict[str, Any] | None = None,
 ) -> list[dict[str, Any]]:
     """Return all selected profiles' tasks in configured status and priority order."""
-    document = get_list_across_users(
-        data_dir,
-        user_id,
-        list_id,
-        task_user_ids=task_user_ids,
-        task_user_filter_enabled=task_user_filter_enabled,
-    )
+    document = view_document
+    if document is None:
+        document = get_list_across_users(
+            data_dir,
+            user_id,
+            list_id,
+            task_user_ids=task_user_ids,
+            task_user_filter_enabled=task_user_filter_enabled,
+        )
     rank_maps: dict[str, dict[str, int]] = {}
     status_rank_maps: dict[str, dict[str, int]] = {}
 
     def task_sort_key(task: dict[str, Any]) -> tuple[int, int, str]:
         project_id = task.get("project_id", "")
         if project_id not in rank_maps:
-            rank_maps[project_id] = criticality_rank_map(
-                get_effective_criticality_levels(
+            levels = task.get("_task_criticality_levels")
+            if not isinstance(levels, list):
+                levels = get_effective_criticality_levels(
                     data_dir,
                     task.get("owner_user_id", user_id),
                     project_id,
                 )
-            )
+            rank_maps[project_id] = criticality_rank_map(levels)
         if project_id not in status_rank_maps:
-            status_levels = get_effective_task_status_levels(
-                data_dir,
-                task.get("owner_user_id", user_id),
-                project_id,
-            )
+            status_levels = task.get("_task_status_levels")
+            if not isinstance(status_levels, list):
+                status_levels = get_effective_task_status_levels(
+                    data_dir,
+                    task.get("owner_user_id", user_id),
+                    project_id,
+                )
             status_rank_maps[project_id] = {
                 level["key"]: index for index, level in enumerate(status_levels)
             }

@@ -1,7 +1,9 @@
+import csv
 import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from codex.bootstrap import (
     BootstrapError,
@@ -11,9 +13,14 @@ from codex.bootstrap import (
     USERS_DEFAULTS,
     bootstrap_data,
 )
+
+from codex.storage import begin_request_cache, end_request_cache
+from codex.storage.csv_store import (
+    POINTS_LOG_COLUMNS,
+    TASK_OUTCOMES_COLUMNS,
+    ensure_csv,
+)
 from codex.storage.json_store import read_json
-from codex.storage.csv_store import POINTS_LOG_COLUMNS, TASK_OUTCOMES_COLUMNS
-import csv
 
 
 class BootstrapTestCase(unittest.TestCase):
@@ -40,6 +47,21 @@ class BootstrapTestCase(unittest.TestCase):
             self.assertEqual(tuple(next(csv.reader(source))), POINTS_LOG_COLUMNS)
         with (self.data_dir / "task-outcomes.csv").open(encoding="utf-8", newline="") as source:
             self.assertEqual(tuple(next(csv.reader(source))), TASK_OUTCOMES_COLUMNS)
+
+    def test_bootstrap_runs_once_per_request(self):
+        token = begin_request_cache()
+        try:
+            with patch(
+                "codex.bootstrap.ensure_csv",
+                wraps=ensure_csv,
+            ) as ensure:
+                first_result = bootstrap_data(self.data_dir)
+                second_result = bootstrap_data(self.data_dir)
+
+            self.assertEqual(first_result, second_result)
+            self.assertEqual(ensure.call_count, 2)
+        finally:
+            end_request_cache(token)
 
     def test_existing_csv_with_unexpected_header_is_not_overwritten(self):
         points_path = self.data_dir / "points-log.csv"

@@ -4,7 +4,10 @@ import threading
 import time
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
+from codex.storage import begin_request_cache, end_request_cache
+from codex.storage.csv_store import POINTS_LOG_COLUMNS, append_csv_row, read_csv_rows
 from codex.storage.json_store import (
     create_json_if_absent,
     read_json,
@@ -112,6 +115,55 @@ class JsonStoreTestCase(unittest.TestCase):
                 thread.join()
 
             self.assertEqual(read_json(path)["count"], 40)
+
+    def test_json_reads_are_cached_per_request_and_writes_invalidate_cache(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            path = Path(temporary_directory) / "settings.json"
+            write_json(path, {"schema_version": 1, "name": "Before"})
+            token = begin_request_cache()
+            try:
+                with patch(
+                    "codex.storage.json_store.file_lock",
+                    wraps=file_lock,
+                ) as lock:
+                    first_read = read_json(path)
+                    first_read["name"] = "Changed by caller"
+                    self.assertEqual(read_json(path)["name"], "Before")
+                    self.assertEqual(lock.call_count, 1)
+
+                    update_json(
+                        path,
+                        lambda document: {**document, "name": "After"},
+                    )
+
+                    self.assertEqual(read_json(path)["name"], "After")
+                    self.assertEqual(lock.call_count, 3)
+            finally:
+                end_request_cache(token)
+
+    def test_csv_reads_are_cached_per_request_and_appends_invalidate_cache(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            path = Path(temporary_directory) / "points-log.csv"
+            row = {column: "" for column in POINTS_LOG_COLUMNS}
+            row.update({"row_id": "row-1", "entry_id": "entry-1"})
+            token = begin_request_cache()
+            try:
+                with patch(
+                    "codex.storage.csv_store.file_lock",
+                    wraps=file_lock,
+                ) as lock:
+                    first_read = read_csv_rows(path, POINTS_LOG_COLUMNS)
+                    first_read.append({"entry_id": "caller-only"})
+                    self.assertEqual(read_csv_rows(path, POINTS_LOG_COLUMNS), [])
+                    self.assertEqual(lock.call_count, 2)
+
+                    append_csv_row(path, POINTS_LOG_COLUMNS, row)
+
+                    rows = read_csv_rows(path, POINTS_LOG_COLUMNS)
+                    self.assertEqual([item["entry_id"] for item in rows], ["entry-1"])
+                    self.assertGreater(lock.call_count, 2)
+            finally:
+                end_request_cache(token)
 
 
 if __name__ == "__main__":

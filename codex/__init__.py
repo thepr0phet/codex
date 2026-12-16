@@ -3,7 +3,7 @@
 import gzip
 from pathlib import Path
 
-from flask import Flask, redirect, render_template, request
+from flask import Flask, g, redirect, render_template, request
 
 from codex.access import bind_host_for_settings, deny_unapproved_request, load_access_settings
 from codex.bootstrap import bootstrap_data
@@ -31,6 +31,7 @@ from codex.services.point_balances import (
     is_point_balance_user_enabled,
 )
 from codex.services.users import list_users
+from codex.storage import begin_request_cache, end_request_cache
 from codex.storage.backup import MAX_ARCHIVE_BYTES
 
 
@@ -65,6 +66,16 @@ def create_app(test_config: dict | None = None) -> Flask:
     app.register_blueprint(points_bp)
     app.register_blueprint(point_balances_bp)
     app.register_blueprint(projects_bp)
+
+    @app.before_request
+    def begin_storage_request_cache():
+        g.storage_request_cache_token = begin_request_cache()
+
+    @app.teardown_request
+    def end_storage_request_cache(error: BaseException | None = None):
+        token = getattr(g, "storage_request_cache_token", None)
+        if token is not None:
+            end_request_cache(token)
 
     @app.context_processor
     def workspace_navigation():

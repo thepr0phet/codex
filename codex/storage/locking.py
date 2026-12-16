@@ -8,6 +8,8 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
+from codex.storage import invalidate_request_cache
+
 
 @contextmanager
 def file_lock(path: str | Path) -> Iterator[None]:
@@ -62,6 +64,7 @@ def atomic_write_json(path: str | Path, data: Mapping[str, Any]) -> None:
 
     with file_lock(target):
         _replace_json_atomically(target, data)
+    invalidate_request_cache(target)
 
 
 def _replace_json_atomically(path: Path, data: Mapping[str, Any]) -> None:

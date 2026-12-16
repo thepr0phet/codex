@@ -64,6 +64,36 @@ class AppTestCase(unittest.TestCase):
         self.assertNotEqual(uncompressed.headers.get("Content-Encoding"), "gzip")
         self.assertIn("Accept-Encoding", uncompressed.headers["Vary"])
 
+    def test_storage_cache_is_shared_within_but_not_across_requests(self):
+        from codex.storage.json_store import read_json
+        from codex.storage.locking import file_lock
+
+        settings_path = Path(self.data_directory.name) / "settings.json"
+
+        def read_settings_twice():
+            return {
+                "first": read_json(settings_path),
+                "second": read_json(settings_path),
+            }
+
+        self.app.add_url_rule(
+            "/test-storage-cache",
+            endpoint="test_storage_cache",
+            view_func=read_settings_twice,
+        )
+
+        with patch(
+            "codex.storage.json_store.file_lock",
+            wraps=file_lock,
+        ) as lock:
+            response = self.client.get("/test-storage-cache")
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(lock.call_count, 1)
+
+            response = self.client.get("/test-storage-cache")
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(lock.call_count, 2)
+
     def test_confirmations_use_the_in_app_dialog_not_native_popups(self):
         repository_root = Path(__file__).resolve().parents[1]
         source_files = [

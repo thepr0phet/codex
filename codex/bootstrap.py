@@ -18,13 +18,14 @@ from codex.services.task_status import (
     default_task_status_levels,
     normalize_task_status_levels,
 )
-from codex.storage.json_store import create_json_if_absent, read_json
+from codex.storage import get_request_cache_value, set_request_cache_value
 from codex.storage.csv_store import (
     POINTS_LOG_COLUMNS,
     TASK_OUTCOMES_COLUMNS,
     CsvStoreError,
     ensure_csv,
 )
+from codex.storage.json_store import create_json_if_absent, read_json
 from codex.storage.locking import ensure_directory
 from codex.storage.migrations import MigrationError
 
@@ -330,6 +331,10 @@ def _validate_point_balances(document: dict[str, Any], path: Path) -> None:
 def bootstrap_data(data_dir: str | Path) -> bool:
     """Create missing instance data and return whether setup is required."""
     root = Path(data_dir)
+    cached, setup_required = get_request_cache_value("bootstrap", root)
+    if cached:
+        return setup_required
+
     for directory in (root, root / "users", root / "uploads", root / "backups"):
         ensure_directory(directory)
 
@@ -362,4 +367,6 @@ def bootstrap_data(data_dir: str | Path) -> bool:
     except CsvStoreError as error:
         raise BootstrapError(f"Cannot safely initialize CSV logs in {root}: {error}") from error
 
-    return not settings["setup_complete"] or not users["users"]
+    setup_required = not settings["setup_complete"] or not users["users"]
+    set_request_cache_value("bootstrap", root, setup_required)
+    return setup_required
