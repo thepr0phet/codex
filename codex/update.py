@@ -44,12 +44,13 @@ def main(argv: list[str] | None = None) -> int:
                 return 0
             print(f"Updated to {result.commit[:12]}.")
             print(f"Verified pre-update backup: {result.backup_path}")
-            print("Restart the script-mode app to load the updated code.")
+            print("Restart the CODEX app server to load the updated code.")
             return 0
 
         with arguments.restore_backup.open("rb") as source:
             safety_backup = restore_archive(data_dir, source)
         print(f"Data restored. Safety backup created at {safety_backup}")
+        print("Restart the CODEX app server to load the restored data.")
         return 0
     except (BackupError, OSError, UpdateError) as error:
         print(f"Update operation failed: {error}", file=sys.stderr)

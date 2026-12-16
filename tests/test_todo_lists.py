@@ -125,6 +125,53 @@ class TodoListServiceTestCase(unittest.TestCase):
             [critical["id"], low_first["id"], low_second["id"], middle["id"]],
         )
 
+    def test_legacy_status_label_filter_matches_and_creates_n_a_tasks(self):
+        existing = add_task(
+            self.data_dir,
+            self.user["id"],
+            "all",
+            "Existing N/A task",
+        )
+        todo_list = create_list(
+            self.data_dir,
+            self.user["id"],
+            "Housekeeping",
+            filter_field="status",
+            filter_value="N/A",
+        )
+
+        self.assertEqual(
+            [
+                task["id"]
+                for task in list_tasks(
+                    self.data_dir,
+                    self.user["id"],
+                    todo_list["id"],
+                )
+            ],
+            [existing["id"]],
+        )
+
+        created = add_task(
+            self.data_dir,
+            self.user["id"],
+            todo_list["id"],
+            "New Housekeeping task",
+        )
+
+        self.assertEqual(created["status"], "na")
+        self.assertEqual(
+            [
+                task["id"]
+                for task in list_tasks(
+                    self.data_dir,
+                    self.user["id"],
+                    todo_list["id"],
+                )
+            ],
+            [existing["id"], created["id"]],
+        )
+
     def test_profiles_share_the_same_task_store_and_can_undo_each_others_changes(self):
         other_user = create_user(self.data_dir, "Other User")
         task = add_task(self.data_dir, self.user["id"], "all", "Shared task")

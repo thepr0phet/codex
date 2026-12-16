@@ -1,8 +1,12 @@
+from contextlib import redirect_stdout
+import io
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import call, patch
 
+from codex.update import main as update_main
 from codex.services.updates import (
     UpdateCheck,
     UpdateError,
@@ -99,6 +103,39 @@ class UpdateServiceTestCase(unittest.TestCase):
                 apply_update(self.repo_dir, self.repo_dir / "data")
 
         run_git.assert_not_called()
+
+
+class UpdateCommandTestCase(unittest.TestCase):
+    def test_apply_and_restore_report_that_the_app_server_must_restart(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            data_dir = Path(temporary_directory) / "data"
+            backup = Path(temporary_directory) / "backup.zip"
+            backup.write_bytes(b"disposable test backup")
+            apply_result = SimpleNamespace(
+                commit=_LATEST,
+                backup_path=backup,
+            )
+
+            output = io.StringIO()
+            with (
+                patch("codex.update.get_data_dir", return_value=data_dir),
+                patch("codex.update.apply_update", return_value=apply_result),
+                redirect_stdout(output),
+            ):
+                self.assertEqual(update_main(["--apply"]), 0)
+            self.assertIn("Restart the CODEX app server", output.getvalue())
+
+            output = io.StringIO()
+            with (
+                patch("codex.update.get_data_dir", return_value=data_dir),
+                patch("codex.update.restore_archive", return_value=backup),
+                redirect_stdout(output),
+            ):
+                self.assertEqual(
+                    update_main(["--restore-backup", str(backup)]),
+                    0,
+                )
+            self.assertIn("Restart the CODEX app server", output.getvalue())
 
 
 if __name__ == "__main__":

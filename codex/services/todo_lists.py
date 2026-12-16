@@ -146,6 +146,15 @@ def _normalize_status(value: str) -> str:
     return normalized
 
 
+def _status_filter_key(value: str) -> str:
+    normalized = value.strip().casefold()
+    if normalized == "n/a":
+        return "na"
+    if is_valid_task_status_key(normalized):
+        return normalized
+    return re.sub(r"[^a-z0-9]+", "_", normalized).strip("_")[:60]
+
+
 def _require_task_status_for_project(
     data_dir: str | Path,
     user_id: str,
@@ -462,8 +471,10 @@ def _task_matches_filter(task: dict[str, Any], filter_rule: dict[str, str]) -> b
             "",
         )
     if field == "status":
-        actual = re.sub(r"[\s_.-]+", " ", actual.casefold()).strip()
-        expected = re.sub(r"[\s_.-]+", " ", expected.casefold()).strip()
+        actual = _status_filter_key(actual)
+        expected = _status_filter_key(expected)
+        if not expected:
+            return False
     else:
         actual = actual.casefold()
         expected = expected.casefold()
@@ -1473,6 +1484,12 @@ def _build_task(
                 todo_list.get("filter_mode", "all"),
             )
     _require_project(data_dir, user_id, task["project_id"])
+    _require_task_status_for_project(
+        data_dir,
+        user_id,
+        task["project_id"],
+        task["status"],
+    )
     _require_assigned_user(data_dir, task["assigned_user_id"])
     _require_criticality_for_project(
         data_dir, user_id, task["project_id"], task["urgency"]
@@ -1607,7 +1624,7 @@ def _apply_filter_to_new_task(
     elif field == "task_name":
         pass
     elif field == "status":
-        task["status"] = _normalize_status(value)
+        task["status"] = _normalize_status(_status_filter_key(value))
     elif field == "urgency":
         task["urgency"] = _normalize_urgency(value)
     elif field == "project_id":

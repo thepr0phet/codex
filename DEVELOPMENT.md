@@ -19,7 +19,7 @@ Stop and get approval before doing any of these. Ask one decision at a time, giv
 - **Deviating from the plan** for any reason, including a better idea you found while building.
 - **Destructive actions**: deleting user data, rewriting history, force-pushing, or removing files you did not create.
 - **Force-pushing or rewriting history.** Normal pushes follow the Git rules below.
-- **Running any shell/terminal commands**: get the project owner's approval in chat before running commands (including tests, git commands, and restarting the webapp).
+- **Running any shell/terminal commands**: get the project owner's approval in chat before running commands (including tests, git commands, and restarting the webapp). A direct request to implement, test, commit/push, or restart grants approval for those requested actions.
 
 ### Just do it (small decisions)
 
@@ -54,8 +54,9 @@ Do not ask about these. Make a sensible choice and keep moving. If it is notable
 - **Navigation default:** add new pages to the profile dropdown only. Do not put new pages in the top bar unless the project owner explicitly requests a top-bar shortcut.
 - **Work in plan phase order** unless otherwise directed by the project owner. Do not start a phase while the previous one has unfinished items, unless the work is independent.
 - **Test as you go:** add tests for formulas, matching, file locking, migrations, and bootstrap. Run them with project-owner approval before calling a feature done.
-- **Update-script compatibility:** before pushing each application-code change to `main`, verify using a disposable checkout that `python -m codex.update` can check for it, create and verify the pre-update backup, install it with fast-forward-only Git operations, and recover from that backup. Never test installation against live instance data.
-- **Restart the webapp after every change:** at the end of each change/chunk (whenever application code, templates, or static files are modified), reboot the local web server (`python3 run.py`, stopping any previously running `run.py` instance) after getting project-owner approval, so the running app stays current.
+- **Thorough documentation:** for every completed change, document the root cause or requirement, implementation, affected behavior, tests, updater verification, and restart result in this tracker. Update `plan.md` when specified behavior changes; keep both files current before committing.
+- **Update-script compatibility:** review and update the updater for every change. Before pushing each application-code change to `main`, verify using a disposable checkout that `python -m codex.update` can check for it, create and verify the pre-update backup, install it with fast-forward-only Git operations, and recover from that backup. Never test installation against live instance data.
+- **Restart the webapp after every applied code change:** do not wait for a separate request or approval. Restart the CODEX app process using the platform's normal launcher, stopping only a confirmed process for this checkout, then verify the app responds. Do not reboot the host operating system. For Docker, rebuild/restart from the host checkout.
 
 ### Request-scoped storage caching
 
@@ -67,7 +68,7 @@ Do not ask about these. Make a sensible choice and keep moving. If it is notable
 ### Git
 
 - Commit at logical checkpoints with clear messages (one feature or fix per commit), and always commit and push after completing a change and verifying tests pass.
-- **Get the project owner's approval before running git commands**, and let any CLI permission prompt proceed after approval. Do not let uncommitted or unpushed work pile up.
+- Treat a direct request to implement and publish a change as approval to run the required Git commands. Do not let verified, requested work remain uncommitted or unpushed.
 - **If a push is declined, accept it.** Do not retry right away, do not look for another way to push, and do not change permission settings. Keep working, and mention the unpushed commits in the session log so they get offered again at the next checkpoint.
 - Never force-push.
 - Before every commit, confirm no data files (or `.DS_Store`) are staged.
@@ -78,7 +79,7 @@ Do not ask about these. Make a sensible choice and keep moving. If it is notable
 
 Update this section every time work starts, changes, or stops. Only items actually being worked on belong here.
 
-**Current focus:** None — Windows request-path performance changes and disposable updater verification are complete.
+**Current focus:** None — Housekeeping task creation now accepts legacy status filter labels; documentation, updater behavior, and regression coverage are updated.
 
 **Rules for this table:**
 - Add a row when work on a feature starts. Remove the row (and update the feature board in section 4) when it is finished or paused.
@@ -118,6 +119,7 @@ Status values: **Not started**, **In progress**, **Waiting on approval**, **Done
 | 7 | Canonical master task collection and filtered List views | 7.5, 7.1 | Done | All profiles share `data/tasks.json`; Lists are saved filters, and migration preserves the original profile stores after a verified backup |
 | 7 | Instance-wide shared tasks and assignment | 4, 7.1, 7.5 | Done | All profiles share, edit, assign, and delete tasks; creator provenance is retained, assignments are enabled by default, and completion/rejection is credited to the active profile |
 | 7 | Multiple lists, custom columns, per-list rules | 7.5, 7.1 | In progress | Lists support up to 20 AND/OR filter rules; custom columns and richer per-list rules remain |
+| 7 | Legacy status-label filters | 7.5 | Done | Resolve saved status display labels to canonical keys for matching and task creation; retain labels in existing data and validate the resulting status against the selected Project |
 | 7 | Compact inline task-row layout | 5.5, 7.1, 7.4, 9 | Done | Keeps Blinders beside the task name except on the Blinders page, where it is rendered in a separate row directly below the title; moves Project and Assignee into aligned right-side metadata columns, wraps long task names instead of clipping them, and keeps the `132px` mapping dropdown directly left of status controls |
 | 7 | Blinders instance, list, and project disable setting | 7.4, 9 | Done | Added `blinders` (`enabled`, `disabled_list_ids`, `disabled_project_ids`) in `settings.json`, Settings controls, per-view `⋮` toggle, nav/route guards, and tests |
 | 7 | User Assignment & Task Criticality | 7.1, 7.4, 9.1 | Done | `task_assignment` (`assigned_user_id`) is enabled by default for shared task assignment; `task_criticality` (exposing `urgency`) remains off by default. Both retain all/some/none Settings and per-view controls |
@@ -233,6 +235,7 @@ Newest first. One short entry per work session: what was done, what was decided,
 
 | Date | Summary |
 |---|---|
+| 2026-12-16 | Fixed Housekeeping task creation HTTP 400: the saved filter stored status label `N/A`, which was passed to a key-only validator and rejected (`/` is not valid in a status key); the same label also failed to match canonical `na` tasks. Normalize display labels to keys for matching and creation, validate the post-filter status against the Project, and add service/route regression tests. Updated updater restart notices, documented the always-document/review-updater/commit-push/restart workflow in both project docs, and verified the app restart and updater flow. |
 | 2026-12-16 | Reduced repeated request-time file locking and JSON/CSV parsing with defensive request-scoped caches, immediate cache invalidation on storage writes, once-per-request bootstrap checks, and reused List task enrichment. No feature or stored-data format changed. All 204 tests and 36 subtests pass; a disposable checkout checked, backed up, fast-forwarded to the commit, and restored its test data. The generic updater needed no code change and delivers the full tracked checkout. Windows laptop timing remains to be confirmed after installation. |
 | 2026-12-14 | Found that the List page was about 383 KB uncompressed (about 19 KB with gzip); added negotiated gzip compression for HTML responses. All 200 tests and the disposable updater check/backup/install/restore pass. |
 | 2026-12-14 | Rendered each Blinders checkbox in a separate row directly under its task title; preserved the inline layout elsewhere. Both focused task-row tests and the disposable updater check/backup/install/restore pass. |

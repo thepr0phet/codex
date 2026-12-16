@@ -1238,6 +1238,29 @@ class AppTestCase(unittest.TestCase):
             task,
         )
 
+    def test_create_task_with_legacy_n_a_filter_label_does_not_return_400(self):
+        from codex.services.todo_lists import create_list, get_list
+        from codex.services.users import create_user
+
+        data_dir = self.app.config["DATA_DIR"]
+        user = create_user(data_dir, "Test User")
+        todo_list = create_list(
+            data_dir,
+            user["id"],
+            "Housekeeping",
+            filter_field="status",
+            filter_value="N/A",
+        )
+
+        response = self.client.post(
+            f"/lists/{todo_list['id']}/tasks",
+            data={"task_name": "Clean kitchen"},
+        )
+
+        self.assertEqual(response.status_code, 302)
+        task = get_list(data_dir, user["id"], todo_list["id"])["tasks"][0]
+        self.assertEqual(task["status"], "na")
+
     def test_intermediate_task_status_change_can_be_undone(self):
         from codex.services.todo_lists import create_list, get_list
         from codex.services.users import create_user
