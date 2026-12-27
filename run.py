@@ -28,7 +28,7 @@ if __name__ == "__main__":
         daemon=True,
     )
     schedule_worker.start()
-    port = int(os.environ.get("CODEX_PORT", "5000"))
+    port = int(os.environ.get("CODEX_PORT", str(app.config["SERVICE_PORT"])))
     host = os.environ.get("CODEX_HOST")
     if host is None and app.config["ACCESS_MODE"] != "host_only":
         serve(app, listen=f"*:{port}")

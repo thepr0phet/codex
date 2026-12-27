@@ -487,6 +487,8 @@ class AppTestCase(unittest.TestCase):
         access_response = self.client.get("/settings?section=access")
         self.assertEqual(access_response.status_code, 200)
         self.assertIn(b"Internal networks (LAN and Tailscale)", access_response.data)
+        self.assertIn(b'name="service_port"', access_response.data)
+        self.assertIn(b'value="5000"', access_response.data)
 
         backups_response = self.client.get("/settings?section=backups")
         self.assertEqual(backups_response.status_code, 200)
@@ -2512,6 +2514,7 @@ class AppTestCase(unittest.TestCase):
         user = create_user(self.app.config["DATA_DIR"], "Test User")
         defaults = get_instance_settings(self.app.config["DATA_DIR"])
         self.assertEqual(defaults["access_mode"], "internal")
+        self.assertEqual(defaults["service_port"], 5000)
         self.assertEqual(defaults["undo_window_seconds"], 3.0)
         self.assertEqual(defaults["matcher_min_score"], 0.4)
         self.assertEqual(defaults["log_animation_delay_ms"], 750)
@@ -2522,6 +2525,7 @@ class AppTestCase(unittest.TestCase):
             self.app.config["DATA_DIR"],
             access_mode="allow_list",
             allowed_ips=["192.168.1.10", "10.0.0.0/8", "192.168.1.10"],
+            service_port=5000,
         )
         update_sanity_check_settings(
             self.app.config["DATA_DIR"],
@@ -2566,6 +2570,14 @@ class AppTestCase(unittest.TestCase):
                 self.app.config["DATA_DIR"],
                 access_mode="allow_list",
                 allowed_ips=["not-an-ip"],
+                service_port=5000,
+            )
+        with self.assertRaises(InstanceSettingsError):
+            update_access_settings(
+                self.app.config["DATA_DIR"],
+                access_mode="internal",
+                allowed_ips=[],
+                service_port=65536,
             )
         with self.assertRaises(InstanceSettingsError):
             update_matching_feedback_settings(
@@ -2580,6 +2592,12 @@ class AppTestCase(unittest.TestCase):
         update_json(
             Path(self.app.config["DATA_DIR"]) / "settings.json",
             lambda doc: {**doc, "matcher_min_score": 2.0},
+        )
+        with self.assertRaises(BootstrapError):
+            bootstrap_data(self.app.config["DATA_DIR"])
+        update_json(
+            Path(self.app.config["DATA_DIR"]) / "settings.json",
+            lambda doc: {**doc, "matcher_min_score": 0.65, "service_port": 65536},
         )
         with self.assertRaises(BootstrapError):
             bootstrap_data(self.app.config["DATA_DIR"])
@@ -2982,11 +3000,25 @@ class AppTestCase(unittest.TestCase):
             data={"access_mode": "allow_list", "allowed_ips": "bad-ip"},
         )
         self.assertEqual(bad_access.status_code, 400)
+        bad_port = self.client.post(
+            "/settings/access",
+            data={
+                "access_mode": "internal",
+                "allowed_ips": "",
+                "service_port": "65536",
+            },
+        )
+        self.assertEqual(bad_port.status_code, 400)
+        self.assertEqual(
+            get_instance_settings(self.app.config["DATA_DIR"])["service_port"],
+            5000,
+        )
         self.client.post(
             "/settings/access",
             data={
                 "access_mode": "allow_list",
                 "allowed_ips": "127.0.0.1\n192.168.1.0/24",
+                "service_port": "8765",
             },
         )
         updated = get_instance_settings(self.app.config["DATA_DIR"])
@@ -3001,8 +3033,12 @@ class AppTestCase(unittest.TestCase):
         )
         self.assertEqual(updated["access_mode"], "allow_list")
         self.assertEqual(updated["allowed_ips"], ["127.0.0.1", "192.168.1.0/24"])
+        self.assertEqual(updated["service_port"], 8765)
         self.assertEqual(self.app.config["ACCESS_MODE"], "allow_list")
         self.assertEqual(self.app.config["BIND_HOST"], "0.0.0.0")
+        self.assertEqual(self.app.config["SERVICE_PORT"], 5000)
+        restarted_app = create_app({"DATA_DIR": self.data_directory.name})
+        self.assertEqual(restarted_app.config["SERVICE_PORT"], 8765)
         self.client.post(
             "/settings/access",
             data={"access_mode": "internal", "allowed_ips": ""},
@@ -3010,6 +3046,10 @@ class AppTestCase(unittest.TestCase):
         self.assertEqual(
             get_instance_settings(self.app.config["DATA_DIR"])["access_mode"],
             "internal",
+        )
+        self.assertEqual(
+            get_instance_settings(self.app.config["DATA_DIR"])["service_port"],
+            8765,
         )
         self.assertEqual(self.app.config["ACCESS_MODE"], "internal")
 

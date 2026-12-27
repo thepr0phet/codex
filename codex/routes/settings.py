@@ -1051,11 +1051,24 @@ def save_access_settings():
     data_dir = request.environ["DATA_DIR"]
     raw_ips = request.form.get("allowed_ips", "")
     allowed_ips = raw_ips.replace(",", "\n").splitlines()
+    raw_port = request.form.get(
+        "service_port",
+        str(get_instance_settings(data_dir)["service_port"]),
+    )
+    try:
+        service_port = int(raw_port)
+    except (TypeError, ValueError):
+        return _render_settings_error(
+            data_dir,
+            "Service port must be a whole number from 1 to 65535.",
+            section="access",
+        )
     try:
         updated = update_access_settings(
             data_dir,
             access_mode=request.form.get("access_mode", "internal"),
             allowed_ips=allowed_ips,
+            service_port=service_port,
         )
     except InstanceSettingsError as error:
         return _render_settings_error(data_dir, str(error), section="access")

@@ -39,6 +39,7 @@ SETTINGS_DEFAULTS: dict[str, Any] = {
     "setup_complete": False,
     "access_mode": "internal",
     "allowed_ips": [],
+    "service_port": 5000,
     "ip_users": {},
     "sanity_check": {
         "enabled": False,
@@ -114,6 +115,9 @@ def _validate_settings(settings: dict[str, Any], path: Path) -> None:
         "internal",
     }:
         raise BootstrapError(f"Invalid access_mode value in {path}")
+    service_port = settings.get("service_port", 5000)
+    if type(service_port) is not int or not 1 <= service_port <= 65535:
+        raise BootstrapError(f"Invalid service_port value in {path}")
     allowed_ips = settings.get("allowed_ips")
     if not isinstance(allowed_ips, list) or not all(isinstance(address, str) for address in allowed_ips):
         raise BootstrapError(f"Invalid allowed_ips value in {path}")

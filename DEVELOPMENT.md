@@ -79,7 +79,7 @@ Do not ask about these. Make a sensible choice and keep moving. If it is notable
 
 Update this section every time work starts, changes, or stops. Only items actually being worked on belong here.
 
-**Current focus:** None — Housekeeping task creation now accepts legacy status filter labels; documentation, updater behavior, and regression coverage are updated.
+**Current focus:** Access & Network service-port setting — implementation and 207-test suite are complete, the local server responds after restart, and disposable updater verification remains.
 
 **Rules for this table:**
 - Add a row when work on a feature starts. Remove the row (and update the feature board in section 4) when it is finished or paused.
@@ -103,6 +103,7 @@ Status values: **Not started**, **In progress**, **Waiting on approval**, **Done
 | 1 | Basic to-do list: statuses, sections, urgency sort | 7.1 to 7.3 | Done | Storage-backed lists/tasks, validated fields and defaults, derived status sections, urgency sort, and focused tests |
 | 2 | IP allow list and host-only mode | 3.3 | Done | Request checks enforce host loopback or exact IP/CIDR allow lists; startup binds to loopback in host-only mode |
 | 2 | Internal network access mode | 3.3, 9.1 | Done | Includes RFC 1918, Tailscale CGNAT/IPv6 ULA, link-local, and loopback; default is enabled for the local instance. 54 focused tests pass and the app responds over IPv4 and IPv6. |
+| 2 | Configurable service port | 3.3, 3.5, 9.1 | In progress | Settings → Access & Network saves a validated port in instance settings; `CODEX_PORT` remains the startup override and saved changes apply after restart |
 | 3 | **CSV structure approval** | 5.8 | Done | Approved Eastern Time ISO 8601 offsets, two-file layout, and append-only add/edit/delete mechanism |
 | 3 | Presets, formula and manual points, variants | 5.1, 5.2, 5.4 | Done | Settings can edit presets and assign them to Projects (replacing legacy task folders via `presets.json` schema v5) |
 | 3 | CSV logging, Enter-to-log, slide animation, log sound | 5.3, 8 | Done | Append-only logging with an uninterrupted 75/25 task wall, sectioned buttons, right-side details/history, and focused Enter-to-log |
@@ -156,6 +157,7 @@ Record every approved big decision here, newest at the bottom.
 
 | Date | Decision | Approved by |
 |---|---|---|
+| 2026-12-27 | Add a persisted service port to Settings → Access & Network, valid from 1–65535 and applied on restart; `CODEX_PORT` overrides the saved value when set | Project owner |
 | 2026-12-14 | On the Blinders page, place the Blinders checkbox directly under each task title; keep it inline on other task views | Project owner |
 | 2026-12-14 | Newly created tasks appear in the current List immediately without a manual reload; preserve the existing update behavior for task modifications | Project owner |
 | 2026-12-14 | Long task names wrap onto additional lines rather than being clipped, including names without whitespace | Project owner |
@@ -235,6 +237,7 @@ Newest first. One short entry per work session: what was done, what was decided,
 
 | Date | Summary |
 |---|---|
+| 2026-12-27 | Added a Settings → Access & Network service-port control (default 5000, range 1–65535); saved changes apply after restart and `CODEX_PORT` takes precedence. Updated plan v0.66. All 207 tests pass and the restarted local server returns HTTP 200; disposable updater verification is pending. |
 | 2026-12-16 | Fixed Housekeeping task creation HTTP 400: the saved filter stored status label `N/A`, which was passed to a key-only validator and rejected (`/` is not valid in a status key); the same label also failed to match canonical `na` tasks. Normalize display labels to keys for matching and creation, validate the post-filter status against the Project, and add service/route regression tests. Updated updater restart notices, documented the always-document/review-updater/commit-push/restart workflow in both project docs, and verified the app restart and updater flow. |
 | 2026-12-16 | Reduced repeated request-time file locking and JSON/CSV parsing with defensive request-scoped caches, immediate cache invalidation on storage writes, once-per-request bootstrap checks, and reused List task enrichment. No feature or stored-data format changed. All 204 tests and 36 subtests pass; a disposable checkout checked, backed up, fast-forwarded to the commit, and restored its test data. The generic updater needed no code change and delivers the full tracked checkout. Windows laptop timing remains to be confirmed after installation. |
 | 2026-12-14 | Found that the List page was about 383 KB uncompressed (about 19 KB with gzip); added negotiated gzip compression for HTML responses. All 200 tests and the disposable updater check/backup/install/restore pass. |

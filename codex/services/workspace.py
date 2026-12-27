@@ -920,6 +920,7 @@ def get_instance_settings(data_dir: str | Path) -> dict[str, Any]:
         "setup_complete": bool(settings.get("setup_complete", False)),
         "access_mode": settings.get("access_mode", "internal"),
         "allowed_ips": list(settings.get("allowed_ips", [])),
+        "service_port": settings.get("service_port", 5000),
         "ip_users": dict(settings.get("ip_users", {})),
         "sanity_check": _normalize_sanity_check(settings.get("sanity_check")),
         "blinders": _normalize_scoped_feature_settings(
@@ -959,13 +960,16 @@ def update_access_settings(
     *,
     access_mode: str,
     allowed_ips: list[str],
+    service_port: int,
 ) -> dict[str, Any]:
-    """Validate and persist access_mode and allowed_ips."""
+    """Validate and persist access mode, allowed addresses, and service port."""
     mode = access_mode.strip() if isinstance(access_mode, str) else ""
     if mode not in {"host_only", "allow_list", "internal"}:
         raise InstanceSettingsError(
             "Access mode must be host_only, allow_list, or internal"
         )
+    if type(service_port) is not int or not 1 <= service_port <= 65535:
+        raise InstanceSettingsError("Service port must be a whole number from 1 to 65535")
 
     cleaned_ips: list[str] = []
     seen: set[str] = set()
@@ -993,6 +997,7 @@ def update_access_settings(
     def apply(settings: dict[str, Any]) -> dict[str, Any]:
         settings["access_mode"] = mode
         settings["allowed_ips"] = cleaned_ips
+        settings["service_port"] = service_port
         return settings
 
     update_json(path, apply, document_type="settings")

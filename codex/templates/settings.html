@@ -1181,7 +1181,7 @@
 
             <section class="settings-card">
                 <h3>Access mode &amp; IP allow list</h3>
-                <p>Control which client addresses can reach this CODEX instance. Internal mode allows private LAN, link-local, loopback, and Tailscale addresses while blocking public addresses. Request checks update immediately; changing the listening interfaces takes effect after restarting the server.</p>
+                <p>Control which client addresses can reach this CODEX instance. Internal mode allows private LAN, link-local, loopback, and Tailscale addresses while blocking public addresses. Request checks update immediately; changing the listening interfaces or service port takes effect after restarting the server. If <code>CODEX_PORT</code> is set in the environment, it overrides the saved port.</p>
                 <form action="/settings/access" method="post" class="stacked-form">
                     <label>
                         Access mode
@@ -1194,6 +1194,10 @@
                     <label>
                         Allowed IPs and CIDR ranges (one per line)
                         <textarea name="allowed_ips" rows="5" placeholder="127.0.0.1&#10;192.168.1.0/24">{{ allowed_ips_text }}</textarea>
+                    </label>
+                    <label>
+                        Service port
+                        <input type="number" name="service_port" value="{{ instance_settings.service_port }}" min="1" max="65535" step="1" required>
                     </label>
                     <button type="submit" class="primary-button compact-button">Save access settings</button>
                 </form>

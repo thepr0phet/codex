@@ -2,7 +2,7 @@
 
 Project plan. A self-hosted to-do list and points tracker. Completing tasks earns points, and common tasks can be logged in one tap. Points feed rechargeable dashboards. Two independent instances run: a Docker instance at home and a script instance at work (Windows). Multiple users per instance, no login, IP allow list for access control.
 
-Status: **Draft v0.65, named CODEX (Configurable Organizer for Daily Execution)**
+Status: **Draft v0.66, named CODEX (Configurable Organizer for Daily Execution)**
 
 **Approval gate:** the CSV column structure (5.8) is approved. The folder structure (Section 14) is approved.
 
@@ -64,7 +64,7 @@ Docker's default bridge network hides the real client IP, so the allow list woul
 - **Internal networks (default):** requests from private IPv4 networks (RFC 1918), IPv6 unique-local and link-local networks, loopback, Tailscale's IPv4 range (`100.64.0.0/10`), and its IPv6 range (`fd7a:115c:a1e0::/48`, within `fc00::/7`) are allowed; public addresses are denied.
 - **Allow list:** a configured list of IPs or CIDR ranges may connect. Everything else gets a 403.
 - **Host only:** the server binds to `127.0.0.1`, so only the device it runs on can reach it.
-- Mode and allow list live in `settings.json` and are editable from the app.
+- Mode, allow list, and service port live in `settings.json` and are editable from Settings → Access & Network. The port defaults to `5000`, accepts values from `1` through `65535`, and takes effect after a server restart. The `CODEX_PORT` environment variable overrides the saved port when set.
 - The allow list must include the address the phone's requests arrive from (see Section 10).
 
 ### 3.4 Concurrency and file safety
@@ -82,7 +82,7 @@ On every startup, before serving requests, the app checks the data folder and cr
 
 - The data folder and its subfolders (`users/`, `uploads/`, `backups/`) if absent.
 - `settings.json`, `users.json`, and `presets.json`, with a `schema_version`, if absent:
-  - `settings.json` starts with `setup_complete: false`, `access_mode: "internal"`, `allowed_ips: []`, and sanity check disabled with a threshold of 60 and name `"sanity check"`.
+  - `settings.json` starts with `setup_complete: false`, `access_mode: "internal"`, `allowed_ips: []`, `service_port: 5000`, and sanity check disabled with a threshold of 60 and name `"sanity check"`.
   - `users.json` and `presets.json` each start with an empty `users` or `presets` array.
 - A new user's folder starts with `settings.json` and `dashboards.json` containing only `schema_version: 1`, plus an empty `lists/` directory.
 - `points-log.csv` and `task-outcomes.csv`, containing only their header row, if absent. The headers come from the structure approved in 5.8.
@@ -422,7 +422,7 @@ A dedicated settings page in the web app organized with a large left navigation 
 
 - **Workspace:** *General & Profiles* (users create/switch/rename, IP-to-user mappings, setup flag, instance info, and a per-user default landing page), *Lists and Dashboards* (links to dedicated settings pages for every existing List, All Tasks, and Dashboard, plus per-profile top-bar shortcuts), *Blinders*, *User Assignment* (off by default), *Task Criticality* (off by default; includes instance default levels and per-project overrides), and *Task Status* (availability at instance/List/Project scope plus configurable ordered, colored intermediate levels and per-Project overrides).
 - **Points & Tracker:** *Task Types*, *Matching & Completion* (undo window, matcher threshold, animation delay, sound toggles & previews), *Sanity Check*, and *Point Balances*.
-- **System:** *Access & Network* (host-only vs allow-list mode, IP/CIDR allow list), *Backups & Data* (backup, export, restore), and *Updates* (check for and safely install the latest GitHub update).
+- **System:** *Access & Network* (host-only vs allow-list mode, IP/CIDR allow list, service port), *Backups & Data* (backup, export, restore), and *Updates* (check for and safely install the latest GitHub update).
 - **Activity History** and **Log Points → Recent entries** also list one-time scheduled tasks, generated recurring occurrences, and recurring schedules so users can review and remove them alongside recent activity.
 - All pages are available from the profile dropdown. New pages go in the dropdown by default and do not appear in the top bar unless the project owner explicitly requests a top-bar shortcut. Existing pages can also provide per-profile top-bar shortcuts; Time-Based Tasks defaults off and Point Balances additionally respects its instance-wide hide setting.
 - Center the Settings content column within the available space to the right of the fixed category sidebar, while retaining its readable maximum width.

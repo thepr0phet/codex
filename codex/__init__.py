@@ -59,6 +59,7 @@ def create_app(test_config: dict | None = None) -> Flask:
     app.config["ACCESS_MODE"] = access_settings["access_mode"]
     app.config["ALLOWED_IPS"] = access_settings["allowed_ips"]
     app.config["BIND_HOST"] = bind_host_for_settings(access_settings)
+    app.config["SERVICE_PORT"] = access_settings.get("service_port", 5000)
     app.register_blueprint(settings_bp)
     app.register_blueprint(lists_bp)
     app.register_blueprint(dashboards_bp)
